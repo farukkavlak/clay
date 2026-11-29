@@ -170,6 +170,10 @@ export const SCHEMA: Schema = {
     }
   },
 
+  takesDottedKeys(attribute, { block }) {
+    return block.name === 'module' && attribute === 'providers';
+  },
+
   closed(block, { block: within }) {
     if (block.name === 'validation') decodeValidation(block, within.labels[0].value);
   },

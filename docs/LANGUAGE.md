@@ -692,9 +692,8 @@ resource "cloud_bucket" "logs" {
 }
 ```
 
-`provider` is written out, as `cloud` or `cloud.us`. An alias no block in the module
-declares, or a provider that does not handle the block's type, is refused where it is
-written. The state records the instance that made each object, so a refresh and a destroy
+`provider` is written out, as `cloud` or `cloud.us`. An alias the module does not have, or
+a provider that does not handle the block's type, is refused where it is written. The state records the instance that made each object, so a refresh and a destroy
 ask the same one. An object whose block now names another instance is replaced: the old
 one is destroyed by the instance that made it, and the plan says `replace forced by:
 provider`. An object in state whose instance has no block left is refused at the plan,
@@ -715,8 +714,22 @@ the caller, written out as `provider` is. Every block in `logs` that takes the d
 `cloud` takes `cloud.us`, and so does every module `logs` calls, unless its own call
 passes another. Every instance of a call with `count` or `for_each` takes the same ones,
 and the state records the root instance. A key no provider has, a value of another
-provider, or an alias the caller does not declare is refused where it is written. A
-module has no provider block, so it has no alias to pass.
+provider, or an alias the caller does not have is refused where it is written.
+
+A key with an alias gives the module an instance its blocks name with `provider`:
+
+```
+module "logs" {
+  source    = "./logs"
+  providers = { cloud.west = cloud.us }
+}
+```
+
+In `logs`, `provider = cloud.west` takes `cloud.us` of the caller, and `logs` may pass
+`cloud.west` on to a module it calls. The module declares nothing: its aliases are the
+ones its call passes, and no alias is inherited from the caller. A block that names an
+alias its call does not pass is refused at the block, and an alias that nothing in the
+module names is refused at its key.
 
 `clay validate` checks the block with values not known yet and configures no
 provider. `clay destroy` works out only the provider blocks and what they read, so a

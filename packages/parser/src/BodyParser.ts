@@ -1,4 +1,4 @@
-import { Label } from './ast';
+import { AttributeValue, Label } from './ast';
 import { Attribute, Block, Body, Header, Inside, Schema } from './body';
 import { ExpressionParser } from './ExpressionParser';
 import { Token, TokenType } from './tokens';
@@ -44,9 +44,13 @@ export class BodyParser {
     return body;
   }
 
+  private parseValue(attribute: string, inside: Inside): AttributeValue {
+    return this.schema.takesDottedKeys(attribute, inside) ? this.expressions.parseDottedMap() : this.expressions.parseValue();
+  }
+
   private parseItem(name: Token, inside: Inside): Attribute | Block {
     if (this.stream.matchToken(TokenType.Assign)) {
-      const attribute: Attribute = { type: 'Attribute', name: name.value, value: this.expressions.parseValue(), position: name.position };
+      const attribute: Attribute = { type: 'Attribute', name: name.value, value: this.parseValue(name.value, inside), position: name.position };
       this.schema.attribute(attribute, inside);
       return attribute;
     }

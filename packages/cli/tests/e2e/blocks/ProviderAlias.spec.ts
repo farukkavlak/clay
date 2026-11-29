@@ -225,13 +225,15 @@ describe('a provider block with an alias', () => {
       .catch((error_: unknown) => error_);
 
     expect(error).toMatchObject({
-      message: 'resource "cfg_thing" "a" names provider "cfg" alias "west", which this module does not declare',
+      message: 'resource "cfg_thing" "a" names provider "cfg" alias "west", which module "m" is not passed; its call passes one with providers = { cfg.west = ... }',
       position: { file: 'child/main.clay', ...placeOf(child, 'cfg.west') },
     });
   });
 });
 
 const call = (name: string, more = '') => `module "${name}" {\n  source = "./${name}"\n${more}}\n`;
+const EAST = '  provider = cfg.east\n';
+const EAST_TO_WEST = '  providers = { cfg.east = cfg.west }\n';
 const TO_WEST = '  providers = { cfg = cfg.west }\n';
 
 describe('a module call that passes provider instances', () => {
@@ -342,15 +344,113 @@ describe('a module call that passes provider instances', () => {
     expect(await refusal(config)).toMatchObject({ message: 'No provider is named "clod"', position: placeOf(config, 'clod =') });
   });
 
-  // A module has no provider block, so it has no alias to pass.
-  it('refuses an alias passed by a module, though the root declares it, where it is written', async () => {
+  it('refuses an alias a module passes on but is not passed, though the root declares it, where it is written', async () => {
     const middle = call('g', TO_WEST);
     await writeModule('m', middle);
     await writeModule('m/g', thing('a'));
 
     expect(await refusal(BLOCKS + call('m', TO_WEST))).toMatchObject({
-      message: 'providers passes provider "cfg" alias "west", which this module does not declare',
+      message: 'providers passes provider "cfg" alias "west", which module "m" is not passed; its call passes one with providers = { cfg.west = ... }',
       position: { file: 'm/main.clay', ...placeOf(middle, 'cfg.west') },
     });
+  });
+
+  it('makes, refreshes and destroys an object by the instance its call passes for the alias its block names', async () => {
+    await writeModule('m', thing('a', EAST) + thing('b'));
+    const config = BLOCKS + call('m', EAST_TO_WEST);
+
+    await apply(config);
+    expect([...calls].sort()).toEqual(['create a in us', 'create b in eu']);
+    const { resources } = await state();
+    expect(resources['module.m.cfg_thing.a'].alias).toBe('west');
+    expect(Object.hasOwn(resources['module.m.cfg_thing.b'], 'alias')).toBe(false);
+
+    calls.splice(0);
+    await apply(config, true);
+    expect([...calls].sort()).toEqual(['delete a in us', 'delete b in eu', 'read a in us', 'read b in eu']);
+  });
+
+  it('tells the default instance a call passes from the alias it passes', async () => {
+    await writeModule('m', thing('a', EAST) + thing('b'));
+
+    await apply(BLOCKS + call('m', '  providers = {\n    cfg = cfg.west\n    cfg.east = cfg\n  }\n'));
+
+    expect([...calls].sort()).toEqual(['create a in eu', 'create b in us']);
+  });
+
+  it('reads a data source in a module by the instance passed for the alias it names', async () => {
+    await writeModule('m', `data "cfg_data" "d" {\n  label = "d"\n${EAST}}\n`);
+
+    await engine().plan(BLOCKS + call('m', EAST_TO_WEST));
+
+    expect(calls).toEqual(['read data d in us']);
+  });
+
+  it.each([
+    ['an alias', '  providers = { cfg.north = cfg.east }\n', '  provider = cfg.north\n'],
+    ['the default instance', '  providers = { cfg = cfg.east }\n', ''],
+  ])('passes an alias a module is passed on as %s', async (_, middle, written) => {
+    await writeModule('m', call('g', middle));
+    await writeModule('m/g', thing('a', written));
+
+    await apply(BLOCKS + call('m', EAST_TO_WEST));
+
+    expect(calls).toEqual(['create a in us']);
+  });
+
+  it('gives each call of one module the alias that call passes', async () => {
+    await writeModule('m', thing('a', EAST));
+
+    await apply(`${BLOCKS}${call('m', EAST_TO_WEST)}module "n" {\n  source = "./m"\n  providers = { cfg.east = cfg }\n}\n`);
+
+    expect([...calls].sort()).toEqual(['create a in eu', 'create a in us']);
+  });
+
+  it('refuses an alias its call does not pass, though the caller is passed it, where it is written', async () => {
+    const inner = thing('a', EAST);
+    await writeModule('m', call('g') + thing('b', EAST));
+    await writeModule('m/g', inner);
+
+    expect(await refusal(BLOCKS + call('m', EAST_TO_WEST))).toMatchObject({
+      message: 'resource "cfg_thing" "a" names provider "cfg" alias "east", which module "g" is not passed; its call passes one with providers = { cfg.east = ... }',
+      position: { file: 'm/g/main.clay', ...placeOf(inner, 'cfg.east') },
+    });
+  });
+
+  it.each([
+    ['an alias nothing in the module names', '{ cfg.east = cfg.west }', 'cfg.east', 'providers gives module "m" provider "cfg" alias "east", which nothing in it names'],
+    ['an alias of a provider that is not the one of its value', '{ clod.east = cfg.west }', 'cfg.west }', 'providers gives provider "clod" an instance of provider "cfg"'],
+    ['an alias of no provider', '{ clod.east = clod }', 'clod.east', 'No provider is named "clod"'],
+    ['an alias passed twice', '{\n  cfg.east = cfg.west\n  cfg.east = cfg\n}', 'cfg.east = cfg\n', 'cfg.east is set twice'],
+    ['a key of three names', '{ cfg.east.x = cfg.west }', '.x', "Expect '=' after key in map."],
+  ])('refuses %s, where it is written', async (_, providers, needle, message) => {
+    await writeModule('m', thing('a'));
+    const config = BLOCKS + call('m', `  providers = ${providers}\n`);
+
+    expect(await refusal(config)).toMatchObject({ message, position: placeOf(config, needle) });
+  });
+
+  it('names the module an unused alias is passed in, not the one it is passed to', async () => {
+    const middle = call('g', '  providers = { cfg.east = cfg }\n');
+    await writeModule('m', middle);
+    await writeModule('m/g', thing('a'));
+
+    expect(await refusal(BLOCKS + call('m'))).toMatchObject({
+      message: 'providers gives module "g" provider "cfg" alias "east", which nothing in it names',
+      position: { file: 'm/main.clay', ...placeOf(middle, 'cfg.east') },
+      block: 'module "g"',
+      module: 'module.m',
+    });
+  });
+
+  // A destroy reads no module, so a call is not held to what its module names.
+  it('destroys though a call passes an alias nothing in its module names', async () => {
+    await writeModule('m', thing('a', EAST));
+    await apply(BLOCKS + call('m', EAST_TO_WEST));
+    calls.splice(0);
+
+    await apply(BLOCKS + call('m', '  providers = { cfg.nope = cfg.west }\n'), true);
+
+    expect(calls).toEqual(['read a in us', 'delete a in us']);
   });
 });

@@ -41,6 +41,12 @@ const OPERATORS = new Map(BINARY_LEVELS.flatMap((operators, level) => [...operat
 
 const CLOSING = { [TokenType.RBracket]: ']', [TokenType.RBrace]: '}' };
 
+interface MapEntryKey {
+  value: string;
+  position: Position;
+  written: MapKey;
+}
+
 /** Reads a value: a literal, a reference, a call, an operation, a string, a list, a map or a for. */
 export class ExpressionParser {
   /** Names bound by enclosing for expressions, innermost last. */
@@ -48,12 +54,20 @@ export class ExpressionParser {
   private readonly named: Token[] = [];
   /** The first token of the call argument being read. */
   private argumentStart: Token | undefined;
+  /** The `{` of the one map whose keys may be dotted. */
+  private dottedStart: Token | undefined;
 
   constructor(private readonly stream: TokenStream) {}
 
   /** Every name a for in the file gave an item, checked against resource types once every file of the module is read. */
   get forNames(): readonly Token[] {
     return this.named;
+  }
+
+  /** A value whose own map, and none inside it, may have dotted keys. */
+  parseDottedMap(): AttributeValue {
+    this.dottedStart = this.stream.peek();
+    return this.parseValue();
   }
 
   /** `a ? b : c` binds loosest, and either result may be a conditional too. */
@@ -130,7 +144,7 @@ export class ExpressionParser {
     if (this.stream.matchToken(TokenType.OHeredoc)) return this.parseHeredoc(position);
 
     if (this.stream.matchToken(TokenType.LBracket)) return this.collection(opening, () => this.parseList(position));
-    if (this.stream.matchToken(TokenType.LBrace)) return this.collection(opening, () => this.parseMap(position));
+    if (this.stream.matchToken(TokenType.LBrace)) return this.collection(opening, () => this.parseMap(opening));
     if (this.stream.matchToken(TokenType.LParen)) return this.stream.nested(position, () => this.parseParenthesized());
 
     if (this.stream.check(TokenType.Identifier)) return this.parseNamed(position);
@@ -278,17 +292,19 @@ export class ExpressionParser {
     return name;
   }
 
-  private parseMap(position: Position): AttributeValue {
-    // `{ for = 1 }` is a map with a key named `for`.
-    if (this.stream.checkWord('for') && this.stream.ahead(1).type !== TokenType.Assign) return this.parseFor(position, TokenType.RBrace);
+  private parseMap(opening: Token): AttributeValue {
+    const { position } = opening;
+    const dotted = opening === this.dottedStart;
+    // `{ for = 1 }` and `{ for.west = 1 }` are maps with a key that starts with `for`.
+    const { type: next } = this.stream.ahead(1);
+    if (this.stream.checkWord('for') && next !== TokenType.Assign && next !== TokenType.Dot) return this.parseFor(position, TokenType.RBrace);
 
     const map: Record<string, AttributeValue> = {};
     const keys: Record<string, MapKey> = {};
     while (!this.stream.check(TokenType.RBrace) && !this.stream.isAtEnd()) {
-      const inQuotes = this.stream.matchToken(TokenType.OQuote);
-      const key = inQuotes ? this.stringKey(this.stream.previous()) : this.stream.consume(TokenType.Identifier, 'Expect key in map.');
+      const key = this.parseKey(dotted);
       checkKey(map, key);
-      keys[key.value] = { position: key.position, ...(inQuotes && { quoted: true as const }) };
+      keys[key.value] = key.written;
 
       this.stream.consume(TokenType.Assign, "Expect '=' after key in map.");
       map[key.value] = this.parseValue();
@@ -296,6 +312,19 @@ export class ExpressionParser {
     }
     this.stream.consume(TokenType.RBrace, "Expect '}' after map.");
     return { type: 'Map', value: map, keys, position };
+  }
+
+  private parseKey(dotted: boolean): MapEntryKey {
+    if (this.stream.matchToken(TokenType.OQuote)) {
+      const { value, position } = this.stringKey(this.stream.previous());
+      return { value, position, written: { position, quoted: true } };
+    }
+
+    const { value, position } = this.stream.consume(TokenType.Identifier, 'Expect key in map.');
+    if (!dotted || !this.stream.matchToken(TokenType.Dot)) return { value, position, written: { position } };
+
+    const second = this.stream.consume(TokenType.Identifier, "Expect a name after '.' in a map key.").value;
+    return { value: `${value}.${second}`, position, written: { position, names: [value, second] } };
   }
 
   /** Escapes are decoded, so one key spelled two ways is still one key. */

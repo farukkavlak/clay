@@ -78,6 +78,8 @@ export type AttributeValue =
 export interface MapKey {
   position: Position;
   quoted?: true;
+  /** The two names of a dotted key. */
+  names?: readonly [string, string];
 }
 
 /** An attribute, then the keys and indexes below it, as written in `ignore_changes`. */
@@ -202,9 +204,10 @@ export interface ModuleBlock extends Node {
   attributes: Record<string, AttributeValue>;
 }
 
-/** `name = to` in a module call's `providers`, placed at the key. */
+/** `name = to` or `name.alias = to` in a module call's `providers`, placed at the key. */
 export interface ProviderPass extends Node {
   name: string;
+  alias?: string;
   to: ProviderChoice;
 }
 

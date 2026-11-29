@@ -29,13 +29,14 @@ const PASSES = 'providers maps a provider of the module to an instance of the ca
 export function providerPassesOf(value: AttributeValue): ProviderPass[] {
   if (value.type !== 'Map') throw new ConfigError(PASSES, value.position);
 
-  return Object.entries(value.value).map(([name, written]) => {
-    const { position, quoted } = value.keys[name];
+  return Object.entries(value.value).map(([key, written]) => {
+    const { position, quoted, names } = value.keys[key];
     if (quoted) throw new ConfigError('providers names each provider without quotes', position);
+    const [name, alias] = names ?? [key];
 
     const to = providerChoiceOf(written, PASSES);
     if (to.name !== name) throw new ConfigError(`providers gives provider "${name}" an instance of provider "${to.name}"`, written.position);
 
-    return { name, to, position };
+    return { name, ...(alias !== undefined && { alias }), to, position };
   });
 }

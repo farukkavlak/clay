@@ -71,7 +71,7 @@ There are no keywords. `resource`, `data`, `variable`, `locals`, `output`, `modu
 `provider`, `moved`, `import` and `clay` start a block only at the top level; anywhere else they are ordinary identifiers, so
 `data = "x"` inside a block is an attribute. `for` right after `[` or `{`, and `in` after
 its names, start a for expression; `[for.a.id]` is still a list holding a reference, and
-`{ for = 1 }` a map with a key named `for`.
+`{ for = 1 }` a map with a key named `for`, as a key `for.west` of `providers` is.
 
 ## Blocks
 
@@ -215,7 +215,7 @@ string      = OQUOTE { QUOTED_LIT | TEMPLATE_INTERP ( reference | call ) TEMPLAT
 heredoc     = OHEREDOC { STRING_LIT | TEMPLATE_INTERP ( reference | call ) TEMPLATE_END } CHEREDOC
 list        = "[" [ value { "," value } [ "," ] ] "]"
 map         = "{" { key "=" value [ "," ] } "}"
-key         = IDENTIFIER | string
+key         = IDENTIFIER [ "." IDENTIFIER ] | string
 ```
 
 A string reads `\n`, `\r`, `\t`, `\"` and `\\`, a character by number as `\uNNNN` or
@@ -228,6 +228,7 @@ anything else it negates: `-var.n`. Between two values it subtracts: `3-1` is `3
 `1`. A name keeps its dash, so `a-1` is one identifier, not `a` minus `1`; write `a - 1`.
 
 A list needs a comma between items and may end with one. A map does not need commas.
+Only a key of a module call's `providers` takes the dot, as in `cloud.west`.
 A map key may be a bare identifier or a quoted string, and appears once; a block kind is
 a fine identifier, `true`, `false` and `null` are not, and neither is `__proto__`, for an
 attribute name either. A block is not named `true`, `false` or `null`, since a reference to

@@ -36,6 +36,8 @@ export interface Schema {
   /** Left without `inside` at the top of the file, where it must refuse a header with no `{` after it, as the parser takes one there. */
   header(header: Header, opened: boolean, inside?: Inside): void;
   attribute(attribute: Attribute, inside: Inside): void;
+  /** Whether a map given to this attribute may have keys of two names, as in `cloud.west`. */
+  takesDottedKeys(attribute: string, inside: Inside): boolean;
   /** A block inside another, once its body is read. */
   closed(block: Block, inside: Inside): void;
 }
