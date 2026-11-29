@@ -484,6 +484,12 @@ change each.
       that state's `init` stopped as locked. Now each is refused where the backend is read.
       Terraform checks neither
 
+- [ ] An error thrown outside any call a run awaits, as from a timer a provider package
+      set, kills the process with a raw stack and leaves the lock. A package that calls
+      `process.exit(0)` ends the command as if it had worked
+- [ ] A provider package that leaves a timer or a socket open keeps a finished command from
+      exiting
+
 ## 1. Language
 
 The parser takes literals, references, function calls, for expressions, the conditional
@@ -1157,9 +1163,9 @@ Terraform has it since backends replaced `-state`.
 
 ## 4. Providers
 
-The CLI imports the one provider, `local`, and registers it; the registry keys providers
-by resource type. A `provider` block configures an instance of a provider, and one with
-an `alias` a second instance.
+The CLI imports one provider, `local`, and loads any other from a package; the registry
+keys providers by resource type. A `provider` block configures an instance of a provider,
+and one with an `alias` a second instance.
 
 - [x] `contracts` splits in two. It holds both the engine's contract with a provider
       (`Provider`, `Schema`) and value types the engine shares with itself (`Address`,
@@ -1174,7 +1180,7 @@ an `alias` a second instance.
       resource first today, so a mistake in `main.clay` is reported only after every read
       and a read error hides it, and a provider configured by a `provider` block would be
       asked to read before it is configured
-- [ ] Loading a provider from a package instead of a hard-coded import
+- [x] Loading a provider from a package instead of a hard-coded import
 - [ ] A provider can supply a state backend, so the code for one cloud's storage lives
       beside the provider for that cloud, and the engine keeps fewer backends of its own
 - [ ] A provider is told where the run is. Each reads `process.cwd()` for itself, so a

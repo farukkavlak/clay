@@ -732,10 +732,39 @@ alias its call does not pass is refused at the block, and an alias that nothing 
 module names is refused at its key.
 
 `clay validate` checks the block with values not known yet and configures no
-provider. `clay destroy` works out only the provider blocks and what they read, so a
-variable only the rest reads needs no value, and a reference only the rest makes is not
-checked. Every file is still parsed. With no `.clay` file left, a destroy reads no value,
+provider. `clay destroy` works out only the `clay` block, the provider blocks and what they
+read, so a variable only the rest reads needs no value, and a reference only the rest makes
+is not checked. Every file is still parsed. With no `.clay` file left, a destroy reads no value,
 and configures each provider with nothing.
+
+### A provider from a package
+
+`local` is part of Clay. Any other provider comes from an npm package, which a `clay` block
+in the root module names:
+
+```
+clay {
+  providers = {
+    cloud = "clay-provider-cloud"
+  }
+}
+```
+
+Each key is the name the provider has, and each value is a package name in quotes. A path or
+a module of Node is refused.
+
+`npm install` puts the package in the project, and `package-lock.json` pins its version.
+Clay finds it from the directory it runs in, as Node does. `plan`, `apply`, `destroy` and
+`validate` load it before they take the state lock. A package runs in Clay's own process,
+with all it may do. Clay does not check what npm installed.
+
+An error is placed at its entry in `providers`: a package that is not installed, fails to
+load or gives no provider, a provider of another name, or a type that another provider
+makes.
+
+A saved plan keeps which packages it was made with, not their versions. With no `.clay` file
+left, a destroy knows only `local`. It is refused while the state holds an object of another
+provider.
 
 ## Backend
 
@@ -749,7 +778,7 @@ clay {
 }
 ```
 
-Every value in the block is a string, a number, `true` or `false` written out, since the
+Every value in a `backend` block is a string, a number, `true` or `false` written out, since the
 state has to be found before anything has a value.
 
 `local` keeps the state in a file. `path` is relative to the root, or absolute. It cannot be

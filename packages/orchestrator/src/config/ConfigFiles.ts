@@ -1,4 +1,4 @@
-import { BackendBlock, ModuleFile, parseModule } from '@clay/parser';
+import { BackendBlock, ModuleFile, NamedPackage, parseModule } from '@clay/parser';
 import * as fs from 'node:fs';
 import path from 'node:path';
 
@@ -42,6 +42,11 @@ export function moduleFiles(files: ConfigFiles, dir: string): ModuleFile[] {
 /** Asked before anything else is built, since the engine runs on the state it names. */
 export function rootBackend(files: ConfigFiles): BackendBlock | undefined {
   return parseModule(moduleFiles(files, '.')).find((statement) => statement.type === 'Backend');
+}
+
+/** Asked before anything else is built, since the packages say which types there are. */
+export function rootPackages(files: ConfigFiles): NamedPackage[] {
+  return parseModule(moduleFiles(files, '.')).find((statement) => statement.type === 'Providers')?.packages ?? [];
 }
 
 export class DiskFiles implements ConfigFiles {

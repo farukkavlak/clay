@@ -3,7 +3,7 @@ import { Attribute, Block, Header, Inside, Schema } from '../body';
 import { checkKey } from '../checkKey';
 import { ConfigError } from '../ConfigError';
 import { attributesIn, attributesOnly, refuseBlock } from './attributes';
-import { checkBackendArgument, checkClayHeader, decodeClay, refuseClayArgument } from './decodeClay';
+import { checkBackendArgument, checkClayArgument, checkClayHeader, decodeClay } from './decodeClay';
 import { decodeData } from './decodeData';
 import { readAlias } from './providerChoice';
 import { checkImportArgument, decodeImport } from './decodeImport';
@@ -126,7 +126,7 @@ function checkNew({ name, position }: Attribute, { block, before }: Inside): voi
 
 /** The blocks whose arguments are checked by name alone, apart from what else the block holds. */
 const ARGUMENTS = new Map<string, (attribute: Attribute) => unknown>([
-  ['clay', refuseClayArgument],
+  ['clay', checkClayArgument],
   ['lifecycle', lifecycleArgument],
   ['moved', checkMovedArgument],
   ['import', checkImportArgument],

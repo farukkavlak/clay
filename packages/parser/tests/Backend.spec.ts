@@ -55,8 +55,8 @@ describe('Parser - clay block', () => {
   });
 
   it.each([
-    ['an attribute in clay', 'clay {\n  x = 1\n}', 'clay takes only a backend block', 2, 7],
-    ['another block in clay', 'clay {\n  thing {}\n}', 'clay takes only a backend block', 2, 3],
+    ['an attribute in clay', 'clay {\n  x = 1\n}', 'clay takes only a backend block and providers', 2, 7],
+    ['another block in clay', 'clay {\n  thing {}\n}', 'clay takes only a backend block and providers', 2, 3],
     ['a label on clay', 'clay "x" {}', "Expect '{' after 'clay'.", 1, 6],
     ['a backend with no type', 'clay {\n  backend {}\n}', "Expect backend type string after 'backend'.", 2, 11],
     ['a backend with two labels', 'clay {\n  backend "a" "b" {}\n}', "Expect '{' after backend type.", 2, 15],

@@ -1,0 +1,38 @@
+import { Provider } from '@clay/provider';
+import { describe, expect, it } from 'vitest';
+
+import { ProviderRegistry } from '../../src/providers/ProviderRegistry';
+import { anyProvider } from '../providers';
+
+const register = (given: unknown, name?: string) => new ProviderRegistry().register(() => given as Provider, name);
+
+describe('ProviderRegistry', () => {
+  it.each([
+    ['nothing', undefined, 'A provider is an object, which is a bug in the provider that gave none'],
+    ['null', null, 'A provider is an object, which is a bug in the provider that gave none'],
+    ['a promise', Promise.resolve(anyProvider()), 'A provider has no name, which is a bug in the provider'],
+    ['no list of resources', { ...anyProvider(), resources: undefined }, 'A provider has no list of type names in "resources", which is a bug in the provider'],
+    ['a data source that is no name', { ...anyProvider(), dataSources: [1] }, 'A provider has no list of type names in "dataSources", which is a bug in the provider'],
+    ['an importable that is no list', { ...anyProvider(), importable: 5 }, 'A provider has no list of type names in "importable", which is a bug in the provider'],
+    ['a configure that is no method', { ...anyProvider(), configure: 5 }, 'A provider has no method "configure", which is a bug in the provider'],
+    ['no delete', { ...anyProvider(), delete: undefined }, 'A provider has no method "delete", which is a bug in the provider'],
+  ])('refuses a provider that is or has %s', (_title, given, message) => {
+    expect(() => register(given)).toThrow(new Error(message));
+  });
+
+  it('refuses a provider under another name, and takes it under its own', () => {
+    expect(() => register(anyProvider({ name: 'cloud' }), 'sky')).toThrow(new Error('The provider is named "cloud", not "sky"'));
+
+    const registry = new ProviderRegistry();
+    registry.register(() => anyProvider({ name: 'cloud' }), 'cloud');
+    expect(registry.has('cloud')).toBe(true);
+  });
+
+  it('refuses an instance of a run that is no provider', () => {
+    const given: unknown[] = [anyProvider({ name: 'cloud' }), undefined];
+    const registry = new ProviderRegistry();
+    registry.register(() => given.shift() as Provider);
+
+    expect(() => registry.create('cloud')).toThrow('A provider is an object, which is a bug in the provider that gave none');
+  });
+});

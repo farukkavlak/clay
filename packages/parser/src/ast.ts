@@ -271,7 +271,30 @@ export interface BackendBlock extends Node {
   attributes: Record<string, AttributeValue>;
 }
 
-export type Statement = ResourceBlock | VariableBlock | OutputBlock | DataBlock | ModuleBlock | ProviderBlock | LocalBlock | MovedBlock | ImportBlock | BackendBlock;
+/** A provider that comes from a package, each as written. */
+export interface NamedPackage {
+  provider: Label;
+  package: Label;
+}
+
+/** `providers` of the `clay` block of the root module. */
+export interface ProvidersArgument extends Node {
+  type: 'Providers';
+  packages: NamedPackage[];
+}
+
+export type Statement =
+  | ResourceBlock
+  | VariableBlock
+  | OutputBlock
+  | DataBlock
+  | ModuleBlock
+  | ProviderBlock
+  | LocalBlock
+  | MovedBlock
+  | ImportBlock
+  | BackendBlock
+  | ProvidersArgument;
 export type Program = Statement[];
 
 /** A provider block, or the instance it configures. */
@@ -286,6 +309,7 @@ export function spell(statement: Statement): string {
   if (statement.type === 'Moved') return `moved from ${statement.from}`;
   if (statement.type === 'Import') return `import to ${spellImportTo(statement)}`;
   if (statement.type === 'Backend') return 'a backend';
+  if (statement.type === 'Providers') return 'providers of clay';
   if (statement.type === 'Provider') return spellProvider(statement.name, statement.alias?.value);
   return `${statement.type.toLowerCase()} "${statement.name}"`;
 }

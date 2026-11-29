@@ -89,9 +89,9 @@ export class Orchestrator {
     return new Orchestrator(stateManager, providers, provisioners, (limit, name) => newRun(stateManager, { providers, provisioners }, files, limit, name), workspace);
   }
 
-  /** `create` makes a new instance for each run that needs the provider, and one at once that is never configured. */
-  registerProvider(create: () => Provider): void {
-    this.providers.register(create);
+  /** `create` makes a new instance for each run that needs the provider, and one at once that is never configured; `name` is what it has to be named, where that is known. */
+  registerProvider(create: () => Provider, name?: string): void {
+    this.providers.register(create, name);
   }
 
   registerProvisioner(provisioner: Provisioner): void {

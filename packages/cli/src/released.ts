@@ -2,6 +2,7 @@ import { LockNotReleased, StateManager } from '@clay/state';
 import { styleText } from 'node:util';
 
 import { messageOf } from './printable';
+import { unlessStuck } from './unlessStuck';
 
 export function reportLockLeft(error: unknown): void {
   console.error(styleText('red', 'The lock could not be released:'), messageOf(error));
@@ -14,7 +15,7 @@ export function reportLockLeft(error: unknown): void {
 export async function releasedAfter(manager: StateManager, work: () => Promise<number>): Promise<number> {
   let code: number;
   try {
-    code = await work();
+    code = await unlessStuck(work);
   } catch (error) {
     return await manager.unlockAfter(error);
   }

@@ -5,10 +5,13 @@ import { styleText } from 'node:util';
 
 import { newOrchestrator } from '../engine';
 import { describeError } from '../describeError';
+import { loadPackages } from '../providerPackages';
 import { namedBackend } from '../stateFile';
+import { unlessStuck } from '../unlessStuck';
 
 async function executeValidate(cwd: string, files: ConfigFiles): Promise<void> {
-  await newOrchestrator(files, new StateManager(namedBackend(cwd, files)), undefined).validate();
+  const orchestrator = newOrchestrator(files, new StateManager(namedBackend(cwd, files)), undefined, await loadPackages(cwd, files));
+  await unlessStuck(() => orchestrator.validate());
 }
 
 export function createValidateCommand(): Command {

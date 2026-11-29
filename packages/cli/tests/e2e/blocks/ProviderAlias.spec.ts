@@ -341,7 +341,10 @@ describe('a module call that passes provider instances', () => {
     await writeModule('m', thing('a'));
     const config = BLOCKS + call('m', '  providers = { clod = clod }\n');
 
-    expect(await refusal(config)).toMatchObject({ message: 'No provider is named "clod"', position: placeOf(config, 'clod =') });
+    expect(await refusal(config)).toMatchObject({
+      message: 'No provider is named "clod". If its provider comes from a package, name the package in clay { providers = { ... } }',
+      position: placeOf(config, 'clod ='),
+    });
   });
 
   it('refuses an alias a module passes on but is not passed, though the root declares it, where it is written', async () => {
@@ -420,7 +423,12 @@ describe('a module call that passes provider instances', () => {
   it.each([
     ['an alias nothing in the module names', '{ cfg.east = cfg.west }', 'cfg.east', 'providers gives module "m" provider "cfg" alias "east", which nothing in it names'],
     ['an alias of a provider that is not the one of its value', '{ clod.east = cfg.west }', 'cfg.west }', 'providers gives provider "clod" an instance of provider "cfg"'],
-    ['an alias of no provider', '{ clod.east = clod }', 'clod.east', 'No provider is named "clod"'],
+    [
+      'an alias of no provider',
+      '{ clod.east = clod }',
+      'clod.east',
+      'No provider is named "clod". If its provider comes from a package, name the package in clay { providers = { ... } }',
+    ],
     ['an alias passed twice', '{\n  cfg.east = cfg.west\n  cfg.east = cfg\n}', 'cfg.east = cfg\n', 'cfg.east is set twice'],
     ['a key of three names', '{ cfg.east.x = cfg.west }', '.x', "Expect '=' after key in map."],
   ])('refuses %s, where it is written', async (_, providers, needle, message) => {

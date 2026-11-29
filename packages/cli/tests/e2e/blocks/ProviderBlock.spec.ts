@@ -118,7 +118,9 @@ describe('a provider block', () => {
   });
 
   it('refuses a block for a provider there is none of', async () => {
-    await expect(engine().plan('provider "nope" {}')).rejects.toThrow('No provider is named "nope"');
+    await expect(engine().plan('provider "nope" {}')).rejects.toThrow(
+      'No provider is named "nope". If its provider comes from a package, name the package in clay { providers = { ... } }'
+    );
   });
 
   it.each([

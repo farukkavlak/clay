@@ -100,7 +100,7 @@ describe('a local_file data source', () => {
 
   it('refuses a type the provider makes as a resource but does not read as a data source', async () => {
     await expect(newOrchestrator().plan('data "random_string" "r" { length = 4 }')).rejects.toMatchObject({
-      message: 'No provider reads data source "random_string"',
+      message: 'No provider reads data source "random_string". If its provider comes from a package, name the package in clay { providers = { ... } }',
       block: 'data "random_string" "r"',
       position: { file: 'main.clay', line: 1, column: 1 },
     });

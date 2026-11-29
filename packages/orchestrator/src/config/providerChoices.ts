@@ -1,6 +1,7 @@
 import { ModuleAddress } from '@clay/core';
 import { ConfigError, DataBlock, ModuleBlock, ProviderChoice, ProviderPass, ResourceBlock, spell, spellProvider, Statement } from '@clay/parser';
 
+import { FROM_PACKAGE } from '../fromPackage';
 import { withPlace } from '../place';
 import { LoadedModule } from './ModuleLoader';
 
@@ -72,7 +73,7 @@ export function checkProviderChoices(loadedModules: LoadedModule[], handlerOf: H
 
 /** What is wrong with what a call passes, if anything, and where: the caller gives only what it has. */
 function passProblem({ name, to, position }: ProviderPass, aliases: Aliases, isProvider: (name: string) => boolean): ConfigError | undefined {
-  if (!isProvider(name)) return new ConfigError(`No provider is named "${name}"`, position);
+  if (!isProvider(name)) return new ConfigError(`No provider is named "${name}". ${FROM_PACKAGE}`, position);
 
   const problem = aliases.problemOf(to, 'providers passes');
   return problem === undefined ? undefined : new ConfigError(problem, to.position);

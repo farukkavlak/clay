@@ -58,6 +58,17 @@ function outputBlocksOf(program: Statement[]): Map<string, OutputBlock> {
   return new Map(program.flatMap((stmt) => (stmt.type === 'Output' ? [[stmt.name, stmt]] : [])));
 }
 
+/** What only the root configuration can hold. */
+function checkRootOnly({ name }: ModuleBlock, moduleProgram: Statement[]): void {
+  const backend = moduleProgram.find((moduleStmt) => moduleStmt.type === 'Backend');
+  if (backend) throw new ConfigError(`module "${name}" names a backend, which only the root configuration can: a module keeps its state with its caller's`, backend.position);
+  const packages = moduleProgram.find((moduleStmt) => moduleStmt.type === 'Providers');
+  if (packages) throw new ConfigError(`module "${name}" names provider packages, which only the root configuration can: a module uses its caller's providers`, packages.position);
+  const provider = moduleProgram.find((moduleStmt) => moduleStmt.type === 'Provider');
+  if (provider)
+    throw new ConfigError(`module "${name}" has a ${spell(provider)} block, which only the root configuration can: a module uses its caller's providers`, provider.position);
+}
+
 export class ModuleLoader {
   // One load sees one version of a directory, however many blocks call its module.
   private contents = new Map<string, ModuleFile[]>();
@@ -138,12 +149,7 @@ export class ModuleLoader {
     const moduleProgram = this.parseConfig(moduleDir);
     if (moduleProgram === undefined) throw new ConfigError(`module "${stmt.name}" has no .clay file in directory "${moduleDir}"`, source.position, place);
 
-    const backend = moduleProgram.find((moduleStmt) => moduleStmt.type === 'Backend');
-    if (backend)
-      throw new ConfigError(`module "${stmt.name}" names a backend, which only the root configuration can: a module keeps its state with its caller's`, backend.position);
-    const provider = moduleProgram.find((moduleStmt) => moduleStmt.type === 'Provider');
-    if (provider)
-      throw new ConfigError(`module "${stmt.name}" has a ${spell(provider)} block, which only the root configuration can: a module uses its caller's providers`, provider.position);
+    checkRootOnly(stmt, moduleProgram);
 
     return { moduleDir, moduleProgram };
   }

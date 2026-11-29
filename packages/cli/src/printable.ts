@@ -1,4 +1,5 @@
 import { jsonText, NAME } from '@clay/core';
+import { inspect } from 'node:util';
 
 // C0 but tab and line feed, DEL, C1, and the direction marks and controls that make a line show other than it is.
 // eslint-disable-next-line no-control-regex -- matching control characters is what this is for.
@@ -13,9 +14,15 @@ export function printable(text: string): string {
   });
 }
 
+/** What was thrown says; anything may be thrown by code from outside Clay. */
+export function reasonOf(error: unknown): string {
+  if (error instanceof Error) return error.message || error.name;
+  return typeof error === 'string' ? error : inspect(error);
+}
+
 /** What an error says, printable. */
 export function messageOf(error: unknown): string {
-  return printable(error instanceof Error ? error.message : String(error));
+  return printable(reasonOf(error));
 }
 
 /** A name as a configuration writes it, quoted when it is not one a configuration can write bare. */

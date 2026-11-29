@@ -2,10 +2,28 @@ import { isName, NAME_RULE } from '@clay/core';
 import { DataBlock, ResourceBlock } from '@clay/parser';
 import { Provider, Schema } from '@clay/provider';
 
+import { FROM_PACKAGE } from '../fromPackage';
 import { checkConfigSchema, checkDataSourceSchema, checkSchema } from './providerResult';
+
+const METHODS = ['getSchema', 'validate', 'plan', 'read', 'getDataSourceSchema', 'validateDataSource', 'readDataSource', 'create', 'update', 'delete'] as const;
+const OPTIONAL_METHODS = ['getConfigSchema', 'configure', 'identify', 'importResource'] as const;
+
+const isTypes = (value: unknown) => Array.isArray(value) && value.every((type) => typeof type === 'string');
+
+/** A provider from a package need not be what its type says. */
+function checkShape(provider: Provider): void {
+  if (typeof provider !== 'object' || provider === null) throw new Error('A provider is an object, which is a bug in the provider that gave none');
+
+  if (typeof provider.name !== 'string') throw new Error('A provider has no name, which is a bug in the provider');
+  for (const list of ['resources', 'dataSources', 'importable'] as const)
+    if (!isTypes(provider[list] ?? (list === 'importable' ? [] : undefined))) throw new Error(`A provider has no list of type names in "${list}", which is a bug in the provider`);
+  const missing = [...METHODS, ...OPTIONAL_METHODS.filter((method) => provider[method] !== undefined)].find((method) => typeof provider[method] !== 'function');
+  if (missing !== undefined) throw new Error(`A provider has no method "${missing}", which is a bug in the provider`);
+}
 
 /** A name no configuration can write, an importable type the provider does not make, or one with no way to import it, is a fault in the provider. */
 function checkProvider(provider: Provider): void {
+  checkShape(provider);
   if (!isName(provider.name)) throw new Error(`A provider is named ${JSON.stringify(provider.name)}, which is a bug in the provider: a name ${NAME_RULE}`);
 
   for (const type of provider.importable ?? []) {
@@ -25,9 +43,10 @@ export class ProviderRegistry {
   private factories: Map<string, () => Provider> = new Map();
 
   /** Everything is checked before anything is kept, so a provider refused leaves no type of it behind. */
-  register(create: () => Provider): void {
+  register(create: () => Provider, name?: string): void {
     const provider = create();
     checkProvider(provider);
+    if (name !== undefined && provider.name !== name) throw new Error(`The provider is named "${provider.name}", not "${name}"`);
     if (this.named.has(provider.name)) throw new Error(`A provider named "${provider.name}" is already registered`);
 
     const taken = provider.resources.find((type) => this.providers.has(type));
@@ -46,7 +65,9 @@ export class ProviderRegistry {
     const create = this.factories.get(name);
     if (!create) throw new Error(`No provider is named "${name}"`);
 
-    return create();
+    const provider = create();
+    checkProvider(provider);
+    return provider;
   }
 
   resourcesOf(name: string): readonly string[] {
@@ -56,7 +77,7 @@ export class ProviderRegistry {
   /** Looked up apart from resources, since a type may be one and not the other. */
   reader(type: string): Provider {
     const provider = this.readers.get(type);
-    if (!provider) throw new Error(`No provider reads data source "${type}"`);
+    if (!provider) throw new Error(`No provider reads data source "${type}". ${FROM_PACKAGE}`);
 
     return provider;
   }
@@ -76,7 +97,7 @@ export class ProviderRegistry {
 
   get(type: string): Provider {
     const provider = this.providers.get(type);
-    if (!provider) throw new Error(`No provider handles "${type}"`);
+    if (!provider) throw new Error(`No provider handles "${type}". ${FROM_PACKAGE}`);
 
     return provider;
   }
@@ -93,7 +114,7 @@ export class ProviderRegistry {
   /** What a `provider` block for it may set. */
   async configSchema(name: string): Promise<Schema> {
     const provider = this.named.get(name);
-    if (!provider) throw new Error(`No provider is named "${name}"`);
+    if (!provider) throw new Error(`No provider is named "${name}". ${FROM_PACKAGE}`);
 
     return checkConfigSchema(name, (await provider.getConfigSchema?.()) ?? {});
   }

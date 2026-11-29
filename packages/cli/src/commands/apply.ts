@@ -14,6 +14,7 @@ import { actionLine, changesNothing, destroyedLine, displayPlan, readLine, shown
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
 import { parallelismOption } from '../parallelismOption';
 import { printable } from '../printable';
+import { loadPackages } from '../providerPackages';
 import { refreshOption } from '../refreshOption';
 import { givenFiles } from '../givenFiles';
 import { givenInputs, varFlagOf, varOptions } from '../varOptions';
@@ -139,13 +140,15 @@ interface ApplyOptions extends RunFlags {
 export async function applyFromDisk(cwd: string, recording: RecordingFiles, options: ApplyOptions): Promise<number> {
   const { workspace, backend } = await selectedState(cwd, recording);
   const manager = new StateManager(backend, lockWait(options.lockTimeout));
+  const packaged = await loadPackages(cwd, recording);
+  const planner = newOrchestrator(recording, manager, workspace, packaged);
 
   return releasedAfter(manager, async () => {
     console.log(styleText('blue', `Calculating plan${inWorkspace(workspace)}...`));
     const plan = await stoppedAtOnce([manager], async () => {
       await manager.lock(options.destroy ? 'destroy' : 'apply');
       const { refresh, parallelism, destroy, variables } = options;
-      return newOrchestrator(recording, manager, workspace).plan({ refresh, parallelism, destroy, variables });
+      return planner.plan({ refresh, parallelism, destroy, variables });
     });
     // What the plan read, so the run does not read files changed while the question was open.
     const files = new InMemoryFiles(recording.snapshot());
@@ -158,7 +161,7 @@ export async function applyFromDisk(cwd: string, recording: RecordingFiles, opti
       return 1;
     }
 
-    return runAndReport((signal) => newOrchestrator(files, manager, workspace).runPlan(plan, { parallelism: options.parallelism, signal }), plan);
+    return runAndReport((signal) => newOrchestrator(files, manager, workspace, packaged).runPlan(plan, { parallelism: options.parallelism, signal }), plan);
   });
 }
 
@@ -198,9 +201,10 @@ async function executeApplyFromPlan(cwd: string, planFile: PlanFile, files: Conf
   displayPlan(planFile);
   if (changesNothing(planFile)) return 0;
 
+  const orchestrator = newOrchestrator(files, manager, workspace, await loadPackages(cwd, files));
   return releasedAfter(manager, async () => {
     await stoppedAtOnce([manager], () => manager.lock('apply'));
-    return runAndReport((signal) => newOrchestrator(files, manager, workspace).runPlan(planFile, { parallelism, signal }), planFile);
+    return runAndReport((signal) => orchestrator.runPlan(planFile, { parallelism, signal }), planFile);
   });
 }
 

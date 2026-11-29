@@ -10,6 +10,7 @@ import { describeError } from '../describeError';
 import { stoppedAtOnce } from '../interruptible';
 import { inWorkspace, selectedState } from '../stateFile';
 import { printable } from '../printable';
+import { loadPackages } from '../providerPackages';
 import { changesNothing, displayPlan } from '../showPlan';
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
 import { parallelismOption } from '../parallelismOption';
@@ -31,7 +32,7 @@ interface PlanFlags {
 async function executePlan(cwd: string, files: RecordingFiles, options: PlanOptions, { lockTimeout, out, detailedExitcode }: PlanFlags): Promise<number> {
   const { workspace, backend } = await selectedState(cwd, files);
   const manager = new StateManager(backend, lockWait(lockTimeout));
-  const orchestrator = newOrchestrator(files, manager, workspace);
+  const orchestrator = newOrchestrator(files, manager, workspace, await loadPackages(cwd, files));
 
   console.log(styleText('blue', `Planning${inWorkspace(workspace)}...`));
 

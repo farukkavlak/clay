@@ -5,6 +5,7 @@ import { spellProvider } from '@clay/parser';
 import { ProviderRegistry } from '../providers/ProviderRegistry';
 import type { GraphNode } from './nodes';
 import { append } from '../append';
+import { FROM_PACKAGE } from '../fromPackage';
 import { providerKey } from '../keys';
 
 /** For `passing`: the blocks are ordered by what they read, as if their provider were not there. */
@@ -59,7 +60,7 @@ export function addProviders(graph: Graph<GraphNode>, registry: ProviderRegistry
 
   const blocksOf = addForBlocks(graph, registry, add);
   for (const { key, type, alias } of objectsHeld(state)) {
-    if (!registry.handles(type)) throw new Error(`${key}: No provider handles "${type}"`);
+    if (!registry.handles(type)) throw new Error(`${key}: No provider handles "${type}". ${FROM_PACKAGE}`);
 
     const { name } = registry.get(type);
     if (alias !== undefined && !graph.hasNode(providerKey(name, alias)))
