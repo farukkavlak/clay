@@ -1,4 +1,4 @@
-import { ExactNumber, types, UNKNOWN } from '@clay/provider';
+import { ExactNumber, kit, types, UNKNOWN } from '@clay/provider';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,7 +21,7 @@ describe('LocalProvider', () => {
   let tmpDir: string;
 
   beforeEach(async () => {
-    provider = new LocalProvider();
+    provider = new LocalProvider(kit);
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'local-provider-test-'));
   });
 
@@ -381,11 +381,11 @@ describe('LocalProvider', () => {
     });
 
     it('answers each type it lists with the handler of that type', async () => {
-      const handlers = [new LocalFileResource(), new RandomStringResource(), new NullResource(), new CommandExecResource()];
+      const handlers = [new LocalFileResource(kit), new RandomStringResource(kit), new NullResource(kit), new CommandExecResource(kit)];
       const schemas = await Promise.all(provider.resources.map((type) => provider.getSchema(type)));
 
       expect(schemas).toEqual(await Promise.all(handlers.map((handler) => handler.getSchema())));
-      expect(await provider.getDataSourceSchema('local_file')).toEqual(await new LocalFileDataSource().getSchema());
+      expect(await provider.getDataSourceSchema('local_file')).toEqual(await new LocalFileDataSource(kit).getSchema());
     });
   });
 

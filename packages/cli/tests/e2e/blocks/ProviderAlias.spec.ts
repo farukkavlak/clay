@@ -1,5 +1,5 @@
 import { State } from '@clay/core';
-import { planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types } from '@clay/provider';
+import { kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types } from '@clay/provider';
 import { LocalProvider } from '@clay/provider-local';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -86,7 +86,7 @@ describe('a provider block with an alias', () => {
   let dir: string;
   let calls: string[];
 
-  const engine = () => orchestratorIn(dir, () => new Regional(calls), new LocalProvider());
+  const engine = () => orchestratorIn(dir, () => new Regional(calls), new LocalProvider(kit));
 
   const apply = async (config: string, destroy = false) => {
     const run = engine();
@@ -240,7 +240,7 @@ describe('a module call that passes provider instances', () => {
   let dir: string;
   let calls: string[];
 
-  const engine = () => orchestratorIn(dir, () => new Regional(calls), new LocalProvider());
+  const engine = () => orchestratorIn(dir, () => new Regional(calls), new LocalProvider(kit));
 
   const apply = async (config: string, destroy = false) => {
     const run = engine();

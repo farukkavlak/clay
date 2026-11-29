@@ -1,3 +1,4 @@
+import { kit } from '@clay/provider';
 import { LocalProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
@@ -12,7 +13,7 @@ describe('a replacement its provider refuses at apply', () => {
   let dir: string;
 
   const run = async (config: string) => {
-    const engine = orchestratorIn(dir, new LocalProvider());
+    const engine = orchestratorIn(dir, new LocalProvider(kit));
     for await (const event of start(engine, config)) if (event.type === 'failed') throw event.error;
   };
 

@@ -1,4 +1,4 @@
-import { CreateRequest, PlannedChange, planFromSchema, PlanRequest, ResourceHandler, Schema, types, UpdateRequest } from '@clay/provider';
+import type { CreateRequest, PlannedChange, PlanRequest, ProviderKit, ResourceHandler, Schema, UpdateRequest } from '@clay/provider';
 import { exec } from 'node:child_process';
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
@@ -15,7 +15,11 @@ async function run(planned: Record<string, unknown>): Promise<string> {
 }
 
 export class CommandExecResource implements ResourceHandler {
+  constructor(private readonly kit: ProviderKit) {}
+
   async getSchema(): Promise<Schema> {
+    const { types } = this.kit;
+
     return {
       id: { type: types.string, computed: true, kept: true },
       command: { type: types.string, required: true, forceNew: false },
@@ -30,7 +34,7 @@ export class CommandExecResource implements ResourceHandler {
   }
 
   async plan(request: PlanRequest): Promise<PlannedChange> {
-    return planFromSchema(await this.getSchema(), request);
+    return this.kit.planFromSchema(await this.getSchema(), request);
   }
 
   // It exists only in state, so it is as applied.

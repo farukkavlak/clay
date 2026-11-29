@@ -1,4 +1,4 @@
-import { ExactNumber, isUnknown, UNKNOWN } from '@clay/provider';
+import { ExactNumber, isUnknown, kit, UNKNOWN } from '@clay/provider';
 import { Address } from '@clay/core';
 import { LocalProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
@@ -116,7 +116,7 @@ describe('a value known in part', () => {
       }
     `;
 
-    const provider = new LocalProvider();
+    const provider = new LocalProvider(kit);
     const validate = vi.spyOn(provider, 'validate');
     const engine = orchestratorIn(dir, provider);
 

@@ -1,4 +1,4 @@
-import { CreateRequest, Identity, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UpdateRequest } from '@clay/provider';
+import { CreateRequest, Identity, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UpdateRequest } from '@clay/provider';
 import { STATE_VERSION, WrittenState } from '@clay/core';
 import { LocalProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
@@ -203,7 +203,7 @@ describe('an error about a resource, given a sensitive value', () => {
   let holding: Holding;
 
   const newOrchestrator = () => {
-    const engine = orchestratorIn(dir, new LocalProvider());
+    const engine = orchestratorIn(dir, new LocalProvider(kit));
     for (const provider of [
       new Loud(),
       new Wrong(),

@@ -1,4 +1,4 @@
-import { isUnknown, PlannedChange, PlanRequest, Provider, Schema, types } from '@clay/provider';
+import { isUnknown, kit, PlannedChange, PlanRequest, Provider, Schema, types } from '@clay/provider';
 
 import { LocalProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
@@ -56,7 +56,7 @@ class TidyProvider implements Provider {
 describe('a plan the provider takes part in', () => {
   let dir: string;
 
-  const newOrchestrator = () => orchestratorIn(dir, new LocalProvider(), new TidyProvider());
+  const newOrchestrator = () => orchestratorIn(dir, new LocalProvider(kit), new TidyProvider());
 
   const apply = async (config: string) => {
     for await (const event of start(newOrchestrator(), config)) if (event.type === 'failed') throw event.error;

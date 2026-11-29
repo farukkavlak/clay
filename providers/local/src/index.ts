@@ -1,4 +1,16 @@
-import { CreateRequest, DataSourceHandler, Identity, PlannedChange, PlanRequest, Provider, ResourceHandler, Schema, UpdateRequest } from '@clay/provider';
+import type {
+  CreateRequest,
+  DataSourceHandler,
+  Identity,
+  PlannedChange,
+  PlanRequest,
+  Provider,
+  ProviderKit,
+  ProviderPackage,
+  ResourceHandler,
+  Schema,
+  UpdateRequest,
+} from '@clay/provider';
 
 import { LocalFileDataSource } from './dataSources/LocalFileDataSource';
 import { CommandExecResource } from './resources/CommandExecResource';
@@ -10,16 +22,24 @@ const importableIn = (handlers: Map<string, ResourceHandler>) => [...handlers].f
 
 export class LocalProvider implements Provider {
   readonly name = 'local';
-  private readonly handlers = new Map<string, ResourceHandler>([
-    ['local_file', new LocalFileResource()],
-    ['random_string', new RandomStringResource()],
-    ['null_resource', new NullResource()],
-    ['command_exec', new CommandExecResource()],
-  ]);
-  private readonly dataHandlers = new Map<string, DataSourceHandler>([['local_file', new LocalFileDataSource()]]);
-  readonly resources = [...this.handlers.keys()];
-  readonly dataSources = [...this.dataHandlers.keys()];
-  readonly importable = importableIn(this.handlers);
+  readonly resources: string[];
+  readonly dataSources: string[];
+  readonly importable: string[];
+  private readonly handlers: Map<string, ResourceHandler>;
+  private readonly dataHandlers: Map<string, DataSourceHandler>;
+
+  constructor(kit: ProviderKit) {
+    this.handlers = new Map<string, ResourceHandler>([
+      ['local_file', new LocalFileResource(kit)],
+      ['random_string', new RandomStringResource(kit)],
+      ['null_resource', new NullResource(kit)],
+      ['command_exec', new CommandExecResource(kit)],
+    ]);
+    this.dataHandlers = new Map<string, DataSourceHandler>([['local_file', new LocalFileDataSource(kit)]]);
+    this.resources = [...this.handlers.keys()];
+    this.dataSources = [...this.dataHandlers.keys()];
+    this.importable = importableIn(this.handlers);
+  }
 
   private handler(type: string): ResourceHandler {
     const handler = this.handlers.get(type);
@@ -86,6 +106,8 @@ export class LocalProvider implements Provider {
     return await this.dataHandler(type).read(inputs);
   }
 }
+
+export const localProvider: ProviderPackage = (kit) => new LocalProvider(kit);
 
 export { LocalFileResource } from './resources/LocalFileResource';
 export { RandomStringResource } from './resources/RandomStringResource';

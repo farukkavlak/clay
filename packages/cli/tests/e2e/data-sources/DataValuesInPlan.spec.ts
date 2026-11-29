@@ -1,6 +1,7 @@
 import { RunEvent } from '@clay/orchestrator';
 import { ConfigError } from '@clay/parser';
 import { parsePlanFile, Plan, serializePlan } from '@clay/planner';
+import { kit } from '@clay/provider';
 import { LocalProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
@@ -27,7 +28,7 @@ describe('data source values in the plan', () => {
   let dir: string;
   let size: string;
 
-  const newOrchestrator = (provider = new LocalProvider()) => {
+  const newOrchestrator = (provider = new LocalProvider(kit)) => {
     const engine = orchestratorIn(dir, provider);
     return engine;
   };
@@ -75,7 +76,7 @@ describe('data source values in the plan', () => {
   });
 
   it('reads a data source once for a plan and its apply', async () => {
-    const provider = new CountingProvider();
+    const provider = new CountingProvider(kit);
     const engine = newOrchestrator(provider);
     await fs.writeFile(size, 'ab');
 

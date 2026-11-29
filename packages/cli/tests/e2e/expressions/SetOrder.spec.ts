@@ -1,4 +1,4 @@
-import { CreateRequest, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UNKNOWN } from '@clay/provider';
+import { CreateRequest, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UNKNOWN } from '@clay/provider';
 import { ConfigError } from '@clay/parser';
 import { parsePlanFile, serializePlan } from '@clay/planner';
 import { LocalProvider } from '@clay/provider-local';
@@ -91,7 +91,7 @@ describe('a set attribute', () => {
   let dir: string;
 
   const newOrchestrator = (poolProvider: Provider = new PoolProvider()) => {
-    const engine = orchestratorIn(dir, new LocalProvider(), poolProvider);
+    const engine = orchestratorIn(dir, new LocalProvider(kit), poolProvider);
     return engine;
   };
 

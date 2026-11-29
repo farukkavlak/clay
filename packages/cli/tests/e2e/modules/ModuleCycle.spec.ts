@@ -1,3 +1,4 @@
+import { kit } from '@clay/provider';
 import { LocalProvider } from '@clay/provider-local';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -9,7 +10,7 @@ describe('a module source that is met twice', () => {
   let dir: string;
 
   const planned = (config: string) => {
-    const engine = orchestratorIn(dir, new LocalProvider());
+    const engine = orchestratorIn(dir, new LocalProvider(kit));
 
     return engine.plan(config);
   };

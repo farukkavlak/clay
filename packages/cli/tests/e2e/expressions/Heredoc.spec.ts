@@ -1,3 +1,4 @@
+import { kit } from '@clay/provider';
 import { LocalProvider } from '@clay/provider-local';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -11,7 +12,7 @@ describe('a heredoc', () => {
   let dir: string;
 
   const apply = async (config: string) => {
-    const engine = orchestratorIn(dir, new LocalProvider());
+    const engine = orchestratorIn(dir, new LocalProvider(kit));
     for await (const event of start(engine, config)) if (event.type === 'failed') throw event.error;
   };
 

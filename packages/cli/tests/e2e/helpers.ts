@@ -1,5 +1,5 @@
 import { DiskFiles, Orchestrator, PlanOptions, RunEvent, RunOptions } from '@clay/orchestrator';
-import { Provider } from '@clay/provider';
+import { kit, Provider } from '@clay/provider';
 import { ConfigError } from '@clay/parser';
 import { Plan } from '@clay/planner';
 import { LocalProvider } from '@clay/provider-local';
@@ -76,7 +76,7 @@ export function engineIn(dir: string): TestEngine {
 /** An engine on the state and the files in `dir`, with the providers given, or the local one where none is; a factory makes each run its own. */
 export function orchestratorIn(dir: string, ...providers: (Provider | (() => Provider))[]): TestEngine {
   const engine = engineIn(dir);
-  for (const provider of providers.length > 0 ? providers : [new LocalProvider()]) engine.registerProvider(provider);
+  for (const provider of providers.length > 0 ? providers : [new LocalProvider(kit)]) engine.registerProvider(provider);
   return engine;
 }
 

@@ -1,4 +1,4 @@
-import { CreateRequest, Identity, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types } from '@clay/provider';
+import { CreateRequest, Identity, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types } from '@clay/provider';
 import { parsePlanFile, serializePlan } from '@clay/planner';
 import { LocalProvider } from '@clay/provider-local';
 import fs from 'node:fs/promises';
@@ -228,7 +228,7 @@ describe('a run over many instances', () => {
 
   it('claims objects a provider identifies in time that grows with them', async () => {
     const run = (at: string, size: number) =>
-      timed(async () => expect(await apply(at, `resource "thing" "t" {\n  count = ${size}\n  name  = "t\${count.index}"\n}\n`, new Things(), new LocalProvider())).toBe(size));
+      timed(async () => expect(await apply(at, `resource "thing" "t" {\n  count = ${size}\n  name  = "t\${count.index}"\n}\n`, new Things(), new LocalProvider(kit))).toBe(size));
 
     expect(await growthIn(2000, run)).toBeLessThan(LINEAR);
   });

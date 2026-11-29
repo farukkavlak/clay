@@ -1,4 +1,4 @@
-import { CreateRequest, ExactNumber, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UNKNOWN } from '@clay/provider';
+import { CreateRequest, ExactNumber, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UNKNOWN } from '@clay/provider';
 
 import { ConfigError } from '@clay/parser';
 import { parsePlanFile, serializePlan } from '@clay/planner';
@@ -61,7 +61,7 @@ const portRule = (ports: string) =>
 describe('a function call', () => {
   let dir: string;
 
-  const newOrchestrator = () => orchestratorIn(dir, new LocalProvider(), new PoolProvider());
+  const newOrchestrator = () => orchestratorIn(dir, new LocalProvider(kit), new PoolProvider());
 
   const apply = async (config: string) => {
     for await (const event of start(newOrchestrator(), config)) if (event.type === 'failed') throw event.error;

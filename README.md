@@ -283,10 +283,14 @@ each block means.
 ### A provider
 
 1. Write a package that implements `Provider` from `@clay/provider`, and depends on that
-   package only. Its `name` is what a configuration calls it, such as `local`. Its
-   `resources` and `dataSources` list the types it handles. `getConfigSchema` names what
-   a `provider` block for it may set, and `configure` is given those values.
-2. Register a function that makes one, as `() => new LocalProvider()`, in `newOrchestrator`
+   package only. It exports a `ProviderPackage`: a function that makes a provider from the
+   `ProviderKit` Clay gives it. Take values such as `UNKNOWN`, `ExactNumber` and `types`
+   from the kit and import only types from `@clay/provider`, since another copy of that
+   package has an `UNKNOWN` and an `ExactNumber` the engine does not know. Its `name`
+   is what a configuration calls it, such as `local`. Its `resources` and `dataSources`
+   list the types it handles. `getConfigSchema` names what a `provider` block for it may
+   set, and `configure` is given those values.
+2. Register a function that makes one, as `() => localProvider(kit)`, in `newOrchestrator`
    in `packages/cli/src/engine.ts`, and add the package to the dependencies in
    `packages/cli/package.json`. If two providers have the same name or list the same type,
    Clay stops with an error. Each plan and apply makes its own instance and calls its

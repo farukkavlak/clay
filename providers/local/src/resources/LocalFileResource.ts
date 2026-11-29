@@ -1,4 +1,4 @@
-import { CreateRequest, Identity, isUnknown, own, PlannedChange, planFromSchema, PlanRequest, ResourceHandler, Schema, types, UpdateRequest } from '@clay/provider';
+import type { CreateRequest, Identity, PlannedChange, PlanRequest, ProviderKit, ResourceHandler, Schema, UpdateRequest } from '@clay/provider';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
@@ -129,7 +129,11 @@ async function keepingTheFile(change: PlannedChange, prior: Record<string, unkno
 export class LocalFileResource implements ResourceHandler {
   private readonly caseOf = askedOnce();
 
+  constructor(private readonly kit: ProviderKit) {}
+
   async getSchema(): Promise<Schema> {
+    const { types } = this.kit;
+
     return {
       id: { type: types.string, computed: true, kept: true, sensitiveWith: ['path'] },
       path: { type: types.string, required: true, forceNew: true },
@@ -143,9 +147,9 @@ export class LocalFileResource implements ResourceHandler {
 
   // A relative path resolves where the apply runs, so only an absolute one gives a known id.
   async plan(request: PlanRequest): Promise<PlannedChange> {
-    const change = await keepingTheFile(planFromSchema(await this.getSchema(), request), request.prior, this.caseOf);
-    const file = own(request.config, 'path');
-    if (typeof file !== 'string' || !path.isAbsolute(file) || !isUnknown(change.after.id)) return change;
+    const change = await keepingTheFile(this.kit.planFromSchema(await this.getSchema(), request), request.prior, this.caseOf);
+    const file = this.kit.own(request.config, 'path');
+    if (typeof file !== 'string' || !path.isAbsolute(file) || !this.kit.isUnknown(change.after.id)) return change;
 
     return { ...change, after: { ...change.after, id: path.resolve(file) } };
   }

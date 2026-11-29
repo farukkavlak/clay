@@ -1,10 +1,10 @@
-import { CreateRequest, ExactNumber, isUnknown, PlannedChange, planFromSchema, PlanRequest, ResourceHandler, Schema, types, UpdateRequest } from '@clay/provider';
+import type { CreateRequest, PlannedChange, PlanRequest, ProviderKit, ResourceHandler, Schema, UpdateRequest } from '@clay/provider';
 import crypto from 'node:crypto';
 
 const LENGTH_REQUIRED = 'random_string requires "length" attribute (number > 0)';
 
 /** Numbers arrive exact; a length must be a safe whole number. */
-function lengthOf(inputs: Record<string, unknown>): number {
+function lengthOf({ ExactNumber }: ProviderKit, inputs: Record<string, unknown>): number {
   const { length } = inputs;
   if (!(length instanceof ExactNumber)) throw new Error(LENGTH_REQUIRED);
 
@@ -15,7 +15,11 @@ function lengthOf(inputs: Record<string, unknown>): number {
 }
 
 export class RandomStringResource implements ResourceHandler {
+  constructor(private readonly kit: ProviderKit) {}
+
   async getSchema(): Promise<Schema> {
+    const { types } = this.kit;
+
     return {
       length: { type: types.number, required: true, forceNew: true },
       special: { type: types.bool, forceNew: true, default: false },
@@ -25,11 +29,11 @@ export class RandomStringResource implements ResourceHandler {
   }
 
   async validate(inputs: Record<string, unknown>): Promise<void> {
-    if (!isUnknown(inputs.length)) lengthOf(inputs);
+    if (!this.kit.isUnknown(inputs.length)) lengthOf(this.kit, inputs);
   }
 
   async plan(request: PlanRequest): Promise<PlannedChange> {
-    return planFromSchema(await this.getSchema(), request);
+    return this.kit.planFromSchema(await this.getSchema(), request);
   }
 
   // It exists only in state, so it is as applied.
@@ -38,7 +42,7 @@ export class RandomStringResource implements ResourceHandler {
   }
 
   async create({ planned }: CreateRequest): Promise<Record<string, unknown>> {
-    const length = lengthOf(planned);
+    const length = lengthOf(this.kit, planned);
     const useSpecial = planned.special === true;
 
     const alphanumeric = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';

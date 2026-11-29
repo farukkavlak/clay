@@ -1,8 +1,12 @@
-import { DataSourceHandler, Schema, types } from '@clay/provider';
+import type { DataSourceHandler, ProviderKit, Schema } from '@clay/provider';
 import fs from 'node:fs/promises';
 
 export class LocalFileDataSource implements DataSourceHandler {
+  constructor(private readonly kit: ProviderKit) {}
+
   async getSchema(): Promise<Schema> {
+    const { types } = this.kit;
+
     return {
       path: { type: types.string, required: true },
       content: { type: types.string, computed: true },

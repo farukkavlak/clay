@@ -1,4 +1,5 @@
 import { emptyState } from '@clay/core';
+import { kit } from '@clay/provider';
 import { LocalProvider } from '@clay/provider-local';
 import { newLockInfo } from '@clay/state';
 import fs from 'node:fs/promises';
@@ -36,7 +37,7 @@ describe('the plan apply showed', () => {
   `;
 
   const applyElsewhere = async (config: string) => {
-    const engine = orchestratorIn(dir, new LocalProvider());
+    const engine = orchestratorIn(dir, new LocalProvider(kit));
     for await (const event of start(engine, config)) if (event.type === 'failed') throw event.error;
   };
 

@@ -1,3 +1,4 @@
+import { kit } from '@clay/provider';
 import { LocalProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
@@ -21,7 +22,7 @@ describe('a name with a dash in it', () => {
 
   // The name goes through a reference, a state key and a command's address.
   it('is applied, read by another resource and addressed in state', async () => {
-    const engine = orchestratorIn(dir, new LocalProvider());
+    const engine = orchestratorIn(dir, new LocalProvider(kit));
     const config = `
       resource "local_file" "a-b" { path = "${path.join(dir, 'a-b.txt')}" content = "first" }
       resource "local_file" "c" { path = "${path.join(dir, 'c.txt')}" content = local_file.a-b.content }

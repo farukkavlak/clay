@@ -1,4 +1,4 @@
-import { CreateRequest, isUnknown, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UNKNOWN, UpdateRequest } from '@clay/provider';
+import { CreateRequest, isUnknown, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UNKNOWN, UpdateRequest } from '@clay/provider';
 import { LocalProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
@@ -120,7 +120,7 @@ describe('a value only the provider knows', () => {
   let file: string;
 
   const newOrchestrator = (stamp: Provider = new StampProvider()) => {
-    const engine = orchestratorIn(dir, new LocalProvider(), stamp);
+    const engine = orchestratorIn(dir, new LocalProvider(kit), stamp);
     return engine;
   };
 
