@@ -191,13 +191,12 @@ describe('CLI: state command', () => {
   it.each([
     ['rm', 'test.t1'],
     ['mv', 'test.t1', 'test.new'],
-  ])('finishes and unlocks after a Ctrl-C while it holds the lock: %s', async (...args) => {
+  ])('finishes and unlocks after a Ctrl-C while it writes: %s', async (...args) => {
     const before = process.listenerCount('SIGINT');
     let during = 0;
-    readMock.mockImplementation(async () => {
+    writeMock.mockImplementation(async () => {
       during = process.listenerCount('SIGINT');
       process.emit('SIGINT');
-      return structuredClone(mockState);
     });
 
     await createStateCommand().parseAsync(['node', 'clay', ...args]);

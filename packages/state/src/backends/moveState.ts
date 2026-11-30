@@ -118,13 +118,17 @@ function statesOf(names: readonly string[]): string {
 }
 
 /** Every state is looked at before one is asked about or written, so a refusal leaves the new place as it was. */
-async function copied(moves: readonly Move[], previous: Previous, backend: StateBackend, approve: Approve): Promise<MovedWorkspace[]> {
+async function allPlanned(moves: readonly Move[]): Promise<Planned[]> {
   const plans: Planned[] = [];
   for (const move of moves) {
     const plan = await planned(move);
     if (plan) plans.push(plan);
   }
 
+  return plans;
+}
+
+async function copied(plans: readonly Planned[], previous: Previous, backend: StateBackend, approve: Approve): Promise<MovedWorkspace[]> {
   const copies = plans.filter(({ copy }) => copy);
   if (copies.length > 0) {
     const [from, to] = [previous.backend.choice, backend.choice];
@@ -191,7 +195,8 @@ export async function moveStates(
   try {
     for (const workspace of made) await workspace.prepare?.();
     for (const manager of managers) await stoppable(() => manager.lock('init'));
-    workspaces = await copied(moves, previous, backend, approve);
+    const plans = await stoppable(() => allPlanned(moves));
+    workspaces = await copied(plans, previous, backend, approve);
     await commit();
   } catch (error) {
     return await failedWith(error, managers, made);

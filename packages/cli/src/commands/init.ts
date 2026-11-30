@@ -6,9 +6,9 @@ import { styleText } from 'node:util';
 
 import { confirm } from '../confirm';
 import { describeError } from '../describeError';
-import { stoppedAtOnce } from '../interruptible';
+import { reportLockLeft, stoppedAtOnce } from '../interruptible';
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
-import { releasedAfter, reportLockLeft } from '../released';
+import { releasedAfter } from '../released';
 import { namedBackend } from '../stateFile';
 
 function movedLine({ name, copied }: MovedWorkspace, from: string, to: string): string {

@@ -484,6 +484,13 @@ change each.
       that state's `init` stopped as locked. Now each is refused where the backend is read.
       Terraform checks neither
 
+- [x] Ctrl-C left the lock where nothing answered it: while a command that was done released
+      it, and while `init`, `workspace new` and `workspace delete` wrote. A second Ctrl-C on a
+      plan ended the release the first one began. Now a command answers from before it takes
+      the lock until it has released it, and one that has written nothing yet stops
+- [ ] Ctrl-C at the question of an `init` that moves workspaces, or while one waits for a
+      lock, says `Nothing was written` and leaves the empty folders made for them
+- [ ] SIGTERM, as a CI that cancels a job sends, kills the process and leaves the lock
 - [ ] An error thrown outside any call a run awaits, as from a timer a provider package
       set, kills the process with a raw stack and leaves the lock. A package that calls
       `process.exit(0)` ends the command as if it had worked

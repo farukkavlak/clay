@@ -112,8 +112,11 @@ flag, a plan that works exits 0.
 `workspace delete` take the state lock, and stop at once when another run holds it.
 `--lock-timeout <seconds>` makes them wait: the command says who holds the lock and tries
 again, 1 second later, then twice as long each time up to 16, until the time is gone.
-Ctrl-C while it waits exits at once. A run that dies keeps the lock; the error names its
-id, and `clay force-unlock <id>` releases it.
+Ctrl-C while it waits exits at once. Once the lock is held, the first Ctrl-C stops a
+command that has written nothing yet, or lets what was started finish, and the lock is
+released. Once Clay says that another one exits at once, it does, and may leave the lock.
+A run that dies keeps the lock; the error names its id, and `clay force-unlock <id>`
+releases it.
 
 A saved plan carries the configuration it was made from and the state it was planned
 against. `apply` runs that configuration, not the one on disk now, and refuses the plan

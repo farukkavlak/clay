@@ -1,8 +1,10 @@
 import { newLockInfo } from '@clay/state';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -256,5 +258,26 @@ describe('a state kept in S3', () => {
       expect(await exists('clay.workspaces/dev/clay.state.json')).toBe(true);
       expect(await stdoutOf('plan')).toContain('No changes');
     });
+  });
+
+  it('is kept by a workspace delete that Ctrl-C stops while it reads, and the lock is released', async () => {
+    const state = '/bucket/env/clay.workspaces/dev/state.json';
+    await clayWith('init');
+    await clayWith('workspace', 'new', 'dev');
+    await clayWith('workspace', 'select', 'default');
+    // The command looks whether the state exists before the lock and under it; the read after that is held.
+    const passed = { before: () => {} };
+    server.override(`GET ${state}`, passed, passed, { hang: true });
+    server.received.length = 0;
+    const gets = () => server.received.filter(({ method, path: at }) => method === 'GET' && at === state).length;
+
+    const child = spawn('node', [clay, 'workspace', 'delete', 'dev'], { cwd: dir, env: { ...process.env, ...AWS_UNSET, ...CREDENTIALS } });
+    const exited = once(child, 'close');
+    while (child.exitCode === null && gets() < 3) await sleep(10);
+    child.kill('SIGINT');
+
+    expect(await exited).toEqual([130, null]);
+    expect(server.text(state.slice(1))).toBeDefined();
+    expect(server.text(`${state.slice(1)}.lock`)).toBeUndefined();
   });
 });

@@ -5,7 +5,7 @@ import { Command } from 'commander';
 import { styleText } from 'node:util';
 
 import { describeError } from '../describeError';
-import { interruptible, stoppedAtOnce } from '../interruptible';
+import { stoppedAtOnce } from '../interruptible';
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
 import { attributeName, printable } from '../printable';
 import { releasedAfter } from '../released';
@@ -35,10 +35,15 @@ async function getStateManager(files: RecordingFiles, lockTimeout?: number): Pro
   return new StateManager(await stateFile(process.cwd(), files), lockWait(lockTimeout));
 }
 
-/** Ctrl-C while the lock is awaited exits at once; once it is held, the change and the release are let finish. */
-async function underLock(manager: StateManager, operation: string, change: () => Promise<number>): Promise<number> {
-  await stoppedAtOnce([manager], () => manager.lock(operation));
-  return interruptible(() => releasedAfter(manager, change));
+/** Ctrl-C until the state is read exits at once; from there on, the change and the release are let finish. */
+async function underLock(manager: StateManager, operation: string, change: (state: State) => Promise<number>): Promise<number> {
+  return releasedAfter(manager, async () => {
+    const state = await stoppedAtOnce([manager], async () => {
+      await manager.lock(operation);
+      return manager.read();
+    });
+    return change(state);
+  });
 }
 
 async function reportEmpty(backend: StateBackend): Promise<void> {
@@ -153,9 +158,7 @@ export function createStateCommand(): Command {
       let code: number;
       try {
         const manager = await getStateManager(files, options.lockTimeout);
-        code = await underLock(manager, 'state mv', async () => {
-          const state = await manager.read();
-
+        code = await underLock(manager, 'state mv', async (state) => {
           if (!findResource(state, source)) throw new Error(`Source resource not found: ${source}`);
 
           if (findResource(state, destination)) throw new Error(`Destination resource already exists: ${destination}`);
@@ -185,8 +188,7 @@ export function createStateCommand(): Command {
       let code: number;
       try {
         const manager = await getStateManager(files, options.lockTimeout);
-        code = await underLock(manager, 'state rm', async () => {
-          const state = await manager.read();
+        code = await underLock(manager, 'state rm', async (state) => {
           const key = Address.parse(address).toString();
 
           if (!Object.hasOwn(state.resources, key) && !(state.deposed && Object.hasOwn(state.deposed, key))) throw new Error(`Resource not found in state: ${address}`);

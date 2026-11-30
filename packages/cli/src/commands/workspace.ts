@@ -85,8 +85,11 @@ const missing = (name: string) => new Error(`Workspace "${name}" does not exist`
 const holdsObjects = ({ resources, deposed }: State) => Object.keys(resources).length > 0 || Object.keys(deposed ?? {}).length > 0;
 
 async function deletedUnderLock(named: NamedWorkspace, manager: StateManager, name: string, force: boolean): Promise<number> {
-  await stoppedAtOnce([manager], () => manager.lock('workspace delete'));
-  if (!force && holdsObjects(await manager.read()))
+  const holds = await stoppedAtOnce([manager], async () => {
+    await manager.lock('workspace delete');
+    return !force && holdsObjects(await manager.read());
+  });
+  if (holds)
     throw new Error(
       `Workspace "${name}" still has resources in its state; destroy them with \`clay destroy\` in that workspace first, or delete it with --force, which forgets them and leaves them in place`
     );

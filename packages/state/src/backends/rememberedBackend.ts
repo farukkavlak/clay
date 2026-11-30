@@ -104,15 +104,16 @@ async function writeRecord(choice: BackendChoice, workingDir: string): Promise<v
 
 /**
  * Takes what the configuration names, and moves the state of every workspace from the place `previous` holds once `approve` says so.
- * Called under the lock of `backend`; the other locks are taken through `stoppable`.
+ * Called under the lock of `backend`; the other locks are taken, and what is there is read, through `stoppable`.
  */
 export async function adoptBackend(backend: StateBackend, previous: Previous, workingDir: string, approve: Approve, stoppable: Stoppable = unstoppable): Promise<Adopted> {
   const before = previous.backend;
   if (isDeepStrictEqual(before.choice, backend.choice)) return {};
 
   if (!isSame(before.choice, backend.choice)) {
-    const named = await askedOfOldPlace(workingDir, () => namedWorkspaces(before, backend));
-    if (named.length > 0 || (await leftBehind(before, workingDir))) return moveStates(named, backend, previous, approve, stoppable, () => writeRecord(backend.choice, workingDir));
+    const named = await stoppable(() => askedOfOldPlace(workingDir, () => namedWorkspaces(before, backend)));
+    const left = named.length > 0 || (await stoppable(() => leftBehind(before, workingDir)));
+    if (left) return moveStates(named, backend, previous, approve, stoppable, () => writeRecord(backend.choice, workingDir));
   }
 
   await writeRecord(backend.choice, workingDir);

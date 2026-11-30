@@ -2,7 +2,7 @@ import { StateManager } from '@clay/state';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { INTERRUPTED, stoppedAtOnce } from '../src/interruptible';
+import { finishing, INTERRUPTED, stoppedAtOnce } from '../src/interruptible';
 
 /** Work that ends or fails when the test says. */
 function controlled() {
@@ -64,5 +64,19 @@ describe('stoppedAtOnce', () => {
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(INTERRUPTED));
     expect(released.stop).toHaveBeenCalledOnce();
     expect(printed).toHaveBeenCalledWith('The lock could not be released:', 'UNLOCK got 500');
+  });
+
+  it('starts no work once work around it was told to finish, and releases the lock', async () => {
+    const manager = { stop: vi.fn().mockResolvedValue(undefined) } as Partial<StateManager> as StateManager;
+    const work = vi.fn().mockResolvedValue('planned');
+
+    void finishing(async () => {
+      process.emit('SIGINT', 'SIGINT');
+      await stoppedAtOnce([manager], work);
+    });
+
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(INTERRUPTED));
+    expect(manager.stop).toHaveBeenCalledOnce();
+    expect(work).not.toHaveBeenCalled();
   });
 });

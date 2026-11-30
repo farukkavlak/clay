@@ -29,8 +29,8 @@ interface Answer {
   stall?: boolean;
 }
 
-/** An answer of its own for the next request a test names, as a failing server gives: `hang` never answers, `lost` acts and answers nothing. */
-type Override = Answer | { hang: true } | { lost: true };
+/** An answer of its own for the next request a test names, as a failing server gives: `hang` never answers, `lost` acts and answers nothing, `until` acts once it resolves. */
+type Override = Answer | { hang: true } | { lost: true } | { until: Promise<void> };
 
 const read = async (request: IncomingMessage): Promise<string> => {
   const chunks: Buffer[] = [];
@@ -113,13 +113,18 @@ export class HttpStateServer {
     this.received.push({ method, path: url.pathname, id: url.searchParams.get('ID'), body, digestMatches: digest === digestOf(body), authorization, length, userAgent });
 
     const key = `${method} ${url.pathname}`;
-    const override = this.overrides.get(key)?.shift();
-    if (override !== undefined && 'hang' in override) return;
+    const override: Override | { asUsual: true } = this.overrides.get(key)?.shift() ?? { asUsual: true };
+    if ('hang' in override) return;
+    if ('until' in override) await override.until;
 
-    const refused = this.authorization !== undefined && authorization !== this.authorization;
-    const answer = override === undefined || 'lost' in override ? (refused ? { status: 401 } : this.serve(key, body)) : override;
-    if (override !== undefined && 'lost' in override) response.destroy();
+    const answer = 'status' in override ? override : this.served(key, body, authorization);
+    if ('lost' in override) response.destroy();
     else send(response, answer);
+  }
+
+  private served(key: string, body: string, authorization: string | undefined): Answer {
+    const refused = this.authorization !== undefined && authorization !== this.authorization;
+    return refused ? { status: 401 } : this.serve(key, body);
   }
 
   private serve(key: string, body: string): Answer {
