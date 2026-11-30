@@ -90,12 +90,13 @@ describe('work a signal stops', () => {
   });
 
   it('counts a signal once though another came between', async () => {
-    void finishing(async () => {
+    await finishing(async () => {
       process.emit('SIGINT', 'SIGINT');
       process.emit('SIGTERM', 'SIGTERM');
       process.emit('SIGINT', 'SIGINT');
     });
 
+    expect(printed).toHaveBeenCalledOnce();
     expect(exit).not.toHaveBeenCalled();
   });
 
