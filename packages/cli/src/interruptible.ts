@@ -2,11 +2,12 @@ import { StateManager } from '@clay/state';
 import os from 'node:os';
 import { styleText } from 'node:util';
 
+import { exit } from './exit';
 import { messageOf, printable, stackOf } from './printable';
 
-const SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+type Signal = NodeJS.Signals;
 
-type Signal = (typeof SIGNALS)[number];
+const SIGNALS: readonly Signal[] = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
 /** What stops a command, as it is told. */
 interface Cause {
@@ -46,7 +47,7 @@ const told = new Set<string>();
 
 function exitNow(left: string): never {
   console.error(styleText('red', `Interrupted. Exiting now: ${left}`));
-  process.exit(exitCodeOf('SIGINT'));
+  exit(exitCodeOf('SIGINT'));
 }
 
 function tell(cause: Cause, doing: string, left: string): void {
@@ -71,7 +72,7 @@ export function onBackgroundError(error: unknown): void {
   if (!told.has(said)) console.error(styleText('red', 'Error outside any call Clay waits for:'), said);
   told.add(said);
 
-  if (answers.length === 0) process.exit(BACKGROUND.code);
+  if (answers.length === 0) exit(BACKGROUND.code);
   if (promised === undefined) answers.at(-1)?.(BACKGROUND);
 }
 
@@ -79,7 +80,8 @@ export function onBackgroundError(error: unknown): void {
 export const failedInBackground = () => told.size > 0;
 
 function startAnswering(answer: Answer): void {
-  if (answers.length === 0) for (const signal of SIGNALS) process.on(signal, onSignal);
+  // First, since one of a package that throws ends the turn of those after it.
+  if (answers.length === 0) for (const signal of SIGNALS) process.prependListener(signal, onSignal);
   answers.push(answer);
 }
 
@@ -143,7 +145,7 @@ async function stop(managers: readonly StateManager[], cause: Cause): Promise<vo
   // Every error is reported and none rethrown: nothing awaits this, and the process still has to exit.
   const released = await answering(tellReleasing, () => Promise.allSettled(managers.map((manager) => manager.stop())));
   for (const result of released) if (result.status === 'rejected') reportLockLeft(result.reason);
-  process.exit(cause.code);
+  exit(cause.code);
 }
 
 /**

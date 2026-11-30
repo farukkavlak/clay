@@ -4,6 +4,7 @@ import { forgetDependencies, moveResource, serializeState, StateBackend, StateMa
 import { Command } from 'commander';
 import { styleText } from 'node:util';
 
+import { exit } from '../exit';
 import { describeError } from '../describeError';
 import { stoppedAtOnce } from '../interruptible';
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
@@ -90,7 +91,7 @@ export function createStateCommand(): Command {
         for (const [key] of deposed) console.log(`${key} (deposed)`);
       } catch (error) {
         console.error(styleText('red', 'Error listing state:'), describeError(error, files));
-        process.exit(1);
+        exit(1);
       }
     });
 
@@ -109,7 +110,7 @@ export function createStateCommand(): Command {
 
         if (!resource && deposed.length === 0) {
           console.error(styleText('red', `Resource not found: ${printable(address)}`));
-          process.exit(1);
+          exit(1);
         }
 
         if (resource) {
@@ -123,7 +124,7 @@ export function createStateCommand(): Command {
         }
       } catch (error) {
         console.error(styleText('red', 'Error showing resource:'), describeError(error, files));
-        process.exit(1);
+        exit(1);
       }
     });
 
@@ -143,7 +144,7 @@ export function createStateCommand(): Command {
         console.log(serializeState(await backend.read()));
       } catch (error) {
         console.error(styleText('red', 'Error reading state:'), describeError(error, files));
-        process.exit(1);
+        exit(1);
       }
     });
 
@@ -175,7 +176,7 @@ export function createStateCommand(): Command {
         console.error(styleText('red', 'Error moving resource:'), describeError(error, files));
         code = 1;
       }
-      if (code !== 0) process.exit(code);
+      if (code !== 0) exit(code);
     });
 
   command
@@ -206,7 +207,7 @@ export function createStateCommand(): Command {
         console.error(styleText('red', 'Error removing resource:'), describeError(error, files));
         code = 1;
       }
-      if (code !== 0) process.exit(code);
+      if (code !== 0) exit(code);
     });
 
   return command;

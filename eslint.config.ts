@@ -96,6 +96,16 @@ export default [
     files: ['packages/*/src/**/*.ts', 'providers/*/src/**/*.ts'],
     rules: { 'max-lines': ['error', { max: 350, skipBlankLines: true, skipComments: true }] },
   },
+  {
+    files: ['packages/cli/src/**/*.ts'],
+    ignores: ['packages/cli/src/exit.ts'],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        { object: 'process', property: 'exit', message: 'Clay exits with exit() from exit.ts, as process.exit is refused once a package is loaded.' },
+      ],
+    },
+  },
   eslintConfigPrettier,
   // Prettier's config turns curly off as a formatting rule, so it is set after it.
   { rules: { curly: ['error', 'multi'] } },

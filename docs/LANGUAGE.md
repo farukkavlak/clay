@@ -761,7 +761,7 @@ with all it may do. Clay does not check what npm installed.
 An error in a package outside any call Clay waits for, as in a timer it set, stops the
 command, which exits 1. A plan, and an apply that still plans or asks, releases the lock at
 once. An apply that runs starts nothing new, waits for what runs, saves it and releases the
-lock.
+lock. Where a package calls `process.exit`, that is an error.
 
 An error is placed at its entry in `providers`: a package that is not installed, fails to
 load or gives no provider, a provider of another name, or a type that another provider

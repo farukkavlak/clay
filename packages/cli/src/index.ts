@@ -44,7 +44,7 @@ for (const output of [process.stdout, process.stderr])
     if (error.code !== 'EPIPE' && error.code !== 'EIO') throw error;
   });
 
-// An unhandled rejection comes here too.
-process.on('uncaughtException', onBackgroundError);
+// An unhandled rejection comes here too. Not a listener: one of a package that throws would end the process.
+process.setUncaughtExceptionCaptureCallback(onBackgroundError);
 
 program.parse();

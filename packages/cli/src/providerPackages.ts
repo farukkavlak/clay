@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { refuseExit } from './exit';
 import { reasonOf } from './printable';
 import { unlessStuck } from './unlessStuck';
 
@@ -50,6 +51,7 @@ async function loadPackage(cwd: string, named: NamedPackage): Promise<PackagedPr
 
   const url = pathToFileURL(fileOf(cwd, named)).href;
   let make: unknown;
+  refuseExit();
   try {
     make = defaultOf(await unlessStuck(() => import(url)));
   } catch (error) {

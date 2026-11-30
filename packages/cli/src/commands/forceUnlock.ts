@@ -2,6 +2,7 @@ import { DiskFiles, RecordingFiles } from '@clay/orchestrator';
 import { Command } from 'commander';
 import { styleText } from 'node:util';
 
+import { exit } from '../exit';
 import { describeError } from '../describeError';
 import { printable } from '../printable';
 import { stateFile } from '../stateFile';
@@ -18,7 +19,7 @@ export function createForceUnlockCommand(): Command {
         console.log(styleText('green', printable(`Released lock ${id} on ${backend.location}`)));
       } catch (error) {
         console.error(styleText('red', 'Error releasing the lock:'), describeError(error, files));
-        process.exit(1);
+        exit(1);
       }
     });
 }

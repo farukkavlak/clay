@@ -497,8 +497,9 @@ change each.
 - [x] An error thrown outside any call a run awaits, as from a timer a provider package
       set, killed the process with a raw stack and left the lock, and what ran was not in
       the state. Now it stops the command as Ctrl-C does, and the command exits 1
-- [ ] A provider package that calls `process.exit(0)` ends the command as if it had worked,
-      and leaves the lock
+- [x] A provider package that called `process.exit(0)` ended the command as if it had worked,
+      and left the lock. Now the call is an error in the package, also in its listeners
+      for Ctrl-C and for the exit itself, and its listener for an uncaught error is not called
 - [ ] A provider package that leaves a timer or a socket open keeps a finished command from
       exiting
 
