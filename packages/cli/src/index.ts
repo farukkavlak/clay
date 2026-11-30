@@ -37,9 +37,10 @@ function printableErrors(command: Command): void {
 
 printableErrors(program);
 
-// A reader that stops early, as in `clay plan | head`, closes the pipe; that is not an error.
-process.stdout.on('error', (error: { code?: string }) => {
-  if (error.code !== 'EPIPE') throw error;
-});
+// A reader that stops early, as in `clay plan | head`, closes the pipe, and a closed terminal gives EIO; the command goes on without them.
+for (const output of [process.stdout, process.stderr])
+  output.on('error', (error: { code?: string }) => {
+    if (error.code !== 'EPIPE' && error.code !== 'EIO') throw error;
+  });
 
 program.parse();

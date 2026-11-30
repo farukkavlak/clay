@@ -115,6 +115,10 @@ again, 1 second later, then twice as long each time up to 16, until the time is 
 Ctrl-C while it waits exits at once. Once the lock is held, the first Ctrl-C stops a
 command that has written nothing yet, or lets what was started finish, and the lock is
 released. Once Clay says that another one exits at once, it does, and may leave the lock.
+SIGTERM, and the SIGHUP of a closed terminal, act as the first Ctrl-C does, and do not
+make a command that is finishing exit at once. The same signal twice within half a second
+counts once. A command that a signal stopped exits 130 for Ctrl-C, 143 for SIGTERM and 129
+for SIGHUP; one that finished its work exits 0.
 A run that dies keeps the lock; the error names its id, and `clay force-unlock <id>`
 releases it.
 
@@ -174,8 +178,9 @@ from a sensitive one is sensitive too: `local_file.id` where `path` is, `stdout`
    the provider returns is held to that plan. The state is written to a temporary file
    and renamed, `clay.state.json.bak` keeps the state from before the run, and a lock
    file stops two runs at once. The first Ctrl-C starts nothing new, waits for what
-   runs, saves it and unlocks; a second exits at once. A terminal sends Ctrl-C to a
-   `command_exec` command too, which then fails.
+   runs, saves it and unlocks; a second exits at once. SIGTERM and SIGHUP act as the first
+   Ctrl-C does. A terminal sends Ctrl-C, and SIGHUP when it closes, to a `command_exec`
+   command too, which then fails.
 
 An error says where it was written:
 

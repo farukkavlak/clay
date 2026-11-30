@@ -490,7 +490,10 @@ change each.
       the lock until it has released it, and one that has written nothing yet stops
 - [ ] Ctrl-C at the question of an `init` that moves workspaces, or while one waits for a
       lock, says `Nothing was written` and leaves the empty folders made for them
-- [ ] SIGTERM, as a CI that cancels a job sends, kills the process and leaves the lock
+- [x] SIGTERM, as a CI that cancels a job sends, and a closed terminal killed the process and
+      left the lock. One Ctrl-C under `npm exec`, which passes it on, came twice and exited
+      at once. Now each signal stops a command as the first Ctrl-C does, the same one within
+      half a second counts once, and only Ctrl-C makes the command exit at once
 - [ ] An error thrown outside any call a run awaits, as from a timer a provider package
       set, kills the process with a raw stack and leaves the lock. A package that calls
       `process.exit(0)` ends the command as if it had worked

@@ -9,7 +9,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { HttpStateServer } from '../../../../../tests/httpStateServer';
-import { clay, clayOutput } from '../helpers';
+import { APART_MS, clay, clayOutput } from '../helpers';
 
 const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n}\n';
 const FINISHING = 'Interrupt received. Finishing what was started and releasing the lock';
@@ -47,6 +47,12 @@ describe('Ctrl-C while a command holds the lock', () => {
   };
 
   const printed = (text: string) => until(() => stderr.includes(text));
+
+  /** Waits for what the last Ctrl-C printed, then until another one counts. */
+  const answered = async (text: string) => {
+    await printed(text);
+    await sleep(APART_MS);
+  };
 
   /** Starts the command and returns once the server has the request it will hold; the function given back lets it go on. */
   const heldAt = async (request: string, ...args: string[]): Promise<() => void> => {
@@ -87,9 +93,9 @@ describe('Ctrl-C while a command holds the lock', () => {
     server.override('UNLOCK /lock', { until: opened });
 
     ctrlC();
-    await printed(STOPPED);
+    await answered(STOPPED);
     ctrlC();
-    await printed(RELEASING);
+    await answered(RELEASING);
     goOn();
 
     expect(await exited).toBe(130);
@@ -102,9 +108,9 @@ describe('Ctrl-C while a command holds the lock', () => {
     server.override('UNLOCK /lock', { hang: true });
 
     ctrlC();
-    await printed(STOPPED);
+    await answered(STOPPED);
     ctrlC();
-    await printed(RELEASING);
+    await answered(RELEASING);
     ctrlC();
 
     expect(await exited).toBe(130);
@@ -149,7 +155,7 @@ describe('Ctrl-C while a command holds the lock', () => {
     await heldAt('POST /state', 'state', 'rm', 'local_file.f');
 
     ctrlC();
-    await printed(FINISHING);
+    await answered(FINISHING);
     ctrlC();
 
     expect(await exited).toBe(130);
@@ -163,12 +169,12 @@ describe('Ctrl-C while a command holds the lock', () => {
     server.override('UNLOCK /lock', { hang: true });
 
     ctrlC();
-    await printed(STOPPED);
+    await answered(STOPPED);
     goOn();
     // Time for the plan to end on the answer it got.
     await sleep(300);
     ctrlC();
-    await printed(RELEASING);
+    await answered(RELEASING);
     ctrlC();
 
     expect(await exited).toBe(130);
@@ -187,7 +193,7 @@ describe('Ctrl-C while a command holds the lock', () => {
 
     await until(() => existsSync(path.join(dir, 'started.txt')));
     ctrlC();
-    await printed('Starting nothing new');
+    await answered('Starting nothing new');
     await until(() => seen('UNLOCK /lock') > releases);
     ctrlC();
 
@@ -217,7 +223,7 @@ describe('Ctrl-C while a command holds the lock', () => {
     await until(() => server.lock !== undefined);
 
     ctrlC();
-    await printed(STOPPED);
+    await answered(STOPPED);
     goOn();
 
     expect(await exited).toBe(130);

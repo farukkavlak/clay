@@ -35,7 +35,7 @@ async function getStateManager(files: RecordingFiles, lockTimeout?: number): Pro
   return new StateManager(await stateFile(process.cwd(), files), lockWait(lockTimeout));
 }
 
-/** Ctrl-C until the state is read exits at once; from there on, the change and the release are let finish. */
+/** A signal until the state is read exits at once; from there on, the change and the release are let finish. */
 async function underLock(manager: StateManager, operation: string, change: (state: State) => Promise<number>): Promise<number> {
   return releasedAfter(manager, async () => {
     const state = await stoppedAtOnce([manager], async () => {

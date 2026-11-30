@@ -440,7 +440,7 @@ describe('CLI: apply command', () => {
       const planned = { serial: 0, actions: [created], outputs: {}, prevRun: {}, prior: {}, schemas: { test: {} }, dataSources: {}, readAtApply: [] };
       const runMock = vi.fn(async function* () {
         yield { type: 'applied', action: created };
-        process.emit('SIGINT');
+        process.emit('SIGINT', 'SIGINT');
         if (finishes) yield { type: 'done', outputs: {} };
       });
       vi.mocked(Orchestrator.create).mockImplementation(function () {

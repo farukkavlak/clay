@@ -10,7 +10,7 @@ import { namedWorkspace } from './workspaces';
 /** Asked before a state is moved; only true moves it. */
 export type Approve = (question: string) => Promise<boolean>;
 
-/** Runs a step that Ctrl-C may end at once, as the CLI runs one that writes nothing. */
+/** Runs a step that a signal may end at once, as the CLI runs one that writes nothing. */
 export type Stoppable = <T>(step: () => Promise<T>) => Promise<T>;
 
 export const unstoppable: Stoppable = (step) => step();

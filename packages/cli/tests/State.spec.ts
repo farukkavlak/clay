@@ -196,7 +196,7 @@ describe('CLI: state command', () => {
     let during = 0;
     writeMock.mockImplementation(async () => {
       during = process.listenerCount('SIGINT');
-      process.emit('SIGINT');
+      process.emit('SIGINT', 'SIGINT');
     });
 
     await createStateCommand().parseAsync(['node', 'clay', ...args]);

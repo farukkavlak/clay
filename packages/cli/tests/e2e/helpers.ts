@@ -12,6 +12,9 @@ import { promisify, stripVTControlCharacters } from 'node:util';
 /** The CLI as a user runs it. */
 export const clay = path.resolve(__dirname, '../../bin/clay.js');
 
+/** Longer than the time within which the same signal counts once. */
+export const APART_MS = 600;
+
 /** The engine as a test drives it: each call first writes `config` as main.clay, where the engine reads it. */
 export class TestEngine {
   constructor(

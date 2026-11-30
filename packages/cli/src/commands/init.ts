@@ -27,7 +27,7 @@ interface InitOptions {
   lockTimeout?: number;
 }
 
-/** Ctrl-C while a lock is awaited, or at the question, stops every manager and releases what they hold. */
+/** A signal while a lock is awaited, or at the question, stops every manager and releases what they hold. */
 async function initialize(backend: StateBackend, cwd: string, options: InitOptions): Promise<number> {
   await backend.check();
 

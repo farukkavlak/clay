@@ -7,12 +7,12 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clay } from '../helpers';
+import { APART_MS, clay } from '../helpers';
 
 // `after` reads `slow`, so it runs after it.
 // `slow` makes its mark from the shell: a child that exits 0 during an interrupt lets the shell go on.
 const config = `resource "command_exec" "slow" {
-  command = ": > started.txt; sleep 2; touch made.txt"
+  command = ": > started.txt; sleep 3; touch made.txt"
 }
 
 resource "command_exec" "after" {
@@ -41,8 +41,8 @@ describe('an interrupted apply', () => {
   let group: number | undefined;
 
   /** Sent once `slow` runs, to the Clay process alone or, as a terminal's Ctrl-C does, to its whole process group. */
-  const interrupted = async (times: number, toGroup = false): Promise<Ended> => {
-    const child: ChildProcess = spawn('node', [clay, 'apply', '--yes'], { cwd: dir, detached: true });
+  const interrupted = async (signals: NodeJS.Signals[], { toGroup = false, apart = APART_MS, nodeFlags = [] as string[] } = {}): Promise<Ended> => {
+    const child: ChildProcess = spawn('node', [...nodeFlags, clay, 'apply', '--yes'], { cwd: dir, detached: true });
     group = child.pid;
     let stderr = '';
     child.stderr!.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
@@ -51,11 +51,14 @@ describe('an interrupted apply', () => {
 
     while (!(await exists('started.txt'))) await sleep(20);
 
-    for (let sent = 0; sent < times; sent++) {
-      // Signals sent close together merge into one, so the next waits for the handler.
-      if (sent > 0) while (!stderr.includes('Interrupt received')) await sleep(20);
-      if (toGroup) process.kill(-child.pid!, 'SIGINT');
-      else child.kill('SIGINT');
+    for (const [index, signal] of signals.entries()) {
+      if (index > 0) {
+        // Signals sent close together merge into one, so the next waits for the handler.
+        while (!stderr.includes(' received. ')) await sleep(10);
+        await sleep(apart);
+      }
+      if (toGroup) process.kill(-child.pid!, signal);
+      else child.kill(signal);
     }
 
     const [code] = (await exited) as [number | null];
@@ -79,7 +82,7 @@ describe('an interrupted apply', () => {
   });
 
   it('lets what runs finish, records it, starts nothing more and unlocks', async () => {
-    const { code, stderr } = await interrupted(1);
+    const { code, stderr } = await interrupted(['SIGINT']);
 
     expect(code).toBe(130);
     expect(stderr).toContain('Apply interrupted');
@@ -90,7 +93,7 @@ describe('an interrupted apply', () => {
   });
 
   it('plans only what the interrupt left', async () => {
-    await interrupted(1);
+    await interrupted(['SIGINT']);
 
     const { stdout } = await promisify(execFile)('node', [clay, 'plan'], { cwd: dir });
 
@@ -98,7 +101,7 @@ describe('an interrupted apply', () => {
   });
 
   it('exits at once on a second interrupt and says the lock is left', async () => {
-    const { code, stderr } = await interrupted(2);
+    const { code, stderr } = await interrupted(['SIGINT', 'SIGINT']);
 
     expect(code).toBe(130);
     expect(stderr).toContain('Exiting now');
@@ -106,8 +109,59 @@ describe('an interrupted apply', () => {
     expect(await exists('clay.state.json.lock')).toBe(true);
   });
 
+  it.each<[NodeJS.Signals, number]>([
+    ['SIGTERM', 143],
+    ['SIGHUP', 129],
+  ])('lets what runs finish on %s, however often it comes, and unlocks', async (signal, exitCode) => {
+    const { code, stderr } = await interrupted([signal, signal]);
+
+    expect(code).toBe(exitCode);
+    expect(stderr).toContain(`${signal} received. Starting nothing new`);
+    expect(await exists('after.txt')).toBe(false);
+    expect(await held()).toEqual(['command_exec.slow']);
+    expect(await exists('clay.state.json.lock')).toBe(false);
+  });
+
+  it.each(['stdout', 'stderr'])('goes on when the closed terminal takes no more %s', async (output) => {
+    const closing = `process.once('SIGHUP', () => {
+      const error = Object.assign(new Error('write EIO'), { code: 'EIO' });
+      process.${output}._write = (chunk, encoding, done) => setImmediate(done, error);
+    });`;
+    await fs.writeFile(file('closing.cjs'), closing, 'utf8');
+    const { code } = await interrupted(['SIGHUP'], { nodeFlags: ['--require', './closing.cjs'] });
+
+    expect(code).toBe(129);
+    expect(await held()).toEqual(['command_exec.slow']);
+    expect(await exists('clay.state.json.lock')).toBe(false);
+  });
+
+  it('goes on when a CI that sent SIGINT sends SIGTERM', async () => {
+    const { code } = await interrupted(['SIGINT', 'SIGTERM']);
+
+    expect(code).toBe(130);
+    expect(await held()).toEqual(['command_exec.slow']);
+    expect(await exists('clay.state.json.lock')).toBe(false);
+  });
+
+  it('exits at once on a Ctrl-C after SIGTERM', async () => {
+    const { code, stderr } = await interrupted(['SIGTERM', 'SIGINT']);
+
+    expect(code).toBe(130);
+    expect(stderr).toContain('Exiting now');
+    expect(await exists('clay.state.json.lock')).toBe(true);
+  });
+
+  it('counts a Ctrl-C that comes twice at once as one', async () => {
+    const { code, stderr } = await interrupted(['SIGINT', 'SIGINT'], { apart: 0 });
+
+    expect(code).toBe(130);
+    expect(stderr).not.toContain('Exiting now');
+    expect(await held()).toEqual(['command_exec.slow']);
+    expect(await exists('clay.state.json.lock')).toBe(false);
+  });
+
   it('reports the command a terminal Ctrl-C stops as failed, and unlocks', async () => {
-    const { code, stderr } = await interrupted(1, true);
+    const { code, stderr } = await interrupted(['SIGINT'], { toGroup: true });
 
     expect(code).toBe(130);
     expect(stderr).toContain('Failed: command_exec.slow');

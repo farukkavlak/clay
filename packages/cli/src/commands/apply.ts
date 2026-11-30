@@ -9,7 +9,7 @@ import { styleText } from 'node:util';
 import { confirm } from '../confirm';
 import { newOrchestrator } from '../engine';
 import { describeError } from '../describeError';
-import { interruptible, INTERRUPTED, stoppedAtOnce } from '../interruptible';
+import { interruptible, stoppedAtOnce } from '../interruptible';
 import { actionLine, changesNothing, destroyedLine, displayPlan, readLine, shownType } from '../showPlan';
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
 import { parallelismOption } from '../parallelismOption';
@@ -97,12 +97,13 @@ const doing = (plan: Plan) => (plan.destroy ? 'Destroy' : 'Apply');
 async function runAndReport(start: (signal: AbortSignal) => AsyncGenerator<RunEvent>, plan: Plan): Promise<number> {
   console.log(styleText('blue', '\napplying...'));
 
-  const { applied, failures, outputs, interrupted } = await interruptible(async (signal) => ({ ...(await collect(start(signal))), interrupted: signal.aborted }));
-  // A run that finished before the interrupt reached it is complete.
-  if (interrupted && outputs === undefined) {
+  const { value: ran, stopCode } = await interruptible((signal) => collect(start(signal)));
+  const { applied, failures, outputs } = ran;
+  // A run that finished before the signal reached it is complete.
+  if (stopCode !== undefined && outputs === undefined) {
     printFailures(failures);
     console.error(styleText('yellow', `${doing(plan)} interrupted. What finished is in the state; plan again to see what is left.`));
-    return INTERRUPTED;
+    return stopCode;
   }
 
   const failed = failuresError(failures);
@@ -134,7 +135,7 @@ interface ApplyOptions extends RunFlags {
 }
 
 /**
- * Holds one lock from the plan to the end of the run, so a second run is refused before it asks anything. Ctrl-C before the run starts
+ * Holds one lock from the plan to the end of the run, so a second run is refused before it asks anything. A signal before the run starts
  * releases it and exits at once. Returns the exit code.
  */
 export async function applyFromDisk(cwd: string, recording: RecordingFiles, options: ApplyOptions): Promise<number> {

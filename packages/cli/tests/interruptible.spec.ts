@@ -2,7 +2,13 @@ import { StateManager } from '@clay/state';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { finishing, INTERRUPTED, stoppedAtOnce } from '../src/interruptible';
+import type * as interruptible from '../src/interruptible';
+
+const SIGNALS: [NodeJS.Signals, number][] = [
+  ['SIGINT', 130],
+  ['SIGTERM', 143],
+  ['SIGHUP', 129],
+];
 
 /** Work that ends or fails when the test says. */
 function controlled() {
@@ -16,20 +22,25 @@ function controlled() {
   return { work, finish: () => finish?.(), fail: () => fail?.() };
 }
 
-describe('stoppedAtOnce', () => {
+describe('work a signal stops', () => {
   let printed: ReturnType<typeof vi.spyOn>;
   let exit: ReturnType<typeof vi.spyOn>;
-  let listening: NodeJS.SignalsListener[];
+  let listening: Map<NodeJS.Signals, NodeJS.SignalsListener[]>;
+  let finishing: typeof interruptible.finishing;
+  let stoppedAtOnce: typeof interruptible.stoppedAtOnce;
 
-  beforeEach(() => {
+  beforeEach(async () => {
+    // Stopped work never ends, so what it leaves in the module is its own test's.
+    vi.resetModules();
+    ({ finishing, stoppedAtOnce } = await import('../src/interruptible.js'));
     printed = vi.spyOn(console, 'error').mockImplementation(() => {});
     exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
-    listening = process.listeners('SIGINT');
+    listening = new Map(SIGNALS.map(([signal]) => [signal, process.listeners(signal)]));
   });
 
   afterEach(() => {
-    // Work stopped by Ctrl-C never returns to remove its handler, as the process has exited.
-    for (const listener of process.listeners('SIGINT')) if (!listening.includes(listener)) process.off('SIGINT', listener);
+    // Work stopped by a signal never returns to remove its handler, as the process has exited.
+    for (const [signal, before] of listening) for (const listener of process.listeners(signal)) if (!before.includes(listener)) process.off(signal, listener);
     printed.mockRestore();
     exit.mockRestore();
   });
@@ -48,10 +59,52 @@ describe('stoppedAtOnce', () => {
     process.emit('SIGINT', 'SIGINT');
     end(run);
 
-    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(INTERRUPTED));
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(130));
     await sleep(20);
     expect(manager.stop).toHaveBeenCalledOnce();
     expect(settled).toBe(false);
+  });
+
+  it.each(SIGNALS)('exits with the code of %s once the lock is released', async (signal, code) => {
+    const manager = { stop: vi.fn().mockResolvedValue(undefined) } as Partial<StateManager> as StateManager;
+    void stoppedAtOnce([manager], () => controlled().work);
+
+    process.emit(signal, signal);
+
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(code));
+    expect(manager.stop).toHaveBeenCalledOnce();
+  });
+
+  it.each(SIGNALS)('starts no work after %s told work around it to finish, releases the lock and exits with its code', async (signal, code) => {
+    const manager = { stop: vi.fn().mockResolvedValue(undefined) } as Partial<StateManager> as StateManager;
+    const work = vi.fn().mockResolvedValue('planned');
+
+    void finishing(async () => {
+      process.emit(signal, signal);
+      await stoppedAtOnce([manager], work);
+    });
+
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(code));
+    expect(manager.stop).toHaveBeenCalledOnce();
+    expect(work).not.toHaveBeenCalled();
+  });
+
+  it('counts a signal once though another came between', async () => {
+    void finishing(async () => {
+      process.emit('SIGINT', 'SIGINT');
+      process.emit('SIGTERM', 'SIGTERM');
+      process.emit('SIGINT', 'SIGINT');
+    });
+
+    expect(exit).not.toHaveBeenCalled();
+  });
+
+  it('stops listening once the work has ended', async () => {
+    await finishing(async () => {
+      for (const [signal, before] of listening) expect(process.listenerCount(signal)).toBe(before.length + 1);
+    });
+
+    for (const [signal, before] of listening) expect(process.listeners(signal)).toEqual(before);
   });
 
   it('releases every lock it is given, and reports each one left', async () => {
@@ -61,22 +114,8 @@ describe('stoppedAtOnce', () => {
 
     process.emit('SIGINT', 'SIGINT');
 
-    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(INTERRUPTED));
+    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(130));
     expect(released.stop).toHaveBeenCalledOnce();
     expect(printed).toHaveBeenCalledWith('The lock could not be released:', 'UNLOCK got 500');
-  });
-
-  it('starts no work once work around it was told to finish, and releases the lock', async () => {
-    const manager = { stop: vi.fn().mockResolvedValue(undefined) } as Partial<StateManager> as StateManager;
-    const work = vi.fn().mockResolvedValue('planned');
-
-    void finishing(async () => {
-      process.emit('SIGINT', 'SIGINT');
-      await stoppedAtOnce([manager], work);
-    });
-
-    await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(INTERRUPTED));
-    expect(manager.stop).toHaveBeenCalledOnce();
-    expect(work).not.toHaveBeenCalled();
   });
 });
