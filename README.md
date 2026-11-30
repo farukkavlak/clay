@@ -118,7 +118,8 @@ released. Once Clay says that another one exits at once, it does, and may leave 
 SIGTERM, and the SIGHUP of a closed terminal, act as the first Ctrl-C does, and do not
 make a command that is finishing exit at once. The same signal twice within half a second
 counts once. A command that a signal stopped exits 130 for Ctrl-C, 143 for SIGTERM and 129
-for SIGHUP; one that finished its work exits 0.
+for SIGHUP; one that went on to its end exits as it would have without the signal. A
+terminal closed at a question also closes the input, and the command may exit 1 for that.
 A run that dies keeps the lock; the error names its id, and `clay force-unlock <id>`
 releases it.
 
