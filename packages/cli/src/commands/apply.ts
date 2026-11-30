@@ -135,8 +135,8 @@ interface ApplyOptions extends RunFlags {
 }
 
 /**
- * Holds one lock from the plan to the end of the run, so a second run is refused before it asks anything. A signal before the run starts
- * releases it and exits at once. Returns the exit code.
+ * Holds one lock from the plan to the end of the run, so a second run is refused before it asks anything. What stops the command before
+ * the run starts releases it and exits at once. Returns the exit code.
  */
 export async function applyFromDisk(cwd: string, recording: RecordingFiles, options: ApplyOptions): Promise<number> {
   const { workspace, backend } = await selectedState(cwd, recording);

@@ -27,12 +27,14 @@ describe('work a signal stops', () => {
   let exit: ReturnType<typeof vi.spyOn>;
   let listening: Map<NodeJS.Signals, NodeJS.SignalsListener[]>;
   let finishing: typeof interruptible.finishing;
+  let runInterruptible: typeof interruptible.interruptible;
+  let onBackgroundError: typeof interruptible.onBackgroundError;
   let stoppedAtOnce: typeof interruptible.stoppedAtOnce;
 
   beforeEach(async () => {
     // Stopped work never ends, so what it leaves in the module is its own test's.
     vi.resetModules();
-    ({ finishing, stoppedAtOnce } = await import('../src/interruptible.js'));
+    ({ finishing, interruptible: runInterruptible, onBackgroundError, stoppedAtOnce } = await import('../src/interruptible.js'));
     printed = vi.spyOn(console, 'error').mockImplementation(() => {});
     exit = vi.spyOn(process, 'exit').mockImplementation(() => undefined as never);
     listening = new Map(SIGNALS.map(([signal]) => [signal, process.listeners(signal)]));
@@ -87,6 +89,15 @@ describe('work a signal stops', () => {
     await vi.waitFor(() => expect(exit).toHaveBeenCalledWith(code));
     expect(manager.stop).toHaveBeenCalledOnce();
     expect(work).not.toHaveBeenCalled();
+  });
+
+  it('starts a run as already stopped after a background error told work around it to finish', async () => {
+    const run = await finishing(async () => {
+      onBackgroundError(new Error('the socket closed'));
+      return runInterruptible(async (signal) => signal.aborted);
+    });
+
+    expect(run).toEqual({ value: true, stopCode: 1 });
   });
 
   it('counts a signal once though another came between', async () => {

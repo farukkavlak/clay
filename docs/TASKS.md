@@ -494,9 +494,11 @@ change each.
       left the lock. One Ctrl-C under `npm exec`, which passes it on, came twice and exited
       at once. Now each signal stops a command as the first Ctrl-C does, the same one within
       half a second counts once, and only Ctrl-C makes the command exit at once
-- [ ] An error thrown outside any call a run awaits, as from a timer a provider package
-      set, kills the process with a raw stack and leaves the lock. A package that calls
-      `process.exit(0)` ends the command as if it had worked
+- [x] An error thrown outside any call a run awaits, as from a timer a provider package
+      set, killed the process with a raw stack and left the lock, and what ran was not in
+      the state. Now it stops the command as Ctrl-C does, and the command exits 1
+- [ ] A provider package that calls `process.exit(0)` ends the command as if it had worked,
+      and leaves the lock
 - [ ] A provider package that leaves a timer or a socket open keeps a finished command from
       exiting
 

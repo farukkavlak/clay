@@ -14,11 +14,26 @@ export function printable(text: string): string {
   });
 }
 
-/** What was thrown says; anything may be thrown by code from outside Clay. */
-export function reasonOf(error: unknown): string {
-  if (error instanceof Error) return error.message || error.name;
-  return typeof error === 'string' ? error : inspect(error);
+/** Reading what code from outside Clay threw may run more of that code, so it may throw anything again. */
+function readable(read: () => unknown): string {
+  try {
+    const text = read();
+    return typeof text === 'string' ? text : inspect(text);
+  } catch {
+    return 'an error that cannot be read';
+  }
 }
+
+function reason(error: unknown): unknown {
+  if (!(error instanceof Error)) return error;
+  return typeof error.message === 'string' && error.message !== '' ? error.message : error.name;
+}
+
+/** What was thrown says; anything may be thrown by code from outside Clay. */
+export const reasonOf = (error: unknown): string => readable(() => reason(error));
+
+/** The same with where it was thrown, where that is known. */
+export const stackOf = (error: unknown): string => readable(() => (error instanceof Error && typeof error.stack === 'string' ? error.stack : reason(error)));
 
 /** What an error says, printable. */
 export function messageOf(error: unknown): string {

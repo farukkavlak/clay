@@ -10,6 +10,7 @@ import { createPlanCommand } from './commands/plan';
 import { createStateCommand } from './commands/state';
 import { createValidateCommand } from './commands/validate';
 import { createWorkspaceCommand } from './commands/workspace';
+import { onBackgroundError } from './interruptible';
 import { printable } from './printable';
 
 // Read from package.json so the version lives in one place.
@@ -42,5 +43,8 @@ for (const output of [process.stdout, process.stderr])
   output.on('error', (error: { code?: string }) => {
     if (error.code !== 'EPIPE' && error.code !== 'EIO') throw error;
   });
+
+// An unhandled rejection comes here too.
+process.on('uncaughtException', onBackgroundError);
 
 program.parse();
