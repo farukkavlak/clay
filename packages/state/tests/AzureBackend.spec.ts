@@ -278,6 +278,16 @@ describe('a state kept in Azure Blob storage', () => {
       expect(JSON.parse(server.text('state/env/state.json.lock')!)).toEqual(other);
     });
 
+    it('is left in place where it is answered with no ETag, as another run may have taken it since', async () => {
+      const info = newLockInfo('apply');
+      const other = newLockInfo('plan');
+      server.put('state/env/state.json.lock', JSON.stringify(other));
+      server.override('GET /state/env/state.json.lock', { raw: 200, body: JSON.stringify(info) });
+
+      await expect(backendOn().unlock(info.id)).rejects.toThrow("doesn't contain valid etag header");
+      expect(JSON.parse(server.text('state/env/state.json.lock')!)).toEqual(other);
+    });
+
     it.each([
       ['404, as Azure does', []],
       ['412, as Azurite does', [{ status: 412, code: 'ConditionNotMet' }]],

@@ -77,7 +77,7 @@ function reply(response: ServerResponse, done: Done | Refusal): void {
 function answerInstead(response: ServerResponse, override: Exclude<Override, { lost: true } | { before: () => void }>): void {
   if ('status' in override) refuse(response, override);
   else if ('raw' in override) {
-    response.writeHead(override.raw, { 'content-type': 'text/html' });
+    response.writeHead(override.raw, { 'content-type': 'text/html', 'content-length': Buffer.byteLength(override.body, 'utf8') });
     response.end(override.body);
   }
 }

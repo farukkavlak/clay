@@ -100,7 +100,8 @@ class AzureStore implements TextStore {
   async get(key: string): Promise<StoredText | undefined> {
     const outcome = await this.send('GetBlob', key, async (container, abortSignal) => {
       const answer = await container.getBlockBlobClient(key).download(0, undefined, { abortSignal });
-      return { text: answer.readableStreamBody === undefined ? '' : await text(answer.readableStreamBody), version: answer.etag };
+      // The SDK refuses an answer without an ETag.
+      return { text: answer.readableStreamBody === undefined ? '' : await text(answer.readableStreamBody), version: answer.etag! };
     });
     if (outcome.refused && isMissing(outcome.refused)) return undefined;
     if (outcome.refused) throw this.unexpected('GetBlob', key, outcome);
@@ -127,7 +128,7 @@ class AzureStore implements TextStore {
   }
 
   /** A delete the blob changed under is answered 404 or 412. */
-  async deleteVersion(key: string, version: string | undefined): Promise<'deleted' | Raced> {
+  async deleteVersion(key: string, version: string): Promise<'deleted' | Raced> {
     const outcome = await this.sendDelete(key, version);
     if (!outcome.refused) return 'deleted';
 

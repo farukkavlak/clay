@@ -75,6 +75,8 @@ class S3Store implements TextStore {
   async get(key: string): Promise<StoredText | undefined> {
     const outcome = await this.send('GetObject', key, async (sdk, client) => {
       const { Body, ETag } = await client.send(new sdk.GetObjectCommand({ Bucket: this.settings.bucket, Key: key }));
+      if (ETag === undefined) throw new Error(`GetObject ${this.place(key)} answered with no ETag, which Clay needs to release a lock safely`);
+
       return { text: (await Body?.transformToString('utf8')) ?? '', version: ETag };
     });
     if (outcome.refused && isMissing(outcome.refused)) return undefined;
@@ -108,7 +110,7 @@ class S3Store implements TextStore {
   }
 
   /** Servers answer a delete the object changed under with 404, 409 or 412 alike. */
-  async deleteVersion(key: string, version: string | undefined): Promise<'deleted' | Raced> {
+  async deleteVersion(key: string, version: string): Promise<'deleted' | Raced> {
     const outcome = await this.sendDelete(key, version);
     if (!outcome.refused) return 'deleted';
 

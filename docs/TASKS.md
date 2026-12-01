@@ -1210,7 +1210,6 @@ and one with an `alias` a second instance.
       beside the provider for that cloud, and the engine keeps fewer backends of its own
   - [x] The lock, the workspaces and the state's format are written once, over a store of
         texts by key. S3 and Azure each held a copy of them
-  - [ ] A backend is built asynchronously, since its code may come from a package
   - [ ] `backend "cloud" "bucket"` uses the store `bucket` from the package that `providers`
         lists as `cloud`. `.clay/backend.json` keeps the package, so `init` can reach the old place
         once the block is gone. `init`, `output`, `state`, `workspace` and `force-unlock`

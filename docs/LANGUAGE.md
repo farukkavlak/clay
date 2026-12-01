@@ -890,8 +890,9 @@ The lock is a second object, `<key>.lock`, written only where none is
 `clay force-unlock` command with its id and the workspace, or the object to remove where
 the lock names no run. To release it, Clay reads the lock, checks its id, and deletes it
 only if it is still the version it read (`If-Match`). AWS and RustFS keep to
-`If-Match`. A server that ignores it, or sends no ETag, deletes the lock anyway, so a lock
-another run took between the read and the delete is lost.
+`If-Match`. A server that ignores it deletes the lock anyway, so a lock another run took
+between the read and the delete is lost. An object answered with no ETag is refused, so a
+lock there stays.
 
 Credentials come from where the AWS CLI finds them: `AWS_ACCESS_KEY_ID` and
 `AWS_SECRET_ACCESS_KEY` (with `AWS_SESSION_TOKEN`), a profile in `~/.aws`, or the role of

@@ -1,7 +1,7 @@
 export interface StoredText {
   readonly text: string;
   /** Changes with each write; what `deleteVersion` is given. */
-  readonly version: string | undefined;
+  readonly version: string;
 }
 
 export interface ListedText {
@@ -37,7 +37,7 @@ export interface TextStore {
   delete(key: string): Promise<void>;
 
   /** Refused where the text is not `version` any more, or gone. */
-  deleteVersion(key: string, version: string | undefined): Promise<'deleted' | Raced>;
+  deleteVersion(key: string, version: string): Promise<'deleted' | Raced>;
 
   /** Every key that starts with `prefix`, a page at a time. */
   list(prefix: string): AsyncIterable<readonly ListedText[]>;

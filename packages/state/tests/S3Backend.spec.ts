@@ -307,6 +307,16 @@ describe('a state kept in S3', () => {
       expect(JSON.parse(server.text('bucket/env/state.json.lock')!)).toEqual(other);
     });
 
+    it('is left in place where it is answered with no ETag, as another run may have taken it since', async () => {
+      const info = newLockInfo('apply');
+      const other = newLockInfo('plan');
+      server.put('bucket/env/state.json.lock', JSON.stringify(other));
+      server.override('GET /bucket/env/state.json.lock', { raw: 200, body: JSON.stringify(info) });
+
+      await expect(backendOn().unlock(info.id)).rejects.toThrow(`GetObject s3://bucket/env/state.json.lock at ${server.url}/ answered with no ETag`);
+      expect(JSON.parse(server.text('bucket/env/state.json.lock')!)).toEqual(other);
+    });
+
     it.each([
       ['404, as AWS does', []],
       ['412, as RustFS does', [{ status: 412, code: 'PreconditionFailed' }]],
