@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 
 import { createOutputCommand } from '../src/commands/output';
 
-vi.mock('@clay/state', () => {
+vi.mock('@clay/state', async (importOriginal) => {
   return {
+    ...(await importOriginal<typeof import('@clay/state')>()),
     backendFrom: vi.fn(() => ({ location: '/tmp/clay.state.json', exists: vi.fn() })),
     checkBackend: vi.fn(),
     currentWorkspace: vi.fn(() => 'default'),
