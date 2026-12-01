@@ -4,7 +4,7 @@ import { OpenRequest, TextStore } from '@clay/provider';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-import { backendFrom, Environment, newLockInfo, PackageStores, StateLocked, StoreBackend } from '../src';
+import { backendFrom, Environment, newLockInfo, PackageStores, StateLocked, StateManager, StoreBackend } from '../src';
 import { MemoryStore, memoryStore, memoryStores, MemoryTexts, packageStores, storeBlock } from './memoryStore';
 
 const dir = path.resolve('/project');
@@ -360,5 +360,30 @@ describe('a lock that fails to be taken', () => {
       message: `odd answer. Memory may hold lock ${info.id} all the same; if it does, run clay force-unlock ${info.id} with CLAY_WORKSPACE=default`,
       cause: { errors: [odd, refused] },
     });
+  });
+});
+
+const forbidden = async () => {
+  throw new Error('403');
+};
+
+describe('a lock that fails to be released', () => {
+  const LOCK = 'b/env/s.json.lock';
+
+  it('is said with how to free it in its workspace', async () => {
+    const texts: MemoryTexts = new Map([['b/env/clay.workspaces/dev/s.json', 'x']]);
+    const manager = new StateManager(answering({ deleteVersion: forbidden }, texts).workspace('dev'));
+    await manager.lock('apply');
+
+    await expect(manager.unlock()).rejects.toThrow(/^403\. If it is still held, run clay force-unlock \S+ with CLAY_WORKSPACE=dev$/);
+  });
+
+  it('is not said to be free to release where another run holds it', async () => {
+    const texts: MemoryTexts = new Map();
+    const manager = new StateManager(answering({}, texts));
+    await manager.lock('apply');
+    texts.set(LOCK, JSON.stringify(newLockInfo('plan')));
+
+    await expect(manager.unlock()).rejects.toThrow(/^memory:\/\/b\/env\/s\.json\.lock holds a lock this run did not take, so it is left in place$/);
   });
 });

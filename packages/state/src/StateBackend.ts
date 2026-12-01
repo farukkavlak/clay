@@ -25,6 +25,9 @@ export interface StateBackend {
 
   readonly choice: BackendChoice;
 
+  /** Unset where the backend keeps one state. */
+  readonly workspaceName?: string;
+
   /** Refuses a place no state can be kept in, saying why. */
   check(): Promise<void>;
 
@@ -45,7 +48,7 @@ export interface StateBackend {
   /** Throws `StateLocked` while another run holds it. */
   lock(info: LockInfo): Promise<void>;
 
-  /** Releases the lock taken with `id`, and no other. */
+  /** Releases the lock taken with `id`, and no other. Throws `LockNotHere` where another one is held. */
   unlock(id: string): Promise<void>;
 
   /** Releases lock `id` whatever run took it, for one that is gone. Throws `LockNotHere` where no lock is held, or another one. */

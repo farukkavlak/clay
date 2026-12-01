@@ -129,7 +129,9 @@ describe('state and output against a real state file', () => {
     await createStateCommand().parseAsync(['node', 'clay', 'rm', 'local_file.missing']);
 
     expect(process.exit).toHaveBeenCalledWith(1);
-    expect(printed.join('\n')).toContain('Resource not found in state: local_file.missing\n\nthe lock was left');
+    expect(printed.join('\n')).toMatch(
+      /Resource not found in state: local_file\.missing\n\nThe lock could not be released: the lock was left\. If it is still held, run clay force-unlock \S+ with CLAY_WORKSPACE=default/
+    );
   });
 
   it('exits 1 naming the run that holds the lock, and leaves its lock', async () => {

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LocalBackend } from '../src/backends/LocalBackend';
-import { LockInfo, LockNotReleased, newLockInfo } from '../src/lockInfo';
+import { FailedWithLocksLeft, LockInfo, LockNotReleased, newLockInfo } from '../src/lockInfo';
 import { StateManager } from '../src/StateManager';
 
 /** A process that has exited, so its pid names none. */
@@ -199,10 +199,10 @@ describe('the state lock', () => {
 
       const thrown: unknown = await manager.unlockAfter(failure).catch((error: unknown) => error);
 
-      expect(thrown).toBeInstanceOf(AggregateError);
-      const [first, second] = (thrown as AggregateError).errors as Error[];
+      expect(thrown).toBeInstanceOf(FailedWithLocksLeft);
+      const { failure: first, locksLeft } = thrown as FailedWithLocksLeft;
       expect(first).toBe(failure);
-      expect(second.message).toBe(`${lockPath()} holds a lock this run did not take, so it is left in place`);
+      expect((locksLeft[0] as Error).message).toBe(`${lockPath()} holds a lock this run did not take, so it is left in place`);
       expect(await held()).toEqual(other);
     });
 

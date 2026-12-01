@@ -1,7 +1,7 @@
 import { isWritten, WrittenState } from '@clay/core';
 import { isDeepStrictEqual } from 'node:util';
 
-import { LockNotReleased } from '../lockInfo';
+import { FailedWithLocksLeft, LockNotReleased } from '../lockInfo';
 import { BackendChoice, DEFAULT_WORKSPACE, NamedWorkspace, StateBackend } from '../StateBackend';
 import { StateManager } from '../StateManager';
 import { LocalBackend } from './LocalBackend';
@@ -77,15 +77,21 @@ const sharedLock = (a: BackendChoice, b: BackendChoice) =>
   a.settings.lock_address === b.settings.lock_address &&
   a.settings.lock_method === b.settings.lock_method;
 
+interface Locker {
+  readonly manager: StateManager;
+  /** The old place, where it locks a state there. */
+  readonly from?: BackendChoice;
+}
+
 /** The caller holds the lock of the new default state, so only the others are taken here. */
-function managersOf(moves: readonly Move[], previous: OldPlace): StateManager[] {
-  const managers: StateManager[] = [];
+function lockersOf(moves: readonly Move[], previous: OldPlace): Locker[] {
+  const lockers: Locker[] = [];
   for (const { name, from, to } of moves) {
-    if (name !== DEFAULT_WORKSPACE) managers.push(previous.manage(to));
-    if (name !== DEFAULT_WORKSPACE || !sharedLock(from.choice, to.choice)) managers.push(previous.manage(from));
+    if (name !== DEFAULT_WORKSPACE) lockers.push({ manager: previous.manage(to) });
+    if (name !== DEFAULT_WORKSPACE || !sharedLock(from.choice, to.choice)) lockers.push({ manager: previous.manage(from), from: from.choice });
   }
 
-  return managers;
+  return lockers;
 }
 
 const journalAlone = ({ where }: BackendChoice) =>
@@ -145,25 +151,38 @@ async function copied(plans: readonly Planned[], previous: OldPlace, backend: St
   return plans.map(({ move, copy }) => ({ name: move.name, copied: copy }));
 }
 
+interface Left {
+  readonly error: LockNotReleased;
+  readonly from?: BackendChoice;
+}
+
 /** Tries every lock, so one that fails leaves no other held. */
-async function released(managers: readonly StateManager[]): Promise<LockNotReleased[]> {
-  const left: LockNotReleased[] = [];
-  for (const manager of managers)
+async function released(lockers: readonly Locker[]): Promise<Left[]> {
+  const left: Left[] = [];
+  for (const { manager, from } of lockers)
     try {
       await manager.unlock();
     } catch (error) {
       if (!(error instanceof LockNotReleased)) throw error;
 
-      left.push(error);
+      left.push({ error, from });
     }
 
   return left;
 }
 
-async function failedWith(failure: unknown, managers: readonly StateManager[]): Promise<never> {
-  const left = await released(managers);
+function atOldPlace({ cause, lock }: LockNotReleased, { where, type }: BackendChoice): LockNotReleased {
+  return new LockNotReleased(cause, { ...lock, movedFrom: `"${where}" (${type})` });
+}
+
+async function failedWith(failure: unknown, lockers: readonly Locker[]): Promise<never> {
+  const left = await released(lockers);
   // Every error is kept, so none hides the one that stopped the run.
-  if (left.length > 0) throw new AggregateError([failure, ...left], 'The run failed, and a lock it took was not released');
+  if (left.length > 0)
+    throw new FailedWithLocksLeft(
+      failure,
+      left.map(({ error }) => error)
+    );
 
   throw failure;
 }
@@ -188,22 +207,23 @@ export async function moveStates(
   commit: () => Promise<void>
 ): Promise<Adopted> {
   const { moves, made } = movesOf(named, previous.backend, backend);
-  const managers = managersOf(moves, previous);
+  const lockers = lockersOf(moves, previous);
 
   let workspaces: MovedWorkspace[];
   try {
     for (const workspace of made) await workspace.prepare?.();
-    for (const manager of managers) await stoppable(() => manager.lock('init'));
+    for (const { manager } of lockers) await stoppable(() => manager.lock('init'));
     const plans = await stoppable(() => allPlanned(moves));
     workspaces = await copied(plans, previous, backend, approve);
     await commit();
   } catch (error) {
-    return await failedWith(error, managers);
+    return await failedWith(error, lockers);
   }
 
-  const left = await released(managers);
+  const left = await released(lockers);
+  const locksLeft = left.map(({ error, from }) => (from === undefined ? error : atOldPlace(error, from)));
   return {
     ...(workspaces.length > 0 ? { moved: { from: previous.backend.choice, workspaces } } : {}),
-    ...(left.length > 0 ? { locksLeft: left } : {}),
+    ...(locksLeft.length > 0 ? { locksLeft } : {}),
   };
 }

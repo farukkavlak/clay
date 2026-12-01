@@ -214,8 +214,14 @@ describe('a state kept on an HTTP server', () => {
 
     expect(code).toBe(1);
     expect(stdout).toContain(`Moved the state in "${server.url}/state" to "clay.state.json"`);
-    expect(stderr).toContain(`The lock could not be released: UNLOCK ${server.url}/lock`);
+    const { id } = JSON.parse(server.lock!) as { id: string };
+    const release = `run clay force-unlock ${id}, once the configuration keeps the state in "${server.url}/state" (http) again`;
+    expect(stderr).toContain(`The lock could not be released: UNLOCK ${server.url}/lock answered 500. If it is still held, ${release}`);
     expect(await clayOutput(dir, 'state', 'list')).toBe('local_file.f\n');
+
+    await configure(server.url, 'retry_max = 0');
+    expect(await clayOutput(dir, 'force-unlock', id)).toContain(`Released lock ${id}`);
+    expect(server.lock).toBeUndefined();
   });
 
   describe('with credentials in the environment', () => {

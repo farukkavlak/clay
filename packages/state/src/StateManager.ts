@@ -2,7 +2,7 @@ import { State, STATE_VERSION } from '@clay/core';
 import { randomUUID } from 'node:crypto';
 
 import { journalLine } from './journal';
-import { LockInfo, LockNotReleased, newLockInfo, StateLocked } from './lockInfo';
+import { FailedWithLocksLeft, LockInfo, LockNotReleased, newLockInfo, StateLocked } from './lockInfo';
 import { FIRST_PAUSE, LockWait, nextPause, NO_WAIT, REAL_TIME, Timer } from './lockWait';
 import { StateBackend } from './StateBackend';
 
@@ -183,7 +183,7 @@ export class StateManager {
       await this.backend.unlock(id);
     } catch (error) {
       // Whatever stopped the release, the lock may still be held, so every failure is that one.
-      throw new LockNotReleased(error);
+      throw new LockNotReleased(error, { id, workspace: this.backend.workspaceName });
     }
   }
 
@@ -210,7 +210,7 @@ export class StateManager {
       await this.unlock();
     } catch (unlockError) {
       // Every unlock error is kept, so none can hide the failure.
-      throw new AggregateError([failure, unlockError], 'The run failed, and its lock was not released');
+      throw new FailedWithLocksLeft(failure, [unlockError]);
     }
 
     throw failure;

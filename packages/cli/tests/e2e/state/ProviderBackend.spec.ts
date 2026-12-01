@@ -341,7 +341,7 @@ describe('a state kept in a store of a package', () => {
     await installWith(over);
 
     expect(await errorOf('plan')).toMatch(
-      /403 on clay\.workspaces\/dev\/s\.json\. The lock could not be released \(403 on .*s\.json\.lock\); run clay force-unlock \S+ with CLAY_WORKSPACE=dev/
+      /403 on clay\.workspaces\/dev\/s\.json\. The lock could not be released: 403 on .*s\.json\.lock\. If it is still held, run clay force-unlock \S+ with CLAY_WORKSPACE=dev/
     );
   });
 
@@ -356,6 +356,7 @@ describe('a state kept in a store of a package', () => {
     expect(stdout).toContain('Apply complete!');
     expect(stderr).toContain('The lock could not be released:');
     expect(stderr).toContain('the state store gave no answer');
+    expect(stderr).toMatch(/If it is still held, run clay force-unlock \S+ with CLAY_WORKSPACE=default/);
     expect(await resources()).toEqual(['local_file.f']);
   });
 

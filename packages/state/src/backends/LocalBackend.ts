@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { emptyState, isWorkspaceName, State, WrittenState } from '@clay/core';
 
-import { LockInfo, lockInfoFrom, noLockAt, otherLockAt, StateLocked } from '../lockInfo';
+import { LockInfo, lockInfoFrom, LockNotHere, noLockAt, otherLockAt, StateLocked } from '../lockInfo';
 import { BackendChoice, DEFAULT_WORKSPACE, NamedWorkspace, WORKSPACES_FOLDER } from '../StateBackend';
 import { Journal, parseState, serializeState } from '../stateFile';
 import { appendSynced, syncDir, writeSynced } from './durable';
@@ -82,7 +82,7 @@ export class LocalBackend implements NamedWorkspace {
   private filePath: string;
   private lockFilePath: string;
   private journalPath: string;
-  private readonly workspaceName: string;
+  readonly workspaceName: string;
   private backedUp = false;
   private journalNamed = false;
   /** Set by `prepare`, as `workspace new` makes the workspace whose lock it then takes. */
@@ -333,7 +333,7 @@ export class LocalBackend implements NamedWorkspace {
 
   /** A lock already gone is released. One with another id is another run's, taken once this run's was removed. */
   async unlock(id: string): Promise<void> {
-    await this.release(id, () => new Error(`${this.lockFilePath} holds a lock this run did not take, so it is left in place`));
+    await this.release(id, () => new LockNotHere(`${this.lockFilePath} holds a lock this run did not take, so it is left in place`));
     await this.clearFolders();
   }
 

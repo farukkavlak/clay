@@ -2,7 +2,7 @@ import { isWorkspaceName } from '@clay/core';
 import * as fs from 'node:fs';
 import path from 'node:path';
 
-import { forceUnlockWith } from '../lockInfo';
+import { LockNotReleased } from '../lockInfo';
 import { replaceSynced } from './durable';
 import { messageOf } from './failedLock';
 import { Environment, Settings, variable } from './settings';
@@ -115,7 +115,8 @@ export async function refuseIfGone(workspace: Pick<StateBackend, 'exists' | 'unl
   try {
     await workspace.unlock(lockId);
   } catch (unlockError) {
-    const said = `${messageOf(failure)}. The lock could not be released (${messageOf(unlockError)}); ${forceUnlockWith(lockId, name)}`;
+    const left = new LockNotReleased(unlockError, { id: lockId, workspace: name });
+    const said = `${messageOf(failure)}. The lock could not be released: ${left.message}`;
     throw new Error(said, { cause: new AggregateError([failure, unlockError], 'the lock was refused, and its release failed') });
   }
   throw failure;

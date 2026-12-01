@@ -518,9 +518,12 @@ change each.
       read that finds it, a try sent again that is refused, or a store that throws. The
       lock is read and released now, and where it cannot be, the error says how to free it.
       The `local` lock did the same where the disk failed once it was in place
-- [ ] A run that fails and cannot release its lock prints both errors and not that the lock
-      is left, nor how to free it, in `unlockAfter` and in `moveState`: `describeError` prints what an `AggregateError` holds and
-      not what it says
+- [x] A run that cannot release its lock printed the error of the release and not how to free
+      the lock; one that failed first did not say a lock was left. Both name the lock and the
+      `clay force-unlock` that frees it now, and, where `init` moved the state, the place the
+      lock is at
+- [ ] An `AggregateError` a package throws loses its message: `describeError` prints what it
+      holds, nothing where it holds nothing, and fails where that is not a list or holds itself
 
 ## 1. Language
 

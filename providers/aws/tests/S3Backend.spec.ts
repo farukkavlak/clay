@@ -552,7 +552,7 @@ describe('a state kept in S3', () => {
       server.override(`GET /bucket/${DEV}.lock`, { status: 403, code: 'AccessDenied' });
 
       await expect(named().lock(info)).rejects.toThrow(
-        `Workspace "dev" does not exist. The lock could not be released (GetObject s3://bucket/${DEV}.lock at ${server.url}/ answered 403 AccessDenied: AccessDenied from the test server); run clay force-unlock ${info.id} with CLAY_WORKSPACE=dev`
+        `Workspace "dev" does not exist. The lock could not be released: GetObject s3://bucket/${DEV}.lock at ${server.url}/ answered 403 AccessDenied: AccessDenied from the test server. If it is still held, run clay force-unlock ${info.id} with CLAY_WORKSPACE=dev`
       );
       expect(JSON.parse(server.text(`bucket/${DEV}.lock`)!)).toEqual(info);
     });

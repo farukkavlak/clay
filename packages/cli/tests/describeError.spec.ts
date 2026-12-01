@@ -1,5 +1,6 @@
 import { ConfigFiles, InMemoryFiles } from '@clay/orchestrator';
 import { ConfigError } from '@clay/parser';
+import { FailedWithLocksLeft } from '@clay/state';
 import { describe, expect, it } from 'vitest';
 
 import { describeError } from '../src/describeError';
@@ -14,11 +15,11 @@ const failingWith = (thrown: Error): ConfigFiles => ({
 });
 
 describe('describeError', () => {
-  it('describes each error a failure holds, each in its own way', () => {
-    const both = new AggregateError([error, new Error('the lock was left')], 'The run failed, and its lock was not released');
+  it('describes why a run failed in its own way, then each lock it left', () => {
+    const both = new FailedWithLocksLeft(error, [new Error('UNLOCK got 500'), new Error('DELETE got 403')]);
 
     expect(describeError(both, failingWith(Object.assign(new Error('ENOENT: gone'), { code: 'ENOENT' })))).toBe(
-      'Invalid name "a.b"\n\n  on main.clay line 1:\n\nthe lock was left'
+      'Invalid name "a.b"\n\n  on main.clay line 1:\n\nThe lock could not be released: UNLOCK got 500\n\nThe lock could not be released: DELETE got 403'
     );
   });
 

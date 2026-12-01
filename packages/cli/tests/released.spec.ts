@@ -18,10 +18,10 @@ describe('releasedAfter', () => {
   });
 
   it('keeps the exit code of work that stopped, where the lock is left after it', async () => {
-    const manager = failingRelease(new LockNotReleased(new Error('the server is gone')));
+    const manager = failingRelease(new LockNotReleased(new Error('the server is gone'), { id: 'abc' }));
 
     expect(await releasedAfter(manager, async () => 130)).toBe(130);
-    expect(printed).toHaveBeenCalledWith(expect.stringContaining('The lock could not be released:'), 'the server is gone');
+    expect(printed).toHaveBeenCalledWith(expect.stringContaining('The lock could not be released:'), 'the server is gone. If it is still held, run clay force-unlock abc');
   });
 
   it('throws an error of the release that is not a lock left', async () => {

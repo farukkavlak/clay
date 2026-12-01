@@ -31,7 +31,8 @@ describe('a command whose work is done but whose lock is not released', () => {
   };
 
   const failUnlock = () => server.override('UNLOCK /lock', { status: 500 });
-  const lockLeft = () => `The lock could not be released: UNLOCK ${server.url}/lock answered 500`;
+  const lockId = () => (JSON.parse(server.lock!) as { id: string }).id;
+  const lockLeft = () => `The lock could not be released: UNLOCK ${server.url}/lock answered 500. If it is still held, run clay force-unlock ${lockId()}`;
   const resourcesOnServer = () => Object.keys((JSON.parse(server.state!) as { resources: Record<string, unknown> }).resources);
 
   /** Exit 1 and the lock named after what the work printed, with no word that the work failed. */
@@ -116,7 +117,7 @@ describe('a command whose work is done but whose lock is not released', () => {
 
     const ran = await run('state', 'mv', 'local_file.f', 'local_file.g');
 
-    expect(ran.stderr.trim()).toBe(`Error moving resource: Source resource not found: local_file.f\n\nUNLOCK ${server.url}/lock answered 500`);
+    expect(ran.stderr.trim()).toBe(`Error moving resource: Source resource not found: local_file.f\n\n${lockLeft()}`);
     expect(ran.code).toBe(1);
   });
 });

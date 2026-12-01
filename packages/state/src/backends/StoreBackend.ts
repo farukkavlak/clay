@@ -1,7 +1,7 @@
 import { emptyState, State, WrittenState } from '@clay/core';
 import { NoAnswer, Raced, StoredText, TextStore } from '@clay/provider';
 
-import { LockInfo, lockInfoFrom, noLockAt, otherLockAt, StateLocked } from '../lockInfo';
+import { LockInfo, lockInfoFrom, LockNotHere, noLockAt, otherLockAt, StateLocked } from '../lockInfo';
 import { BackendChoice, DEFAULT_WORKSPACE, NamedWorkspace } from '../StateBackend';
 import { parseState, serializeState } from '../stateFile';
 import { mayHold, releasedLock } from './failedLock';
@@ -21,7 +21,7 @@ export class StoreBackend implements NamedWorkspace {
     private readonly store: TextStore,
     private readonly key: string,
     readonly choice: BackendChoice,
-    private readonly workspaceName: string = DEFAULT_WORKSPACE
+    readonly workspaceName: string = DEFAULT_WORKSPACE
   ) {
     this.stateKey = workspaceKey(key, workspaceName);
     this.location = store.place(this.stateKey);
@@ -138,7 +138,7 @@ export class StoreBackend implements NamedWorkspace {
   }
 
   async unlock(id: string): Promise<void> {
-    await this.release(id, () => new Error(`${this.lockLocation} holds a lock this run did not take, so it is left in place`));
+    await this.release(id, () => new LockNotHere(`${this.lockLocation} holds a lock this run did not take, so it is left in place`));
   }
 
   async forceUnlock(id: string): Promise<void> {

@@ -13,6 +13,7 @@ import {
   backendFrom,
   checkBackend,
   LocalBackend,
+  FailedWithLocksLeft,
   LockNotReleased,
   newLockInfo,
   rememberedBackend,
@@ -245,6 +246,7 @@ describe('the backend init remembers', () => {
 
       expect(locksLeft).toEqual([expect.any(LockNotReleased)]);
       expect(locksLeft?.[0].message).toContain(`UNLOCK ${server.url}/lock`);
+      expect(locksLeft?.[0].lock.movedFrom).toBe(`"${server.url}/state" (http)`);
       expect(await new LocalBackend(dir).read()).toEqual(holding('a'));
       expect(() => checkBackend(new LocalBackend(dir), dir, {})).not.toThrow();
     });
@@ -279,8 +281,11 @@ describe('the backend init remembers', () => {
 
       const refused = adoptBackend(new LocalBackend(dir), previous(), dir, unasked);
 
-      await expect(refused).rejects.toThrow(AggregateError);
-      await expect(refused).rejects.toMatchObject({ errors: [{ message: expect.stringContaining('both hold a state') }, expect.any(LockNotReleased)] });
+      await expect(refused).rejects.toThrow(FailedWithLocksLeft);
+      await expect(refused).rejects.toMatchObject({
+        failure: { message: expect.stringContaining('both hold a state') },
+        locksLeft: [{ message: expect.stringMatching(/UNLOCK .* answered 500\. If it is still held, run clay force-unlock \S+$/) }],
+      });
       expect(await recorded()).toMatchObject({ type: 'http' });
     });
 
@@ -737,7 +742,7 @@ describe('the backend init remembers', () => {
       const { locksLeft } = await adoptBackend(elsewhere(), unlockFailsAt(path.join('there', 'clay.workspaces', 'dev', 'state.json')), dir, yes);
 
       expect(locksLeft).toEqual([expect.any(LockNotReleased)]);
-      expect(locksLeft?.[0].message).toBe('unlock failed');
+      expect(locksLeft?.[0].message).toMatch(/^unlock failed\. If it is still held, run clay force-unlock \S+ with CLAY_WORKSPACE=dev$/);
       expect(await exists(newDevLock)).toBe(true);
       expect(await exists(devLock)).toBe(false);
       expect(await exists('clay.state.json.lock')).toBe(false);
@@ -751,7 +756,8 @@ describe('the backend init remembers', () => {
 
       await expect(refused).rejects.toMatchObject({
         message: 'The run failed, and a lock it took was not released',
-        errors: [{ message: 'The state was not moved, and nothing changed' }, { message: 'unlock failed' }],
+        failure: { message: 'The state was not moved, and nothing changed' },
+        locksLeft: [{ message: expect.stringMatching(/^unlock failed\. If it is still held, run clay force-unlock \S+ with CLAY_WORKSPACE=dev$/) }],
       });
       expect(await exists(devLock)).toBe(false);
       expect(await exists('.clay')).toBe(false);

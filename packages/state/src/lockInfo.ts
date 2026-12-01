@@ -105,10 +105,42 @@ export function otherLockAt(location: string, holder: LockInfo | undefined, id: 
   return new LockNotHere(`${location} holds ${held}, not ${id}, so it is left in place`);
 }
 
+/** The lock a release failed for. */
+export interface LeftLock {
+  readonly id: string;
+  /** Unset where the backend keeps one state. */
+  readonly workspace?: string;
+  /** The place `init` moved the state from, where the lock is: `clay force-unlock` looks there no more. */
+  readonly movedFrom?: string;
+}
+
+function leftMessage(cause: unknown, { id, workspace, movedFrom }: LeftLock): string {
+  const why = cause instanceof Error ? cause.message : String(cause);
+  if (cause instanceof LockNotHere) return why;
+
+  const once = movedFrom === undefined ? '' : `, once the configuration keeps the state in ${movedFrom} again`;
+  return `${why}. If it is still held, ${forceUnlockWith(id, workspace)}${once}`;
+}
+
 /** A release that failed, so the lock may still be held; the backend's error is its cause. */
 export class LockNotReleased extends Error {
-  constructor(cause: unknown) {
-    super(cause instanceof Error ? cause.message : String(cause), { cause });
+  constructor(
+    cause: unknown,
+    readonly lock: LeftLock
+  ) {
+    super(leftMessage(cause, lock), { cause });
     this.name = 'LockNotReleased';
+  }
+}
+
+/** A run that failed, and then could not release what it had locked. */
+export class FailedWithLocksLeft extends Error {
+  constructor(
+    readonly failure: unknown,
+    /** Why each lock was not released. */
+    readonly locksLeft: readonly unknown[]
+  ) {
+    super('The run failed, and a lock it took was not released', { cause: failure });
+    this.name = 'FailedWithLocksLeft';
   }
 }
