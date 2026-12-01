@@ -764,7 +764,7 @@ once. An apply that runs starts nothing new, waits for what runs, saves it and r
 lock. Where a package calls `process.exit`, that is an error.
 
 An error is placed at its entry in `providers`: a package that is not installed, fails to
-load or gives no provider, a provider of another name, or a type that another provider
+load or gives neither a provider nor a state store, a provider of another name, or a type that another provider
 makes.
 
 A saved plan keeps which packages it was made with, not their versions. With no `.clay` file
@@ -792,8 +792,8 @@ the configuration. The lock, the backup and the journal sit beside the file it n
 
 A state cannot sit where Clay keeps part of another one. `path` cannot end in `.lock`,
 `.bak`, `.journal` or `.tmp`, or be `clay.workspaces/<workspace>/<file>`, in any case. The
-same holds for the default state of a directory inside such a folder. The `key` of `s3` and
-`azure` cannot end in `.lock` or be `clay.workspaces/<workspace>/<file>`.
+same holds for the default state of a directory inside such a folder. The `key` of a
+provider's store cannot end in `.lock` or be `clay.workspaces/<workspace>/<file>`.
 
 `http` keeps the state on a server, in the protocol Terraform's `http` backend uses:
 
@@ -863,11 +863,37 @@ as unset. A password needs a username; a username alone is sent with an empty pa
 the variables cannot hold stops every command on an `http` backend, `validate` too.
 They go to every address the block names, over `http` as well as `https`.
 
-`s3` keeps the state as one object in an S3 bucket:
+A backend with two labels is a store of a provider, the first label, under the name the
+provider gives it, the second:
 
 ```
 clay {
-  backend "s3" {
+  providers = {
+    cloud = "clay-provider-cloud"
+  }
+
+  backend "cloud" "bucket" {
+    key = "prod/clay.state.json"
+  }
+}
+```
+
+The store comes from the package `providers` lists under the first label. `aws` and `azure`
+come with Clay and need no entry; an entry of that name wins. The lock, the workspaces and
+`key` work the same in every store. `key` is required, does not start or end with `/` and
+holds no `//`. The other settings are the store's own.
+
+Every command loads the package of the store. `init`, `output`, `state`, `workspace` and
+`force-unlock` load no other. `init` writes the package, the store and the place to
+`.clay/backend.json`, so an `init` that leaves the place loads that package even where
+the configuration no longer names it. Until then it has to stay installed. Another name for the
+same package in `providers` is the same place. Two packages are two places.
+
+`aws` `s3` keeps the state as one object in an S3 bucket:
+
+```
+clay {
+  backend "aws" "s3" {
     bucket = "acme-state"
     key    = "prod/clay.state.json"
     region = "eu-west-1"
@@ -907,11 +933,11 @@ A request that gets no answer, a 5xx or a throttling error is sent up to three t
 all, and one try may take 30 seconds. S3 keeps no journal, so each write sends the state
 whole.
 
-`azure` keeps the state as one blob in an Azure Storage container:
+`azure` `blob` keeps the state as one blob in an Azure Storage container:
 
 ```
 clay {
-  backend "azure" {
+  backend "azure" "blob" {
     storage_account_name = "acmestate"
     container_name       = "state"
     key                  = "prod/clay.state.json"
@@ -1003,8 +1029,8 @@ addresses on one server that share a lock address are moved under that one lock.
 
 A killed `init` leaves the locks it took. `clay force-unlock` looks for the lock at the place
 the configuration names, then at the one `init` took before, and releases it where it finds
-its id. Where the first place cannot be asked, it looks at the second all the
-same, says what failed and exits 1.
+its id. Where the first place cannot be asked, or its package or block is refused, it looks
+at the second all the same, says what failed and exits 1.
 
 ## Workspaces
 
@@ -1051,10 +1077,10 @@ A name is lowercase letters, digits and `-`, 1 to 63 of them, starting and endin
 letter or a digit.
 
 `local` keeps a workspace in `clay.workspaces/<name>/`, in the directory of the default
-state, under the file name the default state has. `new` makes that folder. `s3` and `azure`
+state, under the file name the default state has. `new` makes that folder. `s3` and `blob`
 keep a workspace at `clay.workspaces/<name>/<file>`, next to the object or blob `key` names
 and under its file name, with its lock beside it. `new` refuses a name whose lock's key would
-pass 1024 bytes on `s3` or 1024 characters on `azure`. `http` keeps one state, and refuses a
+pass 1024 bytes on `s3` or 1024 characters on `blob`. `http` keeps one state, and refuses a
 workspace other than `default`.
 
 `plan`, `apply` and `destroy` name a workspace other than `default` in what they print

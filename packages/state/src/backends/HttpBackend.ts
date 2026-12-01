@@ -1,4 +1,5 @@
 import { emptyState, State, WrittenState } from '@clay/core';
+import { NoAnswer } from '@clay/provider';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -6,7 +7,7 @@ import { forceUnlockWith, LockInfo, lockInfoFrom, newLockInfo, noLockAt, otherLo
 import { BackendChoice, StateBackend } from '../StateBackend';
 import { parseState, serializeState } from '../stateFile';
 import { authorization, Credentials, PASSWORD, USERNAME } from './httpCredentials';
-import { ClientCertificate, NoAnswer, Outgoing, Reply, Roots, Tls, trusted, tryOnce } from './httpRequest';
+import { ClientCertificate, Outgoing, Reply, Roots, Tls, trusted, tryOnce } from './httpRequest';
 import { askedWait, backoff, passing, Retry } from './httpRetry';
 import { CaFile } from './httpTls';
 

@@ -14,11 +14,11 @@ interface Looked {
   readonly failures: readonly unknown[];
 }
 
-async function releaseAt(places: readonly (() => StateBackend | undefined)[], id: string): Promise<Looked> {
+async function releaseAt(places: readonly (() => Promise<StateBackend | undefined>)[], id: string): Promise<Looked> {
   const failures: unknown[] = [];
   for (const place of places)
     try {
-      const backend = place();
+      const backend = await place();
       await backend?.forceUnlock(id);
       if (backend) return { released: backend, failures };
     } catch (error) {

@@ -217,6 +217,8 @@ the same value.
 | `planner`        | Compares config with state and lists the actions               |
 | `orchestrator`   | Loads modules, resolves references and runs the plan           |
 | `cli`            | The `clay` command                                             |
+| `provider-aws`   | The `s3` state store                                           |
+| `provider-azure` | The `blob` state store                                         |
 | `provider-local` | `local_file`, `random_string`, `null_resource`, `command_exec` |
 
 Inside `orchestrator/src`, a folder imports only from the folders above it.
@@ -268,10 +270,11 @@ each block means.
 
 ### A backend
 
-1. If the place keeps texts by key, writes one only where none exists, and deletes one only
-   if it is unchanged, implement `TextStore` and pass it to `StoreBackend`, which does the
-   lock and the workspaces. `S3Store.ts` is an example. Otherwise write a class in
-   `packages/state/src/backends` that implements `StateBackend`. `lock`
+A place that keeps texts by key, writes one only where none exists, and deletes one only
+if it is unchanged is a state store, which a provider package gives. Any other place is a
+backend of Clay's own:
+
+1. Write a class in `packages/state/src/backends` that implements `StateBackend`. `lock`
    throws `StateLocked` when another run holds the lock. `unlock(id)` releases only the
    lock with that id that this run took, and `forceUnlock(id)` the lock with that id
    whatever run took it. `choice.settings` lists every setting, defaults included, because
@@ -284,6 +287,21 @@ each block means.
 4. Add unit tests in `packages/state/tests` and end-to-end tests in
    `packages/cli/tests/e2e/state`. Document the settings under Backend in
    `docs/LANGUAGE.md`.
+
+### A state store
+
+1. Export a function `stores` from a provider package, a `StoresPackage` from
+   `@clay/provider`. It is given the same kit as a provider and returns each store by its
+   name. Import only types from `@clay/provider`, as a provider does. The package may give no provider. `providers/aws` is an example.
+2. A store lists its `settings`, each a `text`, a `url` or a `flag`. Clay checks the block
+   against them. `key` is Clay's own. `secrets` names the credentials a block must not
+   hold, and where each is read instead.
+3. `place` names where a key is, and Clay tells places apart by it: two places never give
+   one text. `open` returns a `TextStore` and sends no request. It refuses a bad value with
+   `refuse(name, problem)`, so the error shows its line. It reads credentials from `env`.
+4. A request with no answer throws the kit's `NoAnswer`: the text may be written all the
+   same, and Clay says how to free a lock that may be held. `version` changes with each
+   write. Clay refuses an answer the contract does not allow, as a lock with no version.
 
 ### A resource
 

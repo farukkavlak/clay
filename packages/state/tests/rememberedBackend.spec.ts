@@ -1,29 +1,30 @@
 import { emptyState, isWritten, State } from '@clay/core';
+import { NoAnswer, OpenRequest } from '@clay/provider';
 import assert from 'node:assert';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AzureStateServer } from '../../../tests/azureStateServer';
 import { HttpStateServer } from '../../../tests/httpStateServer';
-import { S3StateServer } from '../../../tests/s3StateServer';
 import {
   adoptBackend,
   Approve,
+  backendFrom,
   checkBackend,
   LocalBackend,
   LockNotReleased,
   newLockInfo,
   rememberedBackend,
+  rememberedChoice,
+  rememberedPackage,
   serializeState,
   StateBackend,
   StateLocked,
   StateManager,
 } from '../src';
-import { azureBackend } from '../src/backends/AzureStore';
-import { s3Backend } from '../src/backends/S3Store';
 import { backendAt, ONCE } from './backendAt';
+import { MemoryStore, memoryStores, MemoryTexts, packageStores, storeBlock } from './memoryStore';
 
 /** For a call that must not ask. */
 const unasked: Approve = () => {
@@ -49,7 +50,7 @@ describe('the backend init remembers', () => {
   const recorded = async (): Promise<unknown> => JSON.parse(await fs.readFile(recordPath(), 'utf8'));
   const previous = () => {
     const backend = rememberedBackend(dir, {});
-    return { backend, manage: (locked: StateBackend) => new StateManager(locked) };
+    return { choice: backend.choice, backend, manage: (locked: StateBackend) => new StateManager(locked) };
   };
   const old = () => new LocalBackend(dir);
   const other = () => new LocalBackend(dir, 'other.json');
@@ -63,6 +64,15 @@ describe('the backend init remembers', () => {
       () => true,
       () => false
     );
+
+  const inStore = (texts: MemoryTexts, bucket = 'b', mode?: string) =>
+    backendFrom(storeBlock(`bucket = "${bucket}"\n    key = "k"${mode === undefined ? '' : `\n    mode = "${mode}"`}`), dir, {}, memoryStores(texts));
+  const storeRecord = (content: Record<string, unknown> = {}) =>
+    write({ package: 'clay-cloud', type: 'bucket', where: 'memory://b/k', settings: { key: 'k', bucket: 'b' }, ...content });
+  const taken = (texts: MemoryTexts) => {
+    const backend = rememberedBackend(dir, {}, memoryStores(texts));
+    return { choice: rememberedChoice(dir, {}), backend, manage: (locked: StateBackend) => new StateManager(locked) };
+  };
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-remembered-'));
@@ -334,115 +344,135 @@ describe('the backend init remembers', () => {
     });
   });
 
-  describe('in S3', () => {
-    let server: S3StateServer;
-
-    const backendOn = (key: string, endpoint = server.url, pathStyle = true) =>
-      s3Backend({ bucket: 'bucket', key, region: 'eu-west-1', regionInBlock: true, endpoint: new URL(endpoint), pathStyle }, { timeout: 5, attempts: 1 });
-    const record = (settings: Record<string, unknown>) => write({ type: 's3', settings: { ...backendOn('state').choice.settings, ...settings } });
-
+  describe('in a store of a package', () => {
     beforeEach(async () => {
-      vi.stubEnv('AWS_ACCESS_KEY_ID', 'test-key');
-      vi.stubEnv('AWS_SECRET_ACCESS_KEY', 'test-secret');
-      server = await S3StateServer.start();
       await fs.mkdir(path.join(dir, '.clay'));
     });
 
-    afterEach(async () => {
-      vi.unstubAllEnvs();
-      await server.stop();
+    it('is recorded with its package, its place and what the block set, defaults filled in', async () => {
+      await adoptBackend(inStore(new Map()), previous(), dir, unasked);
+
+      expect(await recorded()).toEqual({ package: 'clay-cloud', type: 'bucket', where: 'memory://b/k', settings: { key: 'k', bucket: 'b', fast: false } });
+      expect(rememberedPackage(dir)).toBe('clay-cloud');
     });
 
-    it('is remembered by its bucket, its key and its endpoint', async () => {
-      await adoptBackend(backendOn('state'), previous(), dir, unasked);
+    it('is checked against the configuration without its package', async () => {
+      await adoptBackend(inStore(new Map()), previous(), dir, unasked);
 
-      expect(() => checkBackend(backendOn('state'), dir, {})).not.toThrow();
-      expect(() => checkBackend(backendOn('state', 'http://127.0.0.1:1'), dir, {})).toThrow(
-        `keeps its state in "s3://bucket/state at ${server.url}/" (s3), and the configuration names "s3://bucket/state at http://127.0.0.1:1/" (s3)`
+      expect(() => checkBackend(inStore(new Map()), dir, {})).not.toThrow();
+      expect(() => checkBackend(new LocalBackend(dir), dir, {})).toThrow('keeps its state in "memory://b/k" (bucket), and the configuration names "clay.state.json" (local)');
+      expect(() => checkBackend(inStore(new Map(), 'c'), dir, {})).toThrow('keeps its state in "memory://b/k" (bucket), and the configuration names "memory://c/k" (bucket)');
+    });
+
+    it('is another place where another package gives a store of that name', async () => {
+      await storeRecord({ package: 'clay-other', settings: { key: 'k', bucket: 'b', fast: false } });
+
+      expect(() => checkBackend(inStore(new Map()), dir, {})).toThrow('keeps its state in "memory://b/k" (bucket)');
+    });
+
+    it('names the setting that changed, at the block', async () => {
+      await adoptBackend(inStore(new Map()), previous(), dir, unasked);
+      const block = storeBlock('bucket = "b"\n    key = "k"\n    mode = "x"');
+
+      const check = () => checkBackend(inStore(new Map(), 'b', 'x'), dir, {}, block);
+
+      expect(check).toThrow('mode of backend "cloud" "bucket" is "x" in the configuration, and unset where `clay init` took it; run `clay init`');
+      expect(check).toThrow(expect.objectContaining({ position: block.backendType.position }));
+    });
+
+    it('takes other settings for the same place without the old one, and records them', async () => {
+      await adoptBackend(inStore(new Map()), previous(), dir, unasked);
+
+      expect(await adoptBackend(inStore(new Map(), 'b', 'x'), { choice: rememberedChoice(dir, {}), manage: (locked) => new StateManager(locked) }, dir, unasked)).toEqual({});
+
+      expect(await recorded()).toMatchObject({ settings: { mode: 'x' } });
+    });
+
+    it('is taken as it is where its package names the same place in other words', async () => {
+      await storeRecord({ where: 'memory:b/k', settings: { key: 'k', bucket: 'b', fast: false } });
+      const texts: MemoryTexts = new Map([['b/k', serializeState(holding('a'))]]);
+
+      expect(await adoptBackend(inStore(texts), taken(texts), dir, unasked)).toEqual({});
+
+      expect(await recorded()).toMatchObject({ where: 'memory://b/k' });
+    });
+
+    it('moves its state to a file', async () => {
+      await storeRecord();
+      const texts: MemoryTexts = new Map([['b/k', serializeState(holding('a'))]]);
+
+      expect(await adoptBackend(new LocalBackend(dir), taken(texts), dir, yes)).toMatchObject({ moved: { workspaces: [{ name: 'default', copied: true }] } });
+
+      expect(await new LocalBackend(dir).read()).toEqual(holding('a'));
+      expect([...texts.keys()]).toEqual(['b/k']);
+    });
+
+    it('has the lock of its old place taken, whatever its settings are called', async () => {
+      const texts: MemoryTexts = new Map([['b/k', serializeState(holding('a'))]]);
+      const settings = { bucket: { type: 'text' }, lock_address: { type: 'text' } } as const;
+      const from = packageStores({ bucket: { settings, open: ({ values }: OpenRequest) => new MemoryStore(texts, values.bucket as string) } });
+      const on = (bucket: string) => backendFrom(storeBlock(`bucket = "${bucket}"\n    key = "k"\n    lock_address = "l"`), dir, {}, from);
+      const backend = on('b');
+      await backend.lock(newLockInfo('apply'));
+
+      const adopting = adoptBackend(on('c'), { choice: backend.choice, backend, manage: (locked) => new StateManager(locked) }, dir, yes);
+
+      await expect(adopting).rejects.toThrow(StateLocked);
+    });
+
+    it('takes a file state', async () => {
+      await written(old(), holding('a'));
+      const texts: MemoryTexts = new Map();
+
+      expect(await adoptBackend(inStore(texts), previous(), dir, yes)).toMatchObject({ moved: { workspaces: [{ name: 'default', copied: true }] } });
+
+      const { resources } = JSON.parse(texts.get('b/k')!) as State;
+      expect(resources).toEqual(holding('a').resources);
+      expect(texts.has('b/k.lock')).toBe(false);
+    });
+
+    it('names the way out where the old store gives no answer', async () => {
+      await storeRecord();
+      const texts: MemoryTexts = new Map();
+      const place = taken(texts);
+      vi.spyOn(texts, 'keys').mockImplementation(() => {
+        throw new NoAnswer('list memory://b got no answer', undefined);
+      });
+
+      await expect(adoptBackend(new LocalBackend(dir), place, dir, unasked)).rejects.toThrow(
+        `list memory://b got no answer. Whether a state is left there is not known; if that server is gone for good, remove ${recordPath()} and run \`clay init\` again`
       );
     });
 
-    it('is built again with the path style the record holds', async () => {
-      await adoptBackend(backendOn('state'), previous(), dir, unasked);
+    it.each([
+      ['a path as the package', { package: './cloud' }],
+      ['a module of Node as the package', { package: 'fs' }],
+      ['no place', { where: '' }],
+      ['a setting that is a number', { settings: { key: 'k', bucket: 1 } }],
+      ['an empty setting', { settings: { key: 'k', bucket: '' } }],
+      ['a name beside the others', { more: 1 }],
+    ])('is refused where the record holds %s', async (_title, content) => {
+      await storeRecord(content);
 
-      expect(() => checkBackend(backendOn('state', server.url, false), dir, {})).toThrow(
-        'use_path_style of backend "s3" is false in the configuration, and true where `clay init` took it; run `clay init`'
-      );
+      expect(() => rememberedPackage(dir)).toThrow(`${recordPath()} is not what \`clay init\` writes`);
     });
 
-    it('is refused where the record holds a path style that is no boolean', async () => {
-      await record({ use_path_style: 'true' });
+    it('says a setting its package takes in another type', async () => {
+      await storeRecord({ settings: { key: 'k', bucket: true } });
 
-      expect(() => checkBackend(new LocalBackend(dir), dir, {})).toThrow('is not what `clay init` writes');
+      expect(() => taken(new Map())).toThrow(`${recordPath()}: a setting has another type than the package takes`);
     });
 
-    it('takes a file state into the bucket', async () => {
-      await fs.writeFile(path.join(dir, 'clay.state.json'), serializeState(holding('a')), 'utf8');
+    it('says its package has no such store any more', async () => {
+      await storeRecord({ type: 'disk' });
 
-      expect(await adoptBackend(backendOn('state'), previous(), dir, yes)).toMatchObject({ moved: { workspaces: [{ name: 'default', copied: true }] } });
-
-      expect(server.text('bucket/state')).toBe(serializeState(holding('a')));
-      expect(server.text('bucket/state.lock')).toBeUndefined();
+      expect(() => taken(new Map())).toThrow('package "clay-cloud" has no state store "disk"; it has "bucket"');
     });
 
-    it('names the way out where the old endpoint gives no answer', async () => {
-      await record({ endpoint: 'http://127.0.0.1:1/' });
+    it('says what its package no longer takes of the record', async () => {
+      await storeRecord({ settings: { key: 'k', bucket: 'b', gone: 'x' } });
 
-      await expect(adoptBackend(new LocalBackend(dir), previous(), dir, unasked)).rejects.toThrow(
-        `ListObjectsV2 s3://bucket/clay.workspaces/ at http://127.0.0.1:1/ got no answer (ECONNREFUSED) after 3 tries. Whether a state is left there is not known; if that server is gone for good, remove ${recordPath()} and run \`clay init\` again`
-      );
-    });
-  });
-
-  describe('in Azure', () => {
-    let server: AzureStateServer;
-    const env = { AZURE_STORAGE_KEY: Buffer.from('test-key').toString('base64') };
-
-    const backendOn = (key: string, endpoint = server.url) =>
-      azureBackend(
-        { account: server.account, container: 'state', key, endpoint: new URL(endpoint), credential: { accountKey: env.AZURE_STORAGE_KEY } },
-        { timeout: 5, attempts: 1, wait: 0 }
-      );
-    const record = (settings: Record<string, unknown>) => write({ type: 'azure', settings: { ...backendOn('state').choice.settings, ...settings } });
-    const previousIn = () => {
-      const backend = rememberedBackend(dir, env);
-      return { backend, manage: (locked: StateBackend) => new StateManager(locked) };
-    };
-
-    beforeEach(async () => {
-      server = await AzureStateServer.start();
-      await fs.mkdir(path.join(dir, '.clay'));
-    });
-
-    afterEach(async () => {
-      await server.stop();
-    });
-
-    it('is remembered by its account, its container, its key and its endpoint', async () => {
-      await adoptBackend(backendOn('state'), previousIn(), dir, unasked);
-
-      expect(await recorded()).toEqual({ type: 'azure', settings: { storage_account_name: server.account, container_name: 'state', key: 'state', endpoint: server.url } });
-      expect(() => checkBackend(backendOn('state'), dir, env)).not.toThrow();
-      expect(() => checkBackend(backendOn('other'), dir, env)).toThrow(
-        `keeps its state in "${server.url}/state/state" (azure), and the configuration names "${server.url}/state/other" (azure)`
-      );
-    });
-
-    it('takes a file state into the container', async () => {
-      await fs.writeFile(path.join(dir, 'clay.state.json'), serializeState(holding('a')), 'utf8');
-
-      expect(await adoptBackend(backendOn('state'), previousIn(), dir, yes)).toMatchObject({ moved: { workspaces: [{ name: 'default', copied: true }] } });
-
-      expect(server.text('state/state')).toBe(serializeState(holding('a')));
-      expect(server.text('state/state.lock')).toBeUndefined();
-    });
-
-    it('names the way out where the old endpoint gives no answer', async () => {
-      await record({ endpoint: `http://127.0.0.1:1/${server.account}` });
-
-      await expect(adoptBackend(new LocalBackend(dir), previousIn(), dir, unasked)).rejects.toThrow(
-        `ListBlobs http://127.0.0.1:1/${server.account}/state/clay.workspaces/ got no answer (ECONNREFUSED) after 3 tries. Whether a state is left there is not known; if that server is gone for good, remove ${recordPath()} and run \`clay init\` again`
-      );
+      expect(() => taken(new Map())).toThrow(`${recordPath()}: backend "bucket" takes only "bucket", "mode", "fast", "site", "key", not "gone"`);
     });
   });
 
@@ -555,6 +585,7 @@ describe('the backend init remembers', () => {
     const newDevLock = path.join('there', 'clay.workspaces', 'dev', 'state.json.lock');
     /** A previous whose manager of the state at `where` fails to release its lock. */
     const unlockFailsAt = (where: string) => ({
+      choice: rememberedChoice(dir, {}),
       backend: rememberedBackend(dir, {}),
       manage: (locked: StateBackend) =>
         new StateManager(

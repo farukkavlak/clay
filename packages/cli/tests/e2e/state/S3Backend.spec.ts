@@ -55,7 +55,7 @@ describe('a state kept in S3', () => {
   const configure = (...more: string[]) =>
     fs.writeFile(
       path.join(dir, 'main.clay'),
-      `clay {\n  backend "s3" {\n    bucket         = "bucket"\n    key            = "env/state.json"\n    endpoint       = "${server.url}"\n    use_path_style = true\n${more.map((line) => `    ${line}\n`).join('')}  }\n}\n${FILE}`,
+      `clay {\n  backend "aws" "s3" {\n    bucket         = "bucket"\n    key            = "env/state.json"\n    endpoint       = "${server.url}"\n    use_path_style = true\n${more.map((line) => `    ${line}\n`).join('')}  }\n}\n${FILE}`,
       'utf8'
     );
 
@@ -87,7 +87,9 @@ describe('a state kept in S3', () => {
     expect(server.text('bucket/env/state.json.lock')).toBeUndefined();
     expect(await exists('clay.state.json')).toBe(false);
     expect(JSON.parse(await fs.readFile(path.join(dir, '.clay', 'backend.json'), 'utf8'))).toEqual({
+      package: '@clay/provider-aws',
       type: 's3',
+      where: `s3://bucket/env/state.json at ${server.url}/`,
       settings: { bucket: 'bucket', key: 'env/state.json', region: 'eu-west-1', endpoint: `${server.url}/`, use_path_style: true },
     });
   });
@@ -151,7 +153,7 @@ describe('a state kept in S3', () => {
     const { code, stderr } = await clayWith('init');
 
     expect(code).toBe(1);
-    expect(stderr).toContain('backend "s3" needs "region", or AWS_REGION or AWS_DEFAULT_REGION in the environment');
+    expect(stderr).toContain('the S3 state store needs "region" in the backend block, or AWS_REGION or AWS_DEFAULT_REGION in the environment');
     expect(stderr).toContain('on main.clay line 2');
     expect(server.received).toEqual([]);
   });

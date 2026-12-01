@@ -23,7 +23,7 @@ export const LOCK_BESIDE = ['.lock'];
 export function checkNotBeside(settings: Settings, name: string, written: string, parts: readonly string[], beside: readonly string[]): void {
   const file = parts.at(-1)?.toLowerCase();
   const suffix = beside.find((ending) => file?.endsWith(ending));
-  if (suffix !== undefined) settings.refuse(`${name} of backend "${settings.type}" is "${written}", and a name ending in ${suffix} is what Clay keeps beside a state`, name);
+  if (suffix !== undefined) settings.refuse(`${name} of ${settings.backend} is "${written}", and a name ending in ${suffix} is what Clay keeps beside a state`, name);
 }
 
 /** The workspace whose state a place would be, for the state next to its folder of workspaces. */
@@ -35,7 +35,7 @@ export function workspaceAt(parts: readonly string[]): string | undefined {
 /** Refuses the state of another configuration's workspace, which this one would share without a word. */
 export function checkNotWorkspaceState(settings: Settings, name: string, written: string, parts: readonly string[]): void {
   const workspace = workspaceAt(parts);
-  if (workspace !== undefined) settings.refuse(`${name} of backend "${settings.type}" is "${written}", which is where Clay keeps the state of workspace "${workspace}"`, name);
+  if (workspace !== undefined) settings.refuse(`${name} of ${settings.backend} is "${written}", which is where Clay keeps the state of workspace "${workspace}"`, name);
 }
 
 /** The folder part of an object's key, with its "/", and the file name after it. */

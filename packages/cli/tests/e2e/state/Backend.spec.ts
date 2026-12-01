@@ -128,7 +128,7 @@ describe('a state kept where a backend block says', () => {
 
     const printed = await refusal(...args);
 
-    expect(printed).toContain(`${start} Clay has no backend "gcs"; it has "local", "http", "s3"`);
+    expect(printed).toContain(`${start} Clay has no backend "gcs"; it has "local", "http", and a provider's store has two labels, as backend "aws" "s3"`);
     expect(printed).toContain('on main.clay line 2');
     expect(printed).toContain('2:   backend "gcs" {}');
   });

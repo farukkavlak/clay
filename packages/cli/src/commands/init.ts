@@ -1,6 +1,6 @@
 import { emptyState } from '@clay/core';
 import { DiskFiles, RecordingFiles } from '@clay/orchestrator';
-import { adoptBackend, Approve, DEFAULT_WORKSPACE, Moved, MovedWorkspace, rememberedBackend, StateBackend, StateManager, Stoppable } from '@clay/state';
+import { adoptBackend, Approve, DEFAULT_WORKSPACE, Moved, MovedWorkspace, StateBackend, StateManager, Stoppable } from '@clay/state';
 import { Command } from 'commander';
 import { styleText } from 'node:util';
 
@@ -10,7 +10,7 @@ import { describeError } from '../describeError';
 import { reportLockLeft, stoppedAtOnce } from '../interruptible';
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
 import { releasedAfter } from '../released';
-import { namedBackend } from '../stateFile';
+import { namedBackend, previousPlace } from '../stateFile';
 
 function movedLine({ name, copied }: MovedWorkspace, from: string, to: string): string {
   const state = name === DEFAULT_WORKSPACE ? 'the state' : `the state of workspace "${name}"`;
@@ -40,7 +40,7 @@ async function initialize(backend: StateBackend, cwd: string, options: InitOptio
     managers.push(manager);
     return manager;
   };
-  const previous = { backend: rememberedBackend(cwd, process.env), manage };
+  const previous = { ...(await previousPlace(cwd, backend)), manage };
   const stoppable: Stoppable = (step) => stoppedAtOnce(managers, step);
   const approve: Approve = options.yes ? async () => true : (question) => stoppable(() => confirm(question));
 
@@ -72,7 +72,7 @@ export function createInitCommand() {
 
       let code: number;
       try {
-        code = await initialize(namedBackend(cwd, files), cwd, { yes: options.yes ?? false, lockTimeout: options.lockTimeout });
+        code = await initialize(await namedBackend(cwd, files), cwd, { yes: options.yes ?? false, lockTimeout: options.lockTimeout });
       } catch (error: unknown) {
         console.error(styleText('red', 'Failed to initialize Clay in this directory:'), describeError(error, files));
         code = 1;

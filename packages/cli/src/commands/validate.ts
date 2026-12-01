@@ -11,7 +11,7 @@ import { namedBackend } from '../stateFile';
 import { unlessStuck } from '../unlessStuck';
 
 async function executeValidate(cwd: string, files: ConfigFiles): Promise<void> {
-  const orchestrator = newOrchestrator(files, new StateManager(namedBackend(cwd, files)), undefined, await loadPackages(cwd, files));
+  const orchestrator = newOrchestrator(files, new StateManager(await namedBackend(cwd, files)), undefined, await loadPackages(cwd, files));
   await unlessStuck(() => orchestrator.validate());
 }
 

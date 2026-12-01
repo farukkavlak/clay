@@ -10,6 +10,8 @@ export const WORKSPACES_FOLDER = 'clay.workspaces';
 
 /** What `init` remembers, so a later command can tell the configuration has moved the state. */
 export interface BackendChoice {
+  /** The package whose store it is, where one's. */
+  readonly package?: string;
   readonly type: string;
   /** The same wherever the directory is moved to. */
   readonly where: string;

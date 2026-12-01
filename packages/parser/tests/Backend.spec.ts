@@ -28,6 +28,16 @@ describe('Parser - clay block', () => {
     });
   });
 
+  it('reads a backend of a provider with both its labels', () => {
+    const [backend] = parse('clay {\n  backend "aws" "s3" {}\n}') as BackendBlock[];
+
+    expect(backend).toMatchObject({ provider: { value: 'aws', position: { line: 2, column: 11 } }, backendType: { value: 's3', position: { line: 2, column: 17 } } });
+  });
+
+  it('names both labels where a value is refused', () => {
+    expect(errorOf('clay {\n  backend "aws" "s3" {\n    key = var.k\n  }\n}').message).toBe('key of backend "aws" "s3" is a constant, so it cannot hold var.k');
+  });
+
   it('gives no statement for one with no backend', () => {
     expect(parse('clay {}')).toEqual([]);
   });
@@ -59,7 +69,7 @@ describe('Parser - clay block', () => {
     ['another block in clay', 'clay {\n  thing {}\n}', 'clay takes only a backend block and providers', 2, 3],
     ['a label on clay', 'clay "x" {}', "Expect '{' after 'clay'.", 1, 6],
     ['a backend with no type', 'clay {\n  backend {}\n}', "Expect backend type string after 'backend'.", 2, 11],
-    ['a backend with two labels', 'clay {\n  backend "a" "b" {}\n}', "Expect '{' after backend type.", 2, 15],
+    ['a backend with three labels', 'clay {\n  backend "a" "b" "c" {}\n}', "Expect '{' after backend type.", 2, 19],
     ['a block in a backend', 'clay {\n  backend "a" {\n    inner {}\n  }\n}', "Expect '=' after attribute name.", 3, 11],
     ['a name twice in a backend', 'clay {\n  backend "a" {\n    p = 1\n    p = 2\n  }\n}', 'p is set twice', 4, 5],
   ])('refuses %s', (_title, source, message, line, column) => {

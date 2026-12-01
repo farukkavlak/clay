@@ -16,57 +16,106 @@ export interface PackagedProvider {
   make: ProviderPackage;
 }
 
-function failed({ package: { value, position } }: NamedPackage, what: string, error: unknown): ConfigError {
-  // Node's list of the files that asked for a module starts with one of Clay's naming.
-  const [reason] = reasonOf(error).split('\nRequire stack:');
-  return new ConfigError(`package "${value}" ${what}: ${reason}`, position, {}, { cause: error });
+/** A package by its name, and what a problem with it is thrown as. */
+export interface WantedPackage {
+  name: string;
+  failed(problem: string, cause?: unknown): Error;
 }
 
+/** What a package gives, each as it was exported. */
+export interface LoadedPackage {
+  provider: unknown;
+  stores: unknown;
+}
+
+/** State stores that come with Clay, by the provider they are beside. Loaded only where asked for, each with its SDK. */
+const WITH_CLAY = new Map<string, { name: string; load: () => Promise<unknown> }>([
+  ['aws', { name: '@clay/provider-aws', load: () => import('@clay/provider-aws') }],
+  ['azure', { name: '@clay/provider-azure', load: () => import('@clay/provider-azure') }],
+]);
+
+/** The package that comes with Clay for `provider`, where one does. */
+export const packageWithClay = (provider: string) => WITH_CLAY.get(provider)?.name;
+
+const failedWith = (wanted: WantedPackage, what: string, error: unknown): Error => {
+  // Node's list of the files that asked for a module starts with one of Clay's naming.
+  const [reason] = reasonOf(error).split('\nRequire stack:');
+  return wanted.failed(`${what}: ${reason}`, error);
+};
+
+/** A package the configuration names, refused where it is written. */
+export const namedIn = ({ package: { value, position } }: NamedPackage): WantedPackage => ({
+  name: value,
+  failed: (problem, cause) => new ConfigError(`package "${value}" ${problem}`, position, {}, { cause }),
+});
+
 /** The file Node would load for the package, from the project's directory and not from Clay's own. */
-function fileOf(cwd: string, named: NamedPackage): string {
-  const { value, position } = named.package;
+function fileOf(cwd: string, wanted: WantedPackage): string {
+  const { name } = wanted;
   const { resolve } = createRequire(path.join(cwd, 'main.clay'));
   try {
-    return resolve(value);
+    return resolve(name);
   } catch (error) {
     const { code } = error as NodeJS.ErrnoException;
     if (typeof code !== 'string') throw error;
 
-    const installed = resolve.paths(value)?.some((dir) => fs.lstatSync(path.join(dir, value), { throwIfNoEntry: false }) !== undefined);
-    if (!installed) throw new ConfigError(`package "${value}" is not installed: run npm install ${value}`, position, {}, { cause: error });
-    if (code === 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw failed(named, 'has no entry Clay can load, since its exports give none under "default" or "require"', error);
-    throw failed(named, 'cannot be loaded', error);
+    const installed = resolve.paths(name)?.some((dir) => fs.lstatSync(path.join(dir, name), { throwIfNoEntry: false }) !== undefined);
+    if (!installed) throw wanted.failed(`is not installed: run npm install ${name}`, error);
+    if (code === 'ERR_PACKAGE_PATH_NOT_EXPORTED') throw failedWith(wanted, 'has no entry Clay can load, since its exports give none under "default" or "require"', error);
+    throw failedWith(wanted, 'cannot be loaded', error);
   }
 }
+
+const exported = (from: unknown, name: string): unknown => (from as Record<string, unknown> | null | undefined)?.[name];
 
 /** The default export, which a CommonJS package compiled from TypeScript keeps one level deeper. */
 function defaultOf(loaded: unknown): unknown {
-  const given = (loaded as { default?: unknown } | null | undefined)?.default;
+  const given = exported(loaded, 'default');
   return typeof given === 'object' && given !== null && 'default' in given ? given.default : given;
 }
 
-async function loadPackage(cwd: string, named: NamedPackage): Promise<PackagedProvider> {
+/** Node finds the named exports of a CommonJS package only where it can read them off its code; all are on its default. */
+const storesOf = (loaded: unknown) => exported(loaded, 'stores') ?? exported(exported(loaded, 'default'), 'stores');
+
+function importOf(cwd: string, wanted: WantedPackage): () => Promise<unknown> {
+  const own = [...WITH_CLAY.values()].find(({ name }) => name === wanted.name);
+  if (own !== undefined) return own.load;
+
+  const url = pathToFileURL(fileOf(cwd, wanted)).href;
+  return () => import(url);
+}
+
+export async function loadPackage(cwd: string, wanted: WantedPackage): Promise<LoadedPackage> {
+  const load = importOf(cwd, wanted);
+  refuseExit();
+  try {
+    const loaded = await unlessStuck(load);
+    return { provider: defaultOf(loaded), stores: storesOf(loaded) };
+  } catch (error) {
+    // The package's own code runs here, so it may throw anything.
+    throw failedWith(wanted, 'failed to load', error);
+  }
+}
+
+/** Undefined where the package gives state stores alone. */
+async function packagedProvider(cwd: string, named: NamedPackage): Promise<PackagedProvider | undefined> {
   const { provider, package: pkg } = named;
   if (provider.value === 'local') throw new ConfigError('provider "local" is part of Clay, so it comes from no package', provider.position);
 
-  const url = pathToFileURL(fileOf(cwd, named)).href;
-  let make: unknown;
-  refuseExit();
-  try {
-    make = defaultOf(await unlessStuck(() => import(url)));
-  } catch (error) {
-    // The package's own code runs here, so it may throw anything.
-    throw failed(named, 'failed to load', error);
-  }
+  const { provider: make, stores } = await loadPackage(cwd, namedIn(named));
+  if (typeof make === 'function') return { named, make: make as ProviderPackage };
+  if (typeof stores === 'function') return undefined;
 
-  if (typeof make !== 'function') throw new ConfigError(`package "${pkg.value}" has no function as its default export, so it gives no provider`, pkg.position);
-  return { named, make: make as ProviderPackage };
+  throw new ConfigError(`package "${pkg.value}" has no function as its default export, so it gives no provider`, pkg.position);
 }
 
-/** The packages the root configuration names, in order. */
+/** The providers of the packages the root configuration names, in order. */
 export async function loadPackages(cwd: string, files: ConfigFiles): Promise<PackagedProvider[]> {
   const packaged: PackagedProvider[] = [];
-  for (const named of rootPackages(files)) packaged.push(await loadPackage(cwd, named));
+  for (const named of rootPackages(files)) {
+    const provider = await packagedProvider(cwd, named);
+    if (provider) packaged.push(provider);
+  }
 
   return packaged;
 }
@@ -77,7 +126,7 @@ export function registerPackaged(orchestrator: Orchestrator, { named, make }: Pa
       return make(kit);
     } catch (error) {
       // The package's own code runs here too.
-      throw failed(named, 'failed to make its provider', error);
+      throw failedWith(namedIn(named), 'failed to make its provider', error);
     }
   };
 

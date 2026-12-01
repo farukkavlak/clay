@@ -1,11 +1,10 @@
 import path from 'node:path';
 
 import { StateBackend } from '../StateBackend';
-import { azureFrom } from './azureFrom';
 import { httpFrom } from './httpFrom';
 import { LocalBackend } from './LocalBackend';
-import { s3From } from './s3From';
 import { checkNames, Environment, Settings } from './settings';
+import { PackageStores, storeFrom } from './storeFrom';
 import { checkNotBeside, checkNotWorkspaceState, LOCK_BESIDE, workspaceAt } from './workspaces';
 
 const BESIDE_A_FILE = [...LOCK_BESIDE, '.bak', '.journal', '.tmp'];
@@ -40,13 +39,17 @@ function localFrom(settings: Settings, workingDir: string): StateBackend {
 const BACKENDS = new Map<string, (settings: Settings, workingDir: string, env: Environment) => StateBackend>([
   ['local', localFrom],
   ['http', httpFrom],
-  ['s3', s3From],
-  ['azure', azureFrom],
 ]);
 
-export function build(settings: Settings, workingDir: string, env: Environment): StateBackend {
+/** `from` holds the stores of the package the backend names, where it names one. */
+export function build(settings: Settings, workingDir: string, env: Environment, from: PackageStores | undefined): StateBackend {
+  if (from !== undefined) return storeFrom(settings, env, from);
+
   const make = BACKENDS.get(settings.type);
-  if (make === undefined) settings.refuse(`Clay has no backend "${settings.type}"; it has ${[...BACKENDS.keys()].map((type) => `"${type}"`).join(', ')}`);
+  if (make === undefined)
+    settings.refuse(
+      `Clay has no backend "${settings.type}"; it has ${[...BACKENDS.keys()].map((type) => `"${type}"`).join(', ')}, and a provider's store has two labels, as backend "aws" "s3"`
+    );
 
   return make(settings, workingDir, env);
 }

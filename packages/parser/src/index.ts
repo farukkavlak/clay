@@ -6,4 +6,5 @@ export * from './ConfigError';
 export * from './Position';
 export * from './reference';
 export * from './checkConstant';
+export { isPackageName } from './blocks/providerPackages';
 export type { Attribute } from './body';

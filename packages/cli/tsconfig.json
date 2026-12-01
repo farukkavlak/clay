@@ -27,6 +27,12 @@
       "path": "../../providers/local"
     },
     {
+      "path": "../../providers/aws"
+    },
+    {
+      "path": "../../providers/azure"
+    },
+    {
       "path": "../state"
     }
   ]

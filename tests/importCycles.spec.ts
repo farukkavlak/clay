@@ -12,7 +12,9 @@ const SOURCES = ['packages', 'providers']
 
 describe('import cycles', () => {
   it('are looked for in every package', () => {
-    expect(SOURCES).toEqual(expect.arrayContaining(['packages/orchestrator/src', 'packages/parser/src', 'packages/state/src', 'providers/local/src']));
+    expect(SOURCES).toEqual(
+      expect.arrayContaining(['packages/orchestrator/src', 'packages/parser/src', 'packages/state/src', 'providers/aws/src', 'providers/azure/src', 'providers/local/src'])
+    );
   });
 
   it.each(SOURCES)('%s has none, between files or between folders', (src) => {

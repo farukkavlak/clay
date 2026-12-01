@@ -62,10 +62,12 @@ a configuration means or how the state file is written.
 - `backend "http"` trusts the CAs in the file `ca_certificate` names in place of Node's and the system's, and
   shows a server the client certificate in `CLAY_HTTP_CLIENT_CERTIFICATE` and
   `CLAY_HTTP_CLIENT_KEY`
-- `backend "s3"` keeps the state in an S3 bucket, or on a server that speaks S3, with a
+- A provider package may give state stores, named by a backend with two labels,
+  `backend "cloud" "bucket"`. Clay keeps the lock and the workspaces in every one
+- `backend "aws" "s3"` keeps the state in an S3 bucket, or on a server that speaks S3, with a
   lock object beside it. Credentials come from the environment, a profile or a role,
   never from the block.
-- `backend "azure"` keeps the state in an Azure Storage container, or on a server that
+- `backend "azure" "blob"` keeps the state in an Azure Storage container, or on a server that
   speaks the Blob API, with a lock blob beside it. An account key or a SAS token comes
   from the environment, never from the block. Without either, Clay signs in with Entra ID:
   a service principal, a managed identity or `az login`.

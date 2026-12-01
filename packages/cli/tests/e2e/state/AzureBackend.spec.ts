@@ -43,7 +43,7 @@ describe('a state kept in Azure Blob storage', () => {
   const configure = () =>
     fs.writeFile(
       path.join(dir, 'main.clay'),
-      `clay {\n  backend "azure" {\n    storage_account_name = "${server.account}"\n    container_name       = "state"\n    key                  = "env/state.json"\n    endpoint             = "${server.url}"\n  }\n}\n${FILE}`,
+      `clay {\n  backend "azure" "blob" {\n    storage_account_name = "${server.account}"\n    container_name       = "state"\n    key                  = "env/state.json"\n    endpoint             = "${server.url}"\n  }\n}\n${FILE}`,
       'utf8'
     );
 
@@ -74,7 +74,9 @@ describe('a state kept in Azure Blob storage', () => {
     expect(server.text('state/env/state.json.lock')).toBeUndefined();
     expect(await exists('clay.state.json')).toBe(false);
     expect(JSON.parse(await fs.readFile(path.join(dir, '.clay', 'backend.json'), 'utf8'))).toEqual({
-      type: 'azure',
+      package: '@clay/provider-azure',
+      type: 'blob',
+      where: `${server.url}/state/env/state.json`,
       settings: { storage_account_name: server.account, container_name: 'state', key: 'env/state.json', endpoint: server.url },
     });
   });
@@ -133,7 +135,7 @@ describe('a state kept in Azure Blob storage', () => {
 
     expect(code).toBe(1);
     expect(stderr).toContain(
-      'endpoint of backend "azure" is http, and an Entra ID token is sent over https alone; over http, give a key in AZURE_STORAGE_KEY or a token in AZURE_STORAGE_SAS_TOKEN'
+      'endpoint of backend "azure" "blob" is http, and an Entra ID token is sent over https alone; over http, give a key in AZURE_STORAGE_KEY or a token in AZURE_STORAGE_SAS_TOKEN'
     );
     expect(stderr).toContain('on main.clay line 6');
     expect(server.received).toEqual([]);
@@ -199,7 +201,7 @@ describe('a state kept in Azure Blob storage', () => {
       bin = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-azure-az-'));
       await fs.writeFile(
         path.join(dir, 'main.clay'),
-        `clay {\n  backend "azure" {\n    storage_account_name = "${tls.account}"\n    container_name       = "state"\n    key                  = "env/state.json"\n    endpoint             = "${tls.url}"\n  }\n}\n${FILE}`,
+        `clay {\n  backend "azure" "blob" {\n    storage_account_name = "${tls.account}"\n    container_name       = "state"\n    key                  = "env/state.json"\n    endpoint             = "${tls.url}"\n  }\n}\n${FILE}`,
         'utf8'
       );
     });

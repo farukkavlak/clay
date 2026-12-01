@@ -1,3 +1,4 @@
+import { NoAnswer } from '@clay/provider';
 import { ClientRequest, IncomingMessage, request as plainRequest } from 'node:http';
 import { request as tlsRequest } from 'node:https';
 import { getCACertificates, TLSSocket } from 'node:tls';
@@ -15,14 +16,6 @@ export interface Reply {
   /** Where a redirect points. */
   readonly location: string | null;
   readonly retryAfter: string | null;
-}
-
-/** A request the server gave no answer to, or no whole one, so whether it acted is not known. */
-export class NoAnswer extends Error {
-  constructor(message: string, cause: unknown) {
-    super(message, { cause });
-    this.name = 'NoAnswer';
-  }
 }
 
 /** A handshake that failed fails the same on every try, and no request reached the server. */

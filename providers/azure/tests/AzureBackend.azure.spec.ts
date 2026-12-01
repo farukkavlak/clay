@@ -1,10 +1,10 @@
 import { emptyState } from '@clay/core';
+import { newLockInfo, serializeState, StateLocked } from '@clay/state';
 import { randomUUID } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { RealS3 } from '../../../tests/realS3';
-import { newLockInfo, serializeState, StateLocked } from '../src';
-import { s3Backend } from '../src/backends/S3Store';
+import { RealAzure } from '../../../tests/realAzure';
+import { azureBackend } from './backendOf';
 
 const resource = { resourceType: 'local_file', name: 'a', attributes: { path: 'a.txt' } };
 const stateWith = (serial: number) => ({ ...emptyState(), serial, lineage: 'lineage-a', resources: { 'local_file.a': resource } });
@@ -12,33 +12,30 @@ const stateWith = (serial: number) => ({ ...emptyState(), serial, lineage: 'line
 const KEY = 'env/state.json';
 const LOCK = `${KEY}.lock`;
 
-describe('a state kept on a real S3 server', () => {
-  let s3: RealS3;
-  let bucket = '';
+describe('a state kept on a real Azure Blob server', () => {
+  let azure: RealAzure;
+  let container = '';
 
-  const backendIn = (name = bucket) =>
-    s3Backend({ bucket: name, key: KEY, region: 'us-east-1', regionInBlock: true, endpoint: new URL(s3.endpoint), pathStyle: true }, { timeout: 10, attempts: 1 });
+  const backendIn = (name = container) =>
+    azureBackend(
+      { account: azure.account, container: name, key: KEY, endpoint: azure.endpoint, credential: { accountKey: azure.accountKey } },
+      { timeout: 10, attempts: 1, wait: 0 }
+    );
 
-  const on = (key: string) => s3Backend({ bucket, key, region: 'us-east-1', regionInBlock: true, endpoint: new URL(s3.endpoint), pathStyle: true }, { timeout: 10, attempts: 1 });
+  const on = (key: string) =>
+    azureBackend({ account: azure.account, container, key, endpoint: azure.endpoint, credential: { accountKey: azure.accountKey } }, { timeout: 10, attempts: 1, wait: 0 });
 
   beforeAll(() => {
-    s3 = RealS3.fromEnv();
+    azure = RealAzure.fromEnv();
   });
 
-  afterAll(() => s3?.close());
-
   beforeEach(async () => {
-    vi.stubEnv('AWS_ACCESS_KEY_ID', s3.accessKey);
-    vi.stubEnv('AWS_SECRET_ACCESS_KEY', s3.secretKey);
-    vi.stubEnv('AWS_SESSION_TOKEN', '');
-    vi.stubEnv('AWS_PROFILE', '');
-    bucket = '';
-    bucket = await s3.newBucket();
+    container = '';
+    container = await azure.newContainer();
   });
 
   afterEach(async () => {
-    vi.unstubAllEnvs();
-    if (bucket !== '') await s3.removeBucket(bucket);
+    if (container !== '') await azure.removeContainer(container);
   });
 
   it('writes the state whole and reads it back', async () => {
@@ -46,7 +43,7 @@ describe('a state kept on a real S3 server', () => {
 
     await backendIn().write(stateWith(3));
 
-    expect(await s3.text(bucket, KEY)).toBe(serializeState(stateWith(3)));
+    expect(await azure.text(container, KEY)).toBe(serializeState(stateWith(3)));
     expect(await backendIn().read()).toEqual(stateWith(3));
   });
 
@@ -54,11 +51,11 @@ describe('a state kept on a real S3 server', () => {
     expect(await backendIn().writeIfAbsent(stateWith(1))).toBe(true);
     expect(await backendIn().writeIfAbsent(stateWith(2))).toBe(false);
 
-    expect(await s3.text(bucket, KEY)).toBe(serializeState(stateWith(1)));
+    expect(await azure.text(container, KEY)).toBe(serializeState(stateWith(1)));
   });
 
-  it('names a bucket the server does not have', async () => {
-    await expect(backendIn(`clay-missing-${randomUUID()}`).check()).rejects.toThrow('answered 404 NoSuchBucket');
+  it('names a container the server does not have', async () => {
+    await expect(backendIn(`clay-missing-${randomUUID()}`).check()).rejects.toThrow('answered 404 ContainerNotFound');
   });
 
   describe('its lock', () => {
@@ -69,7 +66,7 @@ describe('a state kept on a real S3 server', () => {
 
       const taken = runs.filter((_info, at) => tries[at].status === 'fulfilled');
       expect(taken).toHaveLength(1);
-      expect(JSON.parse((await s3.text(bucket, LOCK))!)).toEqual(taken[0]);
+      expect(JSON.parse((await azure.text(container, LOCK))!)).toEqual(taken[0]);
       for (const refused of tries.filter((each) => each.status === 'rejected')) {
         expect(refused.reason).toBeInstanceOf(StateLocked);
         expect(refused.reason.message).toContain(`pid ${taken[0].pid}`);
@@ -82,14 +79,14 @@ describe('a state kept on a real S3 server', () => {
 
       await backendIn().unlock(info.id);
 
-      expect(await s3.text(bucket, LOCK)).toBeUndefined();
+      expect(await azure.text(container, LOCK)).toBeUndefined();
       await backendIn().lock(newLockInfo('plan'));
     });
 
     it('counts as released where it was removed by hand', async () => {
       const info = newLockInfo('apply');
       await backendIn().lock(info);
-      await s3.remove(bucket, LOCK);
+      await azure.remove(container, LOCK);
 
       await expect(backendIn().unlock(info.id)).resolves.toBeUndefined();
     });
@@ -99,34 +96,34 @@ describe('a state kept on a real S3 server', () => {
       await backendIn().lock(other);
 
       await expect(backendIn().unlock(newLockInfo('apply').id)).rejects.toThrow('holds a lock this run did not take, so it is left in place');
-      expect(JSON.parse((await s3.text(bucket, LOCK))!)).toEqual(other);
+      expect(JSON.parse((await azure.text(container, LOCK))!)).toEqual(other);
     });
   });
 
   describe('its workspaces', () => {
-    const WORKSPACE = { key: 'env/ş p&q/state.json', state: 'env/ş p&q/clay.workspaces/dev/state.json' };
+    const FOLDER = 'env/ş p&q';
 
     it('lists only the states of the default file name, under a key that needs escaping', async () => {
-      const made = on(WORKSPACE.key).workspace('dev');
-      await made.prepare?.();
+      const made = on(`${FOLDER}/state.json`).workspace('dev');
+      await made.prepare();
       await made.lock(newLockInfo('workspace new'));
       expect(await made.writeIfAbsent(stateWith(1))).toBe(true);
-      await s3.put(bucket, 'env/ş p&q/clay.workspaces/other/b.json', '{}');
-      await s3.put(bucket, 'env/ş p&q/clay.workspaces/empty/state.json', '');
+      await azure.put(container, `${FOLDER}/clay.workspaces/other/b.json`, '{}');
+      await azure.put(container, `${FOLDER}/clay.workspaces/empty/state.json`, '');
 
-      expect(await s3.text(bucket, WORKSPACE.state)).toBe(serializeState(stateWith(1)));
-      expect(await on(WORKSPACE.key).listWorkspaces()).toEqual(['default', 'dev']);
+      expect(await azure.text(container, `${FOLDER}/clay.workspaces/dev/state.json`)).toBe(serializeState(stateWith(1)));
+      expect(await on(`${FOLDER}/state.json`).listWorkspaces()).toEqual(['default', 'dev']);
     });
 
     it('is gone once removed, and refuses a lock then', async () => {
-      await s3.put(bucket, 'env/clay.workspaces/dev/state.json', serializeState(stateWith(1)));
+      await azure.put(container, 'env/clay.workspaces/dev/state.json', serializeState(stateWith(1)));
       const workspace = on(KEY).workspace('dev');
 
       await workspace.remove();
 
       expect(await workspace.exists()).toBe(false);
       await expect(on(KEY).workspace('dev').lock(newLockInfo('apply'))).rejects.toThrow('Workspace "dev" does not exist');
-      expect(await s3.text(bucket, 'env/clay.workspaces/dev/state.json.lock')).toBeUndefined();
+      expect(await azure.text(container, 'env/clay.workspaces/dev/state.json.lock')).toBeUndefined();
     });
   });
 });

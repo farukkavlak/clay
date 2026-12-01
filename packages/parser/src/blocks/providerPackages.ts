@@ -9,6 +9,9 @@ const PACKAGES = 'providers maps a provider to its npm package, as in providers 
 /** As npm names one, with its scope where it has one. */
 const PACKAGE_NAME = /^(?:@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~-][a-z0-9._~-]*$/;
 
+/** Whether a package may be loaded by `name`, which is no path and no module of Node. */
+export const isPackageName = (name: string) => PACKAGE_NAME.test(name) && !isBuiltin(name);
+
 function packageOf(value: AttributeValue): string {
   if (value.type !== 'String') throw new ConfigError(PACKAGES, value.position);
   if (!PACKAGE_NAME.test(value.value)) throw new ConfigError(`"${value.value}" is not the name of an npm package`, value.position);

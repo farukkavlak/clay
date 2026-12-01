@@ -52,7 +52,7 @@ describe('a state kept on a real Azure Blob server', () => {
     container = '';
     container = await azure.newContainer();
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-azure-server-'));
-    const backend = `  backend "azure" {\n    storage_account_name = "${azure.account}"\n    container_name       = "${container}"\n    key                  = "${KEY}"\n    endpoint             = "${azure.endpoint}"\n  }\n`;
+    const backend = `  backend "azure" "blob" {\n    storage_account_name = "${azure.account}"\n    container_name       = "${container}"\n    key                  = "${KEY}"\n    endpoint             = "${azure.endpoint}"\n  }\n`;
     await fs.writeFile(path.join(dir, 'main.clay'), `clay {\n${backend}}\n${FILE}`, 'utf8');
   });
 

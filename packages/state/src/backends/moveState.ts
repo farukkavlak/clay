@@ -35,8 +35,8 @@ export interface Adopted {
   readonly locksLeft?: readonly LockNotReleased[];
 }
 
-/** What `init` took before, and how it makes the manager of each state it locks while the states move, old or new. */
-export interface Previous {
+/** The place states move from, and how `init` makes the manager of each state it locks while they move, old or new. */
+export interface OldPlace {
   readonly backend: StateBackend;
   readonly manage: (backend: StateBackend) => StateManager;
 }
@@ -68,12 +68,17 @@ export async function namedWorkspaces(before: StateBackend, backend: StateBacken
   );
 }
 
-/** Two places on one server may share a lock, which `init` holds already. */
+/** Two places on one http server may share a lock, which `init` holds already. A store of a package has a lock of its own. */
 const sharedLock = (a: BackendChoice, b: BackendChoice) =>
-  a.type === b.type && a.settings.lock_address !== undefined && a.settings.lock_address === b.settings.lock_address && a.settings.lock_method === b.settings.lock_method;
+  a.package === undefined &&
+  b.package === undefined &&
+  a.type === b.type &&
+  a.settings.lock_address !== undefined &&
+  a.settings.lock_address === b.settings.lock_address &&
+  a.settings.lock_method === b.settings.lock_method;
 
 /** The caller holds the lock of the new default state, so only the others are taken here. */
-function managersOf(moves: readonly Move[], previous: Previous): StateManager[] {
+function managersOf(moves: readonly Move[], previous: OldPlace): StateManager[] {
   const managers: StateManager[] = [];
   for (const { name, from, to } of moves) {
     if (name !== DEFAULT_WORKSPACE) managers.push(previous.manage(to));
@@ -128,7 +133,7 @@ async function allPlanned(moves: readonly Move[]): Promise<Planned[]> {
   return plans;
 }
 
-async function copied(plans: readonly Planned[], previous: Previous, backend: StateBackend, approve: Approve): Promise<MovedWorkspace[]> {
+async function copied(plans: readonly Planned[], previous: OldPlace, backend: StateBackend, approve: Approve): Promise<MovedWorkspace[]> {
   const copies = plans.filter(({ copy }) => copy);
   if (copies.length > 0) {
     const [from, to] = [previous.backend.choice, backend.choice];
@@ -177,7 +182,7 @@ function movesOf(named: readonly string[], before: StateBackend, backend: StateB
 export async function moveStates(
   named: readonly string[],
   backend: StateBackend,
-  previous: Previous,
+  previous: OldPlace,
   approve: Approve,
   stoppable: Stoppable,
   commit: () => Promise<void>

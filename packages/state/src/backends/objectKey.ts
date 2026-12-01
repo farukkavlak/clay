@@ -3,7 +3,7 @@ import { checkNotBeside, checkNotWorkspaceState, LOCK_BESIDE } from './workspace
 
 /** An object store lists a key ending in "/" as a folder, and one with an empty part names another object than the path it reads as. Returns the key's parts. */
 export function checkObjectKey(settings: Settings, key: string): readonly string[] {
-  const of = `key of backend "${settings.type}" is "${key}"`;
+  const of = `key of ${settings.backend} is "${key}"`;
   if (key.startsWith('/') || key.endsWith('/')) settings.refuse(`${of}, which must not start or end with "/"`, 'key');
   if (key.includes('//')) settings.refuse(`${of}, which must not hold "//"`, 'key');
   const parts = key.split('/');

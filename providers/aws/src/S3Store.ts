@@ -1,17 +1,11 @@
 import type { ListObjectsV2CommandOutput, S3Client, S3ServiceException } from '@aws-sdk/client-s3';
-
-import { NoAnswer } from './httpRequest';
-import { StoreBackend } from './StoreBackend';
-import { ListedText, Raced, StoredText, TextStore } from './TextStore';
+import type { ListedText, ProviderKit, Raced, StoredText, TextStore } from '@clay/provider';
 
 type Sdk = typeof import('@aws-sdk/client-s3');
 
 export interface S3Settings {
   readonly bucket: string;
-  readonly key: string;
   readonly region: string;
-  /** False where the region came from the environment, which `init` does not record. */
-  readonly regionInBlock: boolean;
   /** Unset for AWS itself. */
   readonly endpoint?: URL;
   /** The bucket in the path, not in the host name, as most servers other than AWS want it. */
@@ -27,7 +21,7 @@ export interface S3Limits {
 const LIMITS: S3Limits = { timeout: 30, attempts: 3 };
 
 /** In bytes of UTF-8. */
-export const LONGEST_S3_KEY = 1024;
+const LONGEST_S3_KEY = 1024;
 
 /** What S3 answered, or the error it answered with. */
 type Outcome<T> = { readonly output: T; readonly refused?: undefined } | { readonly refused: S3ServiceException };
@@ -53,13 +47,14 @@ function noAnswerOf(error: unknown, timeout: number): { readonly why: string; re
 }
 
 /** Each text is an object of one bucket. */
-class S3Store implements TextStore {
+export class S3Store implements TextStore {
   readonly name = 'S3';
   private connection: Promise<{ readonly sdk: Sdk; readonly client: S3Client }> | undefined;
 
   constructor(
     private readonly settings: S3Settings,
-    private readonly limits: S3Limits
+    private readonly noAnswer: ProviderKit['NoAnswer'],
+    private readonly limits: S3Limits = LIMITS
   ) {}
 
   place(key: string): string {
@@ -173,7 +168,7 @@ class S3Store implements TextStore {
         });
 
       const failure = noAnswerOf(error, this.limits.timeout);
-      if (failure !== undefined) throw new NoAnswer(`${operation} ${this.place(key)} got no answer (${failure.why})${triedOf(failure.tries)}`, error);
+      if (failure !== undefined) throw new this.noAnswer(`${operation} ${this.place(key)} got no answer (${failure.why})${triedOf(failure.tries)}`, error);
 
       throw error;
     }
@@ -203,15 +198,4 @@ class S3Store implements TextStore {
       cause: refused,
     });
   }
-}
-
-export function s3Backend(settings: S3Settings, limits: S3Limits = LIMITS): StoreBackend {
-  const { bucket, key, region, regionInBlock, endpoint, pathStyle } = settings;
-  const store = new S3Store(settings, limits);
-
-  return new StoreBackend(store, key, {
-    type: 's3',
-    where: store.place(key),
-    settings: { bucket, key, ...(regionInBlock && { region }), ...(endpoint && { endpoint: endpoint.href }), use_path_style: pathStyle },
-  });
 }

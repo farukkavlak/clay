@@ -1,0 +1,20 @@
+{
+  "name": "@clay/provider-azure",
+  "private": true,
+  "version": "0.1.0",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "test": "vitest run --coverage --config ../../vitest.config.mts"
+  },
+  "dependencies": {
+    "@azure/identity": "^4.14.1",
+    "@azure/storage-blob": "^12.34.0",
+    "@clay/provider": "*"
+  },
+  "devDependencies": {
+    "@clay/core": "*",
+    "@clay/parser": "*",
+    "@clay/state": "*"
+  }
+}

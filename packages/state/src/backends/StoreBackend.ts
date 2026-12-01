@@ -1,10 +1,9 @@
 import { emptyState, State, WrittenState } from '@clay/core';
+import { NoAnswer, Raced, StoredText, TextStore } from '@clay/provider';
 
 import { forceUnlockWith, LockInfo, lockInfoFrom, noLockAt, otherLockAt, StateLocked } from '../lockInfo';
 import { BackendChoice, DEFAULT_WORKSPACE, NamedWorkspace } from '../StateBackend';
 import { parseState, serializeState } from '../stateFile';
-import { NoAnswer } from './httpRequest';
-import { Raced, StoredText, TextStore } from './TextStore';
 import { refuseIfGone, workspaceKey, workspaceOfKey, workspacesPrefix } from './workspaces';
 
 /** The state is one text of the store, and its lock another beside it, written only where none is. A named workspace has one of each of its own. */

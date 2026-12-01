@@ -99,7 +99,7 @@ describe('Output Command', () => {
     const command = createOutputCommand();
     await command.parseAsync(['node', 'test']);
 
-    expect(backendFrom).toHaveBeenCalledWith(undefined, process.cwd(), process.env);
+    expect(backendFrom).toHaveBeenCalledWith(undefined, process.cwd(), process.env, undefined);
 
     expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('defaultOut'));
   });

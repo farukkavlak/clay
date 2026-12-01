@@ -266,7 +266,9 @@ function spellImportTo({ to, keys }: ImportBlock): string {
 /** Where the state lives, from the `clay` block of the root module. */
 export interface BackendBlock extends Node {
   type: 'Backend';
-  /** As its label names it, at the label. */
+  /** The provider whose store it is, where a provider's. */
+  provider?: Label;
+  /** As its last label names it, at the label. */
   backendType: Label;
   attributes: Record<string, AttributeValue>;
 }
@@ -300,6 +302,11 @@ export type Program = Statement[];
 /** A provider block, or the instance it configures. */
 export function spellProvider(name: string, alias: string | undefined): string {
   return alias === undefined ? `provider "${name}"` : `provider "${name}" alias "${alias}"`;
+}
+
+/** `backend "local"`, or `backend "aws" "s3"` for a provider's store. */
+export function spellBackend({ provider, backendType }: Pick<BackendBlock, 'provider' | 'backendType'>): string {
+  return provider === undefined ? `backend "${backendType.value}"` : `backend "${provider.value}" "${backendType.value}"`;
 }
 
 /** `resource "local_file" "a"`, `module "m"`, `moved from local_file.a`, `import to local_file.a`. */

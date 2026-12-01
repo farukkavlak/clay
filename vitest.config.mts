@@ -10,6 +10,8 @@ const packages = {
   planner: 'packages/planner',
   provider: 'packages/provider',
   state: 'packages/state',
+  'provider-aws': 'providers/aws',
+  'provider-azure': 'providers/azure',
   'provider-local': 'providers/local',
 };
 

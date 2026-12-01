@@ -62,7 +62,7 @@ describe('a state kept on a real S3 server', () => {
     bucket = '';
     bucket = await s3.newBucket();
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-s3-server-'));
-    const backend = `  backend "s3" {\n    bucket         = "${bucket}"\n    key            = "${KEY}"\n    region         = "us-east-1"\n    endpoint       = "${s3.endpoint}"\n    use_path_style = true\n  }\n`;
+    const backend = `  backend "aws" "s3" {\n    bucket         = "${bucket}"\n    key            = "${KEY}"\n    region         = "us-east-1"\n    endpoint       = "${s3.endpoint}"\n    use_path_style = true\n  }\n`;
     await fs.writeFile(path.join(dir, 'main.clay'), `clay {\n${backend}}\n${FILE}`, 'utf8');
   });
 

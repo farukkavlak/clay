@@ -1,12 +1,8 @@
 // The SDK is loaded with import(), which takes its ESM build; its types have to come from the same build.
 import type { ContainerClient, ContainerListBlobFlatSegmentResponse, RestError } from '@azure/storage-blob' with { 'resolution-mode': 'import' };
+import type { ListedText, ProviderKit, Raced, StoredText, TextStore } from '@clay/provider';
 import { text } from 'node:stream/consumers';
 import { setTimeout as sleep } from 'node:timers/promises';
-
-import { NoAnswer } from './httpRequest';
-import { passing } from './httpRetry';
-import { StoreBackend } from './StoreBackend';
-import { ListedText, Raced, StoredText, TextStore } from './TextStore';
 
 type Sdk = typeof import('@azure/storage-blob', { with: { 'resolution-mode': 'import' } });
 
@@ -16,10 +12,9 @@ export const SAS_TOKEN = 'AZURE_STORAGE_SAS_TOKEN';
 /** A shared key signs each request, a SAS token is sent with each, and Entra ID gives a token for the identity the machine is signed in as. */
 export type AzureCredential = { readonly accountKey: string } | { readonly sasToken: string } | { readonly entraId: true };
 
-export interface AzureSettings {
+export interface BlobSettings {
   readonly account: string;
   readonly container: string;
-  readonly key: string;
   /** Unset for Azure itself. */
   readonly endpoint?: URL;
   readonly credential: AzureCredential;
@@ -34,7 +29,7 @@ export interface AzureLimits {
 
 const LIMITS: AzureLimits = { timeout: 30, attempts: 3, wait: 1 };
 
-export const LONGEST_BLOB_NAME = 1024;
+const LONGEST_BLOB_NAME = 1024;
 
 /** What Azure answered, or the error it answered with and after how many tries. */
 type Outcome<T> = { readonly output: T; readonly refused?: undefined } | { readonly refused: RestError; readonly tried: number };
@@ -62,13 +57,16 @@ const isSignIn = (error: unknown): error is Error => error instanceof Error && S
 /** Only a missing blob is no state; a missing container is an error. */
 const isMissing = (refused: RestError) => refused.code === 'BlobNotFound';
 
+/** A 501 says the server has no such method, which another try does not change. */
+const passing = (status: number) => status === 429 || (status >= 500 && status !== 501);
+
 const triedOf = (tried: number) => (tried > 1 ? ` after ${tried} tries` : '');
 
 /** Azure's own address, or the endpoint's, with no "/" at the end. */
-const baseOf = ({ account, endpoint }: AzureSettings) => (endpoint === undefined ? `https://${account}.blob.core.windows.net` : endpoint.href.replace(/\/$/, ''));
+const baseOf = ({ account, endpoint }: BlobSettings) => (endpoint === undefined ? `https://${account}.blob.core.windows.net` : endpoint.href.replace(/\/$/, ''));
 
 /** The SDK sends a request once, as each try is timed here. Entra ID is loaded only where it signs in. */
-async function containerOf(sdk: Sdk, settings: AzureSettings): Promise<ContainerClient> {
+async function containerOf(sdk: Sdk, settings: BlobSettings): Promise<ContainerClient> {
   const { credential } = settings;
   const url = `${baseOf(settings)}/${settings.container}`;
   const options = { retryOptions: { maxTries: 1 } };
@@ -80,13 +78,14 @@ async function containerOf(sdk: Sdk, settings: AzureSettings): Promise<Container
 }
 
 /** Each text is a blob of one container. */
-class AzureStore implements TextStore {
+export class BlobStore implements TextStore {
   readonly name = 'Azure';
   private connection: Promise<Connection> | undefined;
 
   constructor(
-    private readonly settings: AzureSettings,
-    private readonly limits: AzureLimits
+    private readonly settings: BlobSettings,
+    private readonly noAnswer: ProviderKit['NoAnswer'],
+    private readonly limits: AzureLimits = LIMITS
   ) {}
 
   place(key: string): string {
@@ -185,7 +184,7 @@ class AzureStore implements TextStore {
       const attempt = await this.attempt(connection, request, tried, asked);
       const passes = 'lost' in attempt || (attempt.refused !== undefined && passing(attempt.refused.statusCode ?? 0));
       if (!passes || tried === this.limits.attempts) {
-        if ('lost' in attempt) throw new NoAnswer(`${asked} got no answer (${attempt.lost})${triedOf(tried)}`, attempt.cause);
+        if ('lost' in attempt) throw new this.noAnswer(`${asked} got no answer (${attempt.lost})${triedOf(tried)}`, attempt.cause);
 
         return attempt;
       }
@@ -226,15 +225,4 @@ class AzureStore implements TextStore {
         : '';
     return new Error(`${operation} ${this.place(key)} answered ${refused.statusCode} ${refused.code ?? 'with no code'}${triedOf(tried)}: ${message}${role}`, { cause: refused });
   }
-}
-
-export function azureBackend(settings: AzureSettings, limits: AzureLimits = LIMITS): StoreBackend {
-  const { account, container, key, endpoint } = settings;
-  const store = new AzureStore(settings, limits);
-
-  return new StoreBackend(store, key, {
-    type: 'azure',
-    where: store.place(key),
-    settings: { storage_account_name: account, container_name: container, key, ...(endpoint && { endpoint: endpoint.href }) },
-  });
 }

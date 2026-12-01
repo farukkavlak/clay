@@ -514,6 +514,9 @@ change each.
       first time or moved a state. `init` named `clay force-unlock`, which said to run
       `clay init`. Now `force-unlock` looks at the place the configuration names, then at the
       one `init` took before
+- [ ] A lock found held by this run's own id, as a try sent again finds it, is left without a
+      word where the read after it fails: `heldBy` in `StoreBackend` throws that error alone.
+      It should say the lock may be held and how to free it, as a request with no answer does
 
 ## 1. Language
 
@@ -1206,16 +1209,16 @@ and one with an `alias` a second instance.
       and a read error hides it, and a provider configured by a `provider` block would be
       asked to read before it is configured
 - [x] Loading a provider from a package instead of a hard-coded import
-- [ ] A provider can supply a state backend, so the code for one cloud's storage lives
+- [x] A provider can supply a state backend, so the code for one cloud's storage lives
       beside the provider for that cloud, and the engine keeps fewer backends of its own
   - [x] The lock, the workspaces and the state's format are written once, over a store of
         texts by key. S3 and Azure each held a copy of them
-  - [ ] `backend "cloud" "bucket"` uses the store `bucket` from the package that `providers`
+  - [x] `backend "cloud" "bucket"` uses the store `bucket` from the package that `providers`
         lists as `cloud`. `.clay/backend.json` keeps the package, so `init` can reach the old place
         once the block is gone. `init`, `output`, `state`, `workspace` and `force-unlock`
         load that package alone
-  - [ ] The Azure backend moves to `providers/azure`
-  - [ ] The S3 backend moves to `providers/aws`
+  - [x] The Azure backend moves to `providers/azure`
+  - [x] The S3 backend moves to `providers/aws`
 - [ ] A provider is told where the run is. Each reads `process.cwd()` for itself, so a
       relative path means whatever the shell was in
 - [ ] `null_resource` acts on its `triggers`. A change to them plans an update and the

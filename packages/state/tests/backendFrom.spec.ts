@@ -11,12 +11,6 @@ const blockOf = (body: string, type = 'local') => parseModule([{ file: 'main.cla
 
 const http = (body: string) => blockOf(body, 'http');
 
-const s3 = (body: string) => blockOf(body, 's3');
-
-const azure = (body: string) => blockOf(body, 'azure');
-
-const choiceOf = (body: string, env: Environment = {}) => backendFrom(s3(body), dir, env).choice;
-
 const errorOf = (block: BackendBlock, env: Environment = {}): ConfigError => {
   try {
     backendFrom(block, dir, env);
@@ -27,6 +21,15 @@ const errorOf = (block: BackendBlock, env: Environment = {}): ConfigError => {
   }
 
   throw new Error('Expected the block to be refused');
+};
+
+const blockAt = (place: string) => blockOf(`path = "${place}"`);
+
+const refusedAt = (place: string, problem: string) => {
+  const error = errorOf(blockAt(place));
+
+  expect(error.message).toBe(`path of backend "local" is "${place}", ${problem}`);
+  expect(error.position).toMatchObject({ line: 3, column: 12 });
 };
 
 describe('backendFrom', () => {
@@ -75,25 +78,14 @@ describe('backendFrom', () => {
     expect(error.position).toMatchObject({ line: 3, column: 14 });
   });
 
-  it.each(['gcs', 'toString'])('refuses the type %s at its label', (type) => {
+  it.each(['s3', 'toString'])('refuses the type %s at its label', (type) => {
     const error = errorOf(blockOf('', type));
 
-    expect(error.message).toBe(`Clay has no backend "${type}"; it has "local", "http", "s3", "azure"`);
+    expect(error.message).toBe(`Clay has no backend "${type}"; it has "local", "http", and a provider's store has two labels, as backend "aws" "s3"`);
     expect(error.position).toMatchObject({ line: 2, column: 11 });
   });
 
-  describe.each([
-    ['local', 'path', (place: string) => blockOf(`path = "${place}"`)],
-    ['s3', 'key', (place: string) => s3(`key = "${place}"\n    bucket = "b"\n    region = "eu-west-1"`)],
-    ['azure', 'key', (place: string) => azure(`key = "${place}"\n    storage_account_name = "acme"\n    container_name = "state"`)],
-  ])('a place of backend %s that another state owns', (type, name, blockAt) => {
-    const refusedAt = (place: string, problem: string) => {
-      const error = errorOf(blockAt(place));
-
-      expect(error.message).toBe(`${name} of backend "${type}" is "${place}", ${problem}`);
-      expect(error.position).toMatchObject({ line: 3, column: name.length + 8 });
-    };
-
+  describe('a local path that another state owns', () => {
     it.each(['s.json.lock', 'a/S.LOCK'])('refuses the lock %s', (place) => {
       refusedAt(place, 'and a name ending in .lock is what Clay keeps beside a state');
     });
@@ -129,26 +121,10 @@ describe('backendFrom', () => {
     expect(() => backendFrom(block, inside, {})).toThrow(`${path.join(inside, 'clay.state.json')} is where Clay keeps the state of workspace "dev"`);
   });
 
-  describe.each([
-    ['s3', (place: string) => s3(`key = "${place}"\n    bucket = "b"\n    region = "eu-west-1"`)],
-    ['azure', (place: string) => azure(`key = "${place}"\n    storage_account_name = "acme"\n    container_name = "state"`)],
-  ])('a key of backend %s', (type, blockAt) => {
-    it.each(['clay.workspaces/dev/s.json', 'a/CLAY.Workspaces/Dev/s.json'])('is refused as %s, the state of a workspace', (place) => {
-      const error = errorOf(blockAt(place));
-
-      expect(error.message).toBe(`key of backend "${type}" is "${place}", which is where Clay keeps the state of workspace "dev"`);
-      expect(error.position).toMatchObject({ line: 3, column: 11 });
-    });
-  });
-
   it('refuses a local path that comes to a workspace state only once it is resolved', () => {
     const error = errorOf(blockOf('path = "clay.workspaces/dev/a/../s.json"'));
 
     expect(error.message).toBe('path of backend "local" is "clay.workspaces/dev/a/../s.json", which is where Clay keeps the state of workspace "dev"');
-  });
-
-  it('takes an S3 key ending in .bak, since only a local state has one beside it', () => {
-    expect(backendFrom(s3('key = "s.bak"\n    bucket = "b"\n    region = "eu-west-1"'), dir, {}).location).toBe('s3://b/s.bak');
   });
 
   describe('of type http', () => {
@@ -241,242 +217,6 @@ describe('backendFrom', () => {
       expect(error.message).toBe(`${name} of backend "http" is read from ${variable}, never from the configuration, which is checked in`);
       expect(error.message).not.toContain('secret');
       expect(error.position).toMatchObject({ line: 5, column: 16 });
-    });
-  });
-
-  describe('of type s3', () => {
-    const PLACE = 'bucket = "b"\n    key = "env/state.json"\n    region = "eu-west-1"';
-
-    it('keeps the state at its key in the bucket', () => {
-      const backend = backendFrom(s3(PLACE), dir, {});
-
-      expect(backend.choice.type).toBe('s3');
-      expect(backend.location).toBe('s3://b/env/state.json');
-      expect(backend.choice.settings).toEqual({ bucket: 'b', key: 'env/state.json', region: 'eu-west-1', use_path_style: false });
-    });
-
-    it('takes an endpoint and the bucket in the path, for a server other than AWS', () => {
-      const choice = choiceOf(`${PLACE}\n    endpoint = "http://127.0.0.1:9000"\n    use_path_style = true`);
-
-      expect(choice.where).toBe('s3://b/env/state.json at http://127.0.0.1:9000/');
-      expect(choice.settings).toMatchObject({ endpoint: 'http://127.0.0.1:9000/', use_path_style: true });
-    });
-
-    it.each([
-      ['AWS_REGION', { AWS_REGION: 'us-east-2', AWS_DEFAULT_REGION: 'us-west-1' }],
-      ['AWS_DEFAULT_REGION', { AWS_REGION: '', AWS_DEFAULT_REGION: 'us-west-1' }],
-    ])('does not record a region from %s', (_name, env) => {
-      const backend = backendFrom(s3('bucket = "b"\n    key = "k"'), dir, env);
-
-      expect(backend.choice.settings).toEqual({ bucket: 'b', key: 'k', use_path_style: false });
-    });
-
-    it('refuses a block with no region where the environment has none, at its label', () => {
-      const error = errorOf(s3('bucket = "b"\n    key = "k"'), { AWS_REGION: '' });
-
-      expect(error.message).toBe('backend "s3" needs "region", or AWS_REGION or AWS_DEFAULT_REGION in the environment');
-      expect(error.position).toMatchObject({ line: 2, column: 11 });
-    });
-
-    it('refuses a region from the environment that is no region, naming the variable, at the label', () => {
-      const error = errorOf(s3('bucket = "b"\n    key = "k"'), { AWS_REGION: 'eu west' });
-
-      expect(error.message).toBe('AWS_REGION is "eu west", which is no region');
-      expect(error.position).toMatchObject({ line: 2, column: 11 });
-    });
-
-    it.each([
-      ['bucket', 'key = "k"\n    region = "eu-west-1"'],
-      ['key', 'bucket = "b"\n    region = "eu-west-1"'],
-    ])('refuses a block with no %s, at its label', (name, body) => {
-      const error = errorOf(s3(body));
-
-      expect(error.message).toBe(`backend "s3" needs "${name}"`);
-      expect(error.position).toMatchObject({ line: 2, column: 11 });
-    });
-
-    it.each([
-      ['a bucket with a slash', 'bucket = "b/c"', 'bucket of backend "s3" is "b/c", and a bucket name holds no "/"'],
-      ['a key starting with a slash', 'key = "/k"', 'key of backend "s3" is "/k", which must not start or end with "/"'],
-      ['a key ending with a slash', 'key = "k/"', 'key of backend "s3" is "k/", which must not start or end with "/"'],
-      ['a key with an empty part', 'key = "a//k"', 'key of backend "s3" is "a//k", which must not hold "//"'],
-      ['a key too long for its lock', `key = "${'k'.repeat(1020)}"`, 'key of backend "s3" is 1020 bytes long, and 1019 at most leaves room for ".lock"'],
-      ['a key too long for its lock in UTF-8', `key = "${'ü'.repeat(510)}"`, 'key of backend "s3" is 1020 bytes long, and 1019 at most leaves room for ".lock"'],
-      ['a region that is no region', 'region = "EU_WEST"', 'region of backend "s3" is "EU_WEST", which is no region'],
-      ['an endpoint that is no URL', 'endpoint = "s3.local"', 'endpoint of backend "s3" is "s3.local", which is not a URL'],
-      ['an endpoint of another scheme', 'endpoint = "ftp://s3.local"', 'endpoint of backend "s3" is "ftp://s3.local", and only http and https are taken'],
-      ['an endpoint with credentials', 'endpoint = "https://me:secret@s3.local"', 'endpoint of backend "s3" holds credentials, which would be printed wherever the address is'],
-      ['a path style that is no boolean', 'use_path_style = "yes"', 'use_path_style of backend "s3" is true or false written out'],
-    ])('refuses %s, at the value', (_title, line, message) => {
-      const [name] = line.split(' ');
-      const others = PLACE.split('\n    ').filter((setting) => !setting.startsWith(`${name} `));
-      const error = errorOf(s3([line, ...others].join('\n    ')));
-
-      expect(error.message).toBe(message);
-      expect(error.position).toMatchObject({ line: 3, column: name.length + 8 });
-    });
-
-    it.each([
-      ['access_key', 'AWS_ACCESS_KEY_ID'],
-      ['secret_key', 'AWS_SECRET_ACCESS_KEY'],
-      ['token', 'AWS_SESSION_TOKEN'],
-    ])('refuses %s in the block, naming where it is read from, at the value', (name, variable) => {
-      const error = errorOf(s3(`${PLACE}\n    ${name} = "secret"`));
-
-      expect(error.message).toBe(`${name} of backend "s3" is read from ${variable}, a profile or a role, never from the configuration, which is checked in`);
-      expect(error.position).toMatchObject({ line: 6, column: name.length + 8 });
-    });
-
-    it('takes the longest key S3 holds with its lock', () => {
-      expect(choiceOf(PLACE.replace('key = "env/state.json"', `key = "${'k'.repeat(1019)}"`)).settings).toMatchObject({ key: 'k'.repeat(1019) });
-    });
-
-    it('refuses an attribute it does not take, naming those it does', () => {
-      const error = errorOf(s3(`${PLACE}\n    profile = "work"`));
-
-      expect(error.message).toBe('backend "s3" takes only "bucket", "key", "region", "endpoint", "use_path_style", not "profile"');
-      expect(error.position).toMatchObject({ line: 6, column: 15 });
-    });
-  });
-
-  describe('of type azure', () => {
-    const PLACE = 'storage_account_name = "acme"\n    container_name = "state"\n    key = "env/state.json"';
-    const KEY = Buffer.from('key').toString('base64');
-
-    /** The error a command on the block stops with, where the environment holds what it cannot take. */
-    const envErrorOf = (env: Environment): Error => {
-      try {
-        backendFrom(azure(PLACE), dir, env);
-      } catch (error) {
-        if (error instanceof Error) return error;
-
-        throw error;
-      }
-
-      throw new Error('Expected the environment to be refused');
-    };
-
-    it('keeps the state at its key in the container of the account', () => {
-      const backend = backendFrom(azure(PLACE), dir, { AZURE_STORAGE_KEY: KEY });
-
-      expect(backend.choice.type).toBe('azure');
-      expect(backend.location).toBe('https://acme.blob.core.windows.net/state/env/state.json');
-      expect(backend.choice.settings).toEqual({ storage_account_name: 'acme', container_name: 'state', key: 'env/state.json' });
-    });
-
-    it('takes an endpoint, for a server other than Azure', () => {
-      const backend = backendFrom(azure(`${PLACE}\n    endpoint = "http://127.0.0.1:10000/acme/"`), dir, { AZURE_STORAGE_KEY: KEY });
-
-      expect(backend.location).toBe('http://127.0.0.1:10000/acme/state/env/state.json');
-      expect(backend.choice.settings).toMatchObject({ endpoint: 'http://127.0.0.1:10000/acme/' });
-    });
-
-    it.each([
-      ['an account key', { AZURE_STORAGE_KEY: KEY }],
-      ['a SAS token', { AZURE_STORAGE_SAS_TOKEN: 'sv=2024-11-04&sig=c2ln' }],
-    ])('takes an http endpoint with %s', (_title, env) => {
-      expect(backendFrom(azure(`${PLACE}\n    endpoint = "http://127.0.0.1:10000/acme"`), dir, env).location).toBe('http://127.0.0.1:10000/acme/state/env/state.json');
-    });
-
-    it('takes an https endpoint with neither, as Entra ID signs in', () => {
-      expect(backendFrom(azure(`${PLACE}\n    endpoint = "https://blob.local/acme"`), dir, {}).location).toBe('https://blob.local/acme/state/env/state.json');
-    });
-
-    it('refuses an http endpoint with neither, at the endpoint, as an Entra ID token is sent over https alone', () => {
-      const error = errorOf(azure(`${PLACE}\n    endpoint = "http://127.0.0.1:10000/acme"`));
-
-      expect(error.message).toBe(
-        'endpoint of backend "azure" is http, and an Entra ID token is sent over https alone; over http, give a key in AZURE_STORAGE_KEY or a token in AZURE_STORAGE_SAS_TOKEN'
-      );
-      expect(error.position).toMatchObject({ line: 6, column: 16 });
-    });
-
-    it.each([
-      ['storage_account_name', 'container_name = "state"\n    key = "k"'],
-      ['container_name', 'storage_account_name = "acme"\n    key = "k"'],
-      ['key', 'storage_account_name = "acme"\n    container_name = "state"'],
-    ])('refuses a block with no %s, at its label', (name, body) => {
-      const error = errorOf(azure(body));
-
-      expect(error.message).toBe(`backend "azure" needs "${name}"`);
-      expect(error.position).toMatchObject({ line: 2, column: 11 });
-    });
-
-    const ACCOUNT = 'an account name is 3 to 24 lowercase letters and digits';
-    const CONTAINER = 'a container name is 3 to 63 lowercase letters, digits and single hyphens between them';
-
-    it.each([
-      ['an account name with a capital', 'storage_account_name = "Acme"', `storage_account_name of backend "azure" is "Acme", and ${ACCOUNT}`],
-      ['an account name with a hyphen', 'storage_account_name = "ac-me"', `storage_account_name of backend "azure" is "ac-me", and ${ACCOUNT}`],
-      ['an account name too short', 'storage_account_name = "ac"', `storage_account_name of backend "azure" is "ac", and ${ACCOUNT}`],
-      ['an account name too long', `storage_account_name = "${'a'.repeat(25)}"`, `storage_account_name of backend "azure" is "${'a'.repeat(25)}", and ${ACCOUNT}`],
-      ['a container name with a capital', 'container_name = "State"', `container_name of backend "azure" is "State", and ${CONTAINER}`],
-      ['a container name with two hyphens', 'container_name = "st--ate"', `container_name of backend "azure" is "st--ate", and ${CONTAINER}`],
-      ['a container name ending with a hyphen', 'container_name = "state-"', `container_name of backend "azure" is "state-", and ${CONTAINER}`],
-      ['a container name too short', 'container_name = "st"', `container_name of backend "azure" is "st", and ${CONTAINER}`],
-      ['a container name too long', `container_name = "${'s'.repeat(64)}"`, `container_name of backend "azure" is "${'s'.repeat(64)}", and ${CONTAINER}`],
-      ['a key starting with a slash', 'key = "/k"', 'key of backend "azure" is "/k", which must not start or end with "/"'],
-      ['a key ending with a slash', 'key = "k/"', 'key of backend "azure" is "k/", which must not start or end with "/"'],
-      ['a key with an empty part', 'key = "a//k"', 'key of backend "azure" is "a//k", which must not hold "//"'],
-      ['a key with a ".." part', 'key = "a/../k"', 'key of backend "azure" is "a/../k", which must not hold a "." or ".." part'],
-      ['a key that is ".."', 'key = ".."', 'key of backend "azure" is "..", which must not hold a "." or ".." part'],
-      ['a key with a "." part', 'key = "a/./k"', 'key of backend "azure" is "a/./k", which must not hold a "." or ".." part'],
-      ['a key ending with a dot', 'key = "state."', 'key of backend "azure" is "state.", which must not end with "."'],
-      ['a key too long for its lock', `key = "${'k'.repeat(1020)}"`, 'key of backend "azure" is 1020 characters long, and 1019 at most leaves room for ".lock"'],
-      ['an endpoint that is no URL', 'endpoint = "blob.local"', 'endpoint of backend "azure" is "blob.local", which is not a URL'],
-      [
-        'an endpoint with credentials',
-        'endpoint = "https://me:secret@blob.local"',
-        'endpoint of backend "azure" holds credentials, which would be printed wherever the address is',
-      ],
-      [
-        'an endpoint with a SAS token',
-        'endpoint = "https://blob.local/acme?sig=secret"',
-        'endpoint of backend "azure" holds a query or a fragment; a SAS token is read from AZURE_STORAGE_SAS_TOKEN',
-      ],
-    ])('refuses %s, at the value', (_title, line, message) => {
-      const [name] = line.split(' ');
-      const others = PLACE.split('\n    ').filter((setting) => !setting.startsWith(`${name} `));
-      const error = errorOf(azure([line, ...others].join('\n    ')));
-
-      expect(error.message).toBe(message);
-      expect(error.position).toMatchObject({ line: 3, column: name.length + 8 });
-    });
-
-    it('takes the longest names Azure takes', () => {
-      const body = `storage_account_name = "${'a'.repeat(24)}"\n    container_name = "${'s'.repeat(63)}"\n    key = "${'k'.repeat(1019)}"`;
-
-      expect(backendFrom(azure(body), dir, {}).choice.settings).toMatchObject({ storage_account_name: 'a'.repeat(24), container_name: 's'.repeat(63) });
-    });
-
-    it.each([
-      ['access_key', 'AZURE_STORAGE_KEY'],
-      ['sas_token', 'AZURE_STORAGE_SAS_TOKEN'],
-    ])('refuses %s in the block, naming where it is read from, at the value', (name, variable) => {
-      const error = errorOf(azure(`${PLACE}\n    ${name} = "secret"`));
-
-      expect(error.message).toBe(`${name} of backend "azure" is read from ${variable}, never from the configuration, which is checked in`);
-      expect(error.position).toMatchObject({ line: 6, column: name.length + 8 });
-    });
-
-    it('refuses an attribute it does not take, naming those it does', () => {
-      const error = errorOf(azure(`${PLACE}\n    use_msi = true`));
-
-      expect(error.message).toBe('backend "azure" takes only "storage_account_name", "container_name", "key", "endpoint", not "use_msi"');
-      expect(error.position).toMatchObject({ line: 6, column: 15 });
-    });
-
-    it('refuses both a key and a SAS token in the environment', () => {
-      expect(envErrorOf({ AZURE_STORAGE_KEY: KEY, AZURE_STORAGE_SAS_TOKEN: 'sig=x' }).message).toBe(
-        'AZURE_STORAGE_KEY and AZURE_STORAGE_SAS_TOKEN are both set; backend "azure" takes one of them'
-      );
-    });
-
-    it.each([
-      ['a character base64 does not have', 'not a key!'],
-      ['a length base64 does not have', 'a2V5a'],
-    ])('refuses a key with %s, and does not print it', (_title, key) => {
-      expect(envErrorOf({ AZURE_STORAGE_KEY: key }).message).toBe('AZURE_STORAGE_KEY is not base64, as an account key is');
     });
   });
 });

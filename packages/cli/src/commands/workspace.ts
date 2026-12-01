@@ -57,7 +57,7 @@ async function newWorkspace(cwd: string, files: ConfigFiles, name: string, lockT
   if (given !== undefined && given !== name) throw new Error(`CLAY_WORKSPACE names workspace "${given}"; unset it, or set it to "${name}", to make "${name}"`);
   if (name === DEFAULT_WORKSPACE) throw new Error(`Workspace "${name}" exists already`);
 
-  const backend = checkedBackend(cwd, files);
+  const backend = await checkedBackend(cwd, files);
   await backend.check();
   const named = namedWorkspace(backend, name);
   await named.prepare?.();
@@ -75,7 +75,7 @@ async function newWorkspace(cwd: string, files: ConfigFiles, name: string, lockT
 async function select(cwd: string, files: ConfigFiles, name: string): Promise<number> {
   if (givenWorkspace(process.env) !== undefined) throw new Error('CLAY_WORKSPACE chooses the workspace, so selecting one would change nothing; unset it first');
 
-  await workspaceBackend(checkedBackend(cwd, files), name);
+  await workspaceBackend(await checkedBackend(cwd, files), name);
   await selectWorkspace(cwd, name);
   console.log(styleText('green', `✓ Selected workspace "${name}"`));
   return 0;
@@ -106,7 +106,7 @@ async function deleteWorkspace(cwd: string, files: ConfigFiles, name: string, op
   if (name === DEFAULT_WORKSPACE) throw new Error(`Workspace "${name}" always exists, and cannot be deleted`);
   if (name === selectedWorkspace(cwd)) throw new Error(`Workspace "${name}" is selected; select another one before deleting it`);
 
-  const named = namedWorkspace(checkedBackend(cwd, files), name);
+  const named = namedWorkspace(await checkedBackend(cwd, files), name);
   if (!(await named.exists())) throw missing(name);
   const manager = new StateManager(named, lockWait(options.lockTimeout));
 
@@ -114,7 +114,7 @@ async function deleteWorkspace(cwd: string, files: ConfigFiles, name: string, op
 }
 
 async function list(cwd: string, files: ConfigFiles): Promise<number> {
-  const backend = checkedBackend(cwd, files);
+  const backend = await checkedBackend(cwd, files);
   const selected = currentWorkspace(cwd, process.env);
   const names = backend.listWorkspaces ? await backend.listWorkspaces() : [DEFAULT_WORKSPACE];
   for (const name of names) console.log(name === selected ? `* ${name}` : `  ${name}`);

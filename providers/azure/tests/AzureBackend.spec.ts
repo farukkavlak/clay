@@ -1,10 +1,11 @@
 import { emptyState } from '@clay/core';
+import { NoAnswer } from '@clay/provider';
+import { newLockInfo, serializeState, StateLocked } from '@clay/state';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AzureStateServer } from '../../../tests/azureStateServer';
-import { newLockInfo, serializeState, StateLocked } from '../src';
-import { azureBackend, AzureCredential, AzureLimits } from '../src/backends/AzureStore';
-import { NoAnswer } from '../src/backends/httpRequest';
+import { AzureCredential, AzureLimits } from '../src/BlobStore';
+import { azureBackend } from './backendOf';
 
 const resource = { resourceType: 'local_file', name: 'a', attributes: { path: 'a.txt' } };
 const stateWith = (serial: number) => ({ ...emptyState(), lineage: 'lineage', serial, resources: { 'local_file.a': resource } });
@@ -19,7 +20,7 @@ describe('a state kept in Azure Blob storage', () => {
   let server: AzureStateServer;
 
   const backendOn = (limits: AzureLimits = ONCE, credential: AzureCredential = KEY, container = 'state', key = 'env/state.json') =>
-    azureBackend({ account: server.account, container, key, endpoint: new URL(server.url), credential }, limits);
+    azureBackend({ account: server.account, container, key, endpoint: server.url, credential }, limits);
   const named = (name = 'dev', limits: AzureLimits = ONCE, key = 'env/state.json') => backendOn(limits, KEY, 'state', key).workspace(name);
   const put = (blob: string, body = serializeState(stateWith(1))) => server.put(`state/${blob}`, body);
 
@@ -42,7 +43,8 @@ describe('a state kept in Azure Blob storage', () => {
 
     expect(backend.location).toBe(at());
     expect(backend.choice).toEqual({
-      type: 'azure',
+      package: '@clay/provider-azure',
+      type: 'blob',
       where: at(),
       settings: { storage_account_name: server.account, container_name: 'state', key: 'env/state.json', endpoint: server.url },
     });
