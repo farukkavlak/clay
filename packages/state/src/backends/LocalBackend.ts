@@ -261,10 +261,10 @@ export class LocalBackend implements NamedWorkspace {
 
   private async take(info: LockInfo): Promise<void> {
     const taken = this.making ? await this.lockCreatedInFolder(info) : await this.lockCreated(info);
-    if (!taken) throw new StateLocked(await this.holder(), `remove ${this.lockFilePath}`);
+    if (!taken) throw new StateLocked(await this.holder(), `remove ${this.lockFilePath}`, this.workspaceName);
 
     this.backedUp = false;
-    if (this.mustExist) await refuseIfGone(this, info.id, () => this.missing());
+    if (this.mustExist) await refuseIfGone(this, info.id, this.workspaceName, () => this.missing());
   }
 
   /** A named workspace has a state, but where `workspace new` is making it; the default one runs without. */
@@ -323,6 +323,8 @@ export class LocalBackend implements NamedWorkspace {
   async forceUnlock(id: string): Promise<void> {
     const found = await this.release(id, (holder) => otherLockAt(this.lockFilePath, holder, id));
     if (!found) throw noLockAt(this.lockFilePath);
+
+    await this.clearFolders();
   }
 
   /** False where no lock was there to release. */

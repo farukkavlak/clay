@@ -216,8 +216,8 @@ export class AzureBackend implements NamedWorkspace {
   async lock(info: LockInfo): Promise<void> {
     let held = await this.heldBy(info);
     if (held === 'gone') held = await this.heldBy(info);
-    if (held !== 'taken') throw new StateLocked(held === 'gone' ? undefined : held, `delete ${this.lockLocation}`);
-    if (this.mustExist) await refuseIfGone(this, info.id, () => this.missing());
+    if (held !== 'taken') throw new StateLocked(held === 'gone' ? undefined : held, `delete ${this.lockLocation}`, this.workspaceName);
+    if (this.mustExist) await refuseIfGone(this, info.id, this.workspaceName, () => this.missing());
   }
 
   /** A named workspace has a state, but where `workspace new` is making it; the default one runs without. */
@@ -247,7 +247,8 @@ export class AzureBackend implements NamedWorkspace {
     try {
       return await this.put(this.lockKey, JSON.stringify(info), true);
     } catch (error) {
-      if (error instanceof NoAnswer) throw new Error(`${error.message}. Azure may hold lock ${info.id} all the same; if it does, ${forceUnlockWith(info.id)}`, { cause: error });
+      if (error instanceof NoAnswer)
+        throw new Error(`${error.message}. Azure may hold lock ${info.id} all the same; if it does, ${forceUnlockWith(info.id, this.workspaceName)}`, { cause: error });
 
       throw error;
     }

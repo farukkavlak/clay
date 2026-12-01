@@ -66,23 +66,26 @@ function runsHere(pid: number): boolean {
   }
 }
 
-/** What to run to release lock `id`, which its run left behind. */
-export const forceUnlockWith = (id: string) => `run clay force-unlock ${id}`;
+/** What to run to release lock `id`, which its run left behind. Names the default `workspace` too, as another one may be selected. */
+export const forceUnlockWith = (id: string, workspace?: string) => `run clay force-unlock ${id}${workspace === undefined ? '' : ` with CLAY_WORKSPACE=${workspace}`}`;
 
-function lockedMessage(holder: LockInfo | undefined, unnamed: string): string {
+function lockedMessage(holder: LockInfo | undefined, unnamed: string, workspace?: string): string {
   if (!holder) return `State is locked by a run that left no word of who it is. If that run is gone, ${unnamed}`;
 
   const { id, operation, who, host, pid, created } = holder;
   const by = `State is locked by ${operation} of ${who} on ${host}, pid ${pid}, since ${created}`;
-  if (host === os.hostname() && !runsHere(pid)) return `${by}. No process ${pid} runs on this machine, so that run looks gone. If it is, ${forceUnlockWith(id)}`;
+  if (host === os.hostname() && !runsHere(pid)) return `${by}. No process ${pid} runs on this machine, so that run looks gone. If it is, ${forceUnlockWith(id, workspace)}`;
 
-  return `${by}. If that run is gone, ${forceUnlockWith(id)}`;
+  return `${by}. If that run is gone, ${forceUnlockWith(id, workspace)}`;
 }
 
-/** `unnamed` says how this backend releases a lock that names no run, which `clay force-unlock` cannot name either. */
+/**
+ * `unnamed` says how this backend releases a lock that names no run, which `clay force-unlock` cannot name either. `workspace` is unset
+ * where the backend keeps one state.
+ */
 export class StateLocked extends Error {
-  constructor(holder: LockInfo | undefined, unnamed: string) {
-    super(lockedMessage(holder, unnamed));
+  constructor(holder: LockInfo | undefined, unnamed: string, workspace?: string) {
+    super(lockedMessage(holder, unnamed, workspace));
     this.name = 'StateLocked';
   }
 }

@@ -75,7 +75,7 @@ describe('the state lock', () => {
     await leave(live);
 
     await expect(manager.lock('apply')).rejects.toThrow(
-      `State is locked by state rm of ${live.who} on ${live.host}, pid ${process.pid}, since 2026-11-06T10:00:00.000Z. If that run is gone, run clay force-unlock ${live.id}`
+      `State is locked by state rm of ${live.who} on ${live.host}, pid ${process.pid}, since 2026-11-06T10:00:00.000Z. If that run is gone, run clay force-unlock ${live.id} with CLAY_WORKSPACE=default`
     );
   });
 
@@ -85,7 +85,7 @@ describe('the state lock', () => {
     await leave(gone);
 
     await expect(manager.lock('apply')).rejects.toThrow(
-      `State is locked by state rm of ${gone.who} on ${gone.host}, pid ${pid}, since 2026-11-06T10:00:00.000Z. No process ${pid} runs on this machine, so that run looks gone. If it is, run clay force-unlock ${gone.id}`
+      `State is locked by state rm of ${gone.who} on ${gone.host}, pid ${pid}, since 2026-11-06T10:00:00.000Z. No process ${pid} runs on this machine, so that run looks gone. If it is, run clay force-unlock ${gone.id} with CLAY_WORKSPACE=default`
     );
   });
 

@@ -504,8 +504,11 @@ change each.
       for Ctrl-C and for the exit itself, and its listener for an uncaught error is not called
 - [ ] A provider package that leaves a timer or a socket open keeps a finished command from
       exiting
-- [ ] The lock a killed `workspace new` left cannot be released. `workspace new` names
-      `clay force-unlock`, which refuses a workspace that has no state
+- [x] The lock a killed `workspace new` left could not be released, and the one of a
+      workspace that is not selected only with `CLAY_WORKSPACE`, which nothing said. Now the
+      error names the workspace, and `clay force-unlock` takes one that has no state
+- [ ] The locks a killed `init` left cannot be released where it took a backend for the first
+      time or moved a state. `init` names `clay force-unlock`, which says to run `clay init`
 
 ## 1. Language
 

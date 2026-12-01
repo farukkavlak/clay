@@ -185,7 +185,7 @@ describe('a state kept in Azure Blob storage', () => {
 
       await expect(taken).rejects.toThrow(StateLocked);
       await expect(taken).rejects.toThrow(`State is locked by plan of ${holder.who} on ${holder.host}`);
-      await expect(taken).rejects.toThrow(`If that run is gone, run clay force-unlock ${holder.id}`);
+      await expect(taken).rejects.toThrow(`If that run is gone, run clay force-unlock ${holder.id} with CLAY_WORKSPACE=default`);
       expect(JSON.parse(server.text('state/env/state.json.lock')!)).toEqual(holder);
     });
 
@@ -228,7 +228,7 @@ describe('a state kept in Azure Blob storage', () => {
       server.override('PUT /state/env/state.json.lock', { lost: true });
 
       await expect(backendOn().lock(info)).rejects.toThrow(
-        `PutBlob ${lockAt()} got no answer (ECONNRESET). Azure may hold lock ${info.id} all the same; if it does, run clay force-unlock ${info.id}`
+        `PutBlob ${lockAt()} got no answer (ECONNRESET). Azure may hold lock ${info.id} all the same; if it does, run clay force-unlock ${info.id} with CLAY_WORKSPACE=default`
       );
     });
 
@@ -439,6 +439,14 @@ describe('a state kept in Azure Blob storage', () => {
       await expect(named().lock(newLockInfo('apply'))).rejects.toThrow('Workspace "dev" does not exist');
 
       expect(server.text(`state/${DEV}.lock`)).toBeUndefined();
+    });
+
+    it('is named in what frees its lock', async () => {
+      put(DEV);
+      const info = newLockInfo('plan');
+      await named().lock(info);
+
+      await expect(named().lock(newLockInfo('apply'))).rejects.toThrow(`run clay force-unlock ${info.id} with CLAY_WORKSPACE=dev`);
     });
 
     it('gives the lock back where its state cannot be read, and says why', async () => {

@@ -21,15 +21,25 @@ describe('clay force-unlock', () => {
   let dir: string;
 
   const lockPath = () => path.join(dir, 'clay.state.json.lock');
-  const run = async (...args: string[]): Promise<Ran> => {
+  const runWith = async (env: NodeJS.ProcessEnv, ...args: string[]): Promise<Ran> => {
     try {
-      const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir });
+      const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir, env: { ...process.env, ...env } });
       return { code: 0, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
     } catch (error) {
       const failed = error as Ran;
       return { code: failed.code, stdout: stripVTControlCharacters(failed.stdout), stderr: stripVTControlCharacters(failed.stderr) };
     }
   };
+
+  const run = (...args: string[]) => runWith({}, ...args);
+  /** Runs the command the refusal names, as it names it. */
+  const runAsTold = (refused: Ran) => {
+    const told = /run clay (?<command>force-unlock \S+) with CLAY_WORKSPACE=(?<workspace>\S+)/.exec(refused.stderr)?.groups;
+    if (told === undefined) throw new Error(`no command is named:\n${refused.stderr}`);
+
+    return runWith({ CLAY_WORKSPACE: told.workspace }, ...told.command.split(' '));
+  };
+  const workspaceLock = (name: string) => path.join(dir, 'clay.workspaces', name, 'clay.state.json.lock');
 
   beforeEach(async () => {
     dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'clay-force-unlock-')));
@@ -77,6 +87,52 @@ describe('clay force-unlock', () => {
 
     expect(ran.code).toBe(1);
     expect(ran.stderr).toContain("missing required argument 'id'");
+  });
+
+  describe('named where a command is refused', () => {
+    it('releases the lock a killed workspace new left, so the workspace can be made', async () => {
+      await fs.mkdir(path.dirname(workspaceLock('dev')), { recursive: true });
+      await fs.writeFile(workspaceLock('dev'), JSON.stringify(gone));
+      const refused = await run('workspace', 'new', 'dev');
+      expect(refused.code).toBe(1);
+
+      const released = await runAsTold(refused);
+
+      expect(released).toEqual({ code: 0, stdout: `Released lock ${gone.id} on ${path.join(path.dirname(workspaceLock('dev')), 'clay.state.json')}\n`, stderr: '' });
+      await expect(fs.access(path.join(dir, 'clay.workspaces'))).rejects.toThrow(/ENOENT/);
+      const made = await run('workspace', 'new', 'dev');
+      expect(made.code).toBe(0);
+    });
+
+    it('releases the lock of a workspace that is not selected', async () => {
+      await run('workspace', 'new', 'dev');
+      await run('workspace', 'select', 'default');
+      await fs.writeFile(workspaceLock('dev'), JSON.stringify(gone));
+
+      const released = await runAsTold(await run('workspace', 'delete', 'dev'));
+
+      expect(released.code).toBe(0);
+      const deleted = await run('workspace', 'delete', 'dev');
+      expect(deleted.code).toBe(0);
+    });
+
+    it('releases the lock of the default workspace, which init takes while another is selected', async () => {
+      await run('workspace', 'new', 'dev');
+      await fs.writeFile(lockPath(), JSON.stringify(gone));
+
+      const released = await runAsTold(await run('init'));
+
+      expect(released.code).toBe(0);
+      const taken = await run('init');
+      expect(taken.code).toBe(0);
+    });
+  });
+
+  it('says no lock is held where the workspace does not exist', async () => {
+    const ran = await runWith({ CLAY_WORKSPACE: 'nope' }, 'force-unlock', gone.id);
+
+    expect(ran.code).toBe(1);
+    expect(ran.stderr.trim()).toBe(`Error releasing the lock: No lock is held at ${workspaceLock('nope')}`);
   });
 
   describe('on an HTTP server', () => {

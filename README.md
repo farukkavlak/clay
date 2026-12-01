@@ -120,8 +120,9 @@ make a command that is finishing exit at once. The same signal twice within half
 counts once. A command that a signal stopped exits 130 for Ctrl-C, 143 for SIGTERM and 129
 for SIGHUP; one that went on to its end exits as it would have without the signal. A
 terminal closed at a question also closes the input, and the command may exit 1 for that.
-A run that dies keeps the lock; the error names its id, and `clay force-unlock <id>`
-releases it.
+A run that dies keeps the lock. The error names its id, and the workspace as
+`CLAY_WORKSPACE=<name>` where the backend keeps workspaces. `clay force-unlock <id>` with
+that variable set releases it.
 
 A saved plan carries the configuration it was made from and the state it was planned
 against. `apply` runs that configuration, not the one on disk now, and refuses the plan

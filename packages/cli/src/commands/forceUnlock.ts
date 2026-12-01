@@ -5,7 +5,7 @@ import { styleText } from 'node:util';
 import { exit } from '../exit';
 import { describeError } from '../describeError';
 import { printable } from '../printable';
-import { stateFile } from '../stateFile';
+import { lockedBackend } from '../stateFile';
 
 export function createForceUnlockCommand(): Command {
   return new Command('force-unlock')
@@ -14,7 +14,7 @@ export function createForceUnlockCommand(): Command {
     .action(async (id: string) => {
       const files = new RecordingFiles(new DiskFiles(process.cwd()));
       try {
-        const backend = await stateFile(process.cwd(), files);
+        const backend = lockedBackend(process.cwd(), files);
         await backend.forceUnlock(id);
         console.log(styleText('green', printable(`Released lock ${id} on ${backend.location}`)));
       } catch (error) {

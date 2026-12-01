@@ -887,11 +887,11 @@ clay {
 
 The lock is a second object, `<key>.lock`, written only where none is
 (`If-None-Match: *`). When another run holds it, the error names that run and the
-`clay force-unlock` command with its id, or the object to remove where the lock names no
-run. To release it, Clay reads the lock, checks its id, and deletes it only if it is
-still the version it read (`If-Match`). AWS and RustFS keep to `If-Match`. A server that
-ignores it, or sends no ETag, deletes the lock anyway, so a lock another run took between
-the read and the delete is lost.
+`clay force-unlock` command with its id and the workspace, or the object to remove where
+the lock names no run. To release it, Clay reads the lock, checks its id, and deletes it
+only if it is still the version it read (`If-Match`). AWS and RustFS keep to
+`If-Match`. A server that ignores it, or sends no ETag, deletes the lock anyway, so a lock
+another run took between the read and the delete is lost.
 
 Credentials come from where the AWS CLI finds them: `AWS_ACCESS_KEY_ID` and
 `AWS_SECRET_ACCESS_KEY` (with `AWS_SESSION_TOKEN`), a profile in `~/.aws`, or the role of
@@ -930,9 +930,10 @@ clay {
 
 The lock is a second blob, `<key>.lock`, written only where none is
 (`If-None-Match: *`). When another run holds it, the error names that run and the
-`clay force-unlock` command with its id, or the blob to delete where the lock names no
-run. To release it, Clay reads the lock, checks its id, and deletes it only if it is
-still the version it read (`If-Match`). Azure and Azurite keep to both headers.
+`clay force-unlock` command with its id and the workspace, or the blob to delete where
+the lock names no run. To release it, Clay reads the lock, checks its id, and deletes it
+only if it is still the version it read (`If-Match`). Azure and Azurite keep to both
+headers.
 
 Credentials come from the environment, by the names the `az` CLI uses:
 `AZURE_STORAGE_KEY` holds an account key, or `AZURE_STORAGE_SAS_TOKEN` a SAS token,
@@ -1021,7 +1022,9 @@ The selected name is kept in `.clay/workspace`, and with no such file it is `def
 `plan`, `apply`, `destroy`, `output`, `state` and `force-unlock` run on the selected
 workspace. `init` and `validate` do not read the selection. A selected named workspace
 that has no state is refused, so a typo never starts from an empty state. So is one
-deleted while a run waited for its lock, which the run would write back.
+deleted while a run waited for its lock, which the run would write back. Only
+`force-unlock` takes a workspace with no state, because a killed `workspace new` leaves a
+lock and no state.
 
 `CLAY_WORKSPACE=<name>` runs one command on a workspace, over the selected one, and leaves
 `.clay/workspace` as it is. Empty counts as unset. `init` and `validate` do not read it.

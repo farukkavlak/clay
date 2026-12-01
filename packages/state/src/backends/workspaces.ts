@@ -102,7 +102,7 @@ export async function selectWorkspace(workingDir: string, name: string): Promise
  * Called with the lock of a named workspace just taken, so a workspace deleted while the run waited is refused. A caller whose `lock`
  * fails holds no lock to release, so it is given back here, whatever stopped the run.
  */
-export async function refuseIfGone(workspace: Pick<StateBackend, 'exists' | 'unlock'>, lockId: string, missing: () => Error): Promise<void> {
+export async function refuseIfGone(workspace: Pick<StateBackend, 'exists' | 'unlock'>, lockId: string, name: string, missing: () => Error): Promise<void> {
   let failure: unknown;
   try {
     if (await workspace.exists()) return;
@@ -115,7 +115,7 @@ export async function refuseIfGone(workspace: Pick<StateBackend, 'exists' | 'unl
     await workspace.unlock(lockId);
   } catch (unlockError) {
     const why = failure instanceof Error ? failure.message : String(failure);
-    throw new AggregateError([failure, unlockError], `${why}. The lock could not be released; ${forceUnlockWith(lockId)}`);
+    throw new AggregateError([failure, unlockError], `${why}. The lock could not be released; ${forceUnlockWith(lockId, name)}`);
   }
   throw failure;
 }

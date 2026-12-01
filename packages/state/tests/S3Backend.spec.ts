@@ -193,7 +193,7 @@ describe('a state kept in S3', () => {
 
       await expect(taken).rejects.toThrow(StateLocked);
       await expect(taken).rejects.toThrow(`State is locked by plan of ${holder.who} on ${holder.host}`);
-      await expect(taken).rejects.toThrow(`If that run is gone, run clay force-unlock ${holder.id}`);
+      await expect(taken).rejects.toThrow(`If that run is gone, run clay force-unlock ${holder.id} with CLAY_WORKSPACE=default`);
       expect(JSON.parse(server.text('bucket/env/state.json.lock')!)).toEqual(holder);
     });
 
@@ -248,7 +248,7 @@ describe('a state kept in S3', () => {
       server.override('PUT /bucket/env/state.json.lock', { lost: true });
 
       await expect(backendOn().lock(info)).rejects.toThrow(
-        `PutObject s3://bucket/env/state.json.lock at ${server.url}/ got no answer (ECONNRESET). S3 may hold lock ${info.id} all the same; if it does, run clay force-unlock ${info.id}`
+        `PutObject s3://bucket/env/state.json.lock at ${server.url}/ got no answer (ECONNRESET). S3 may hold lock ${info.id} all the same; if it does, run clay force-unlock ${info.id} with CLAY_WORKSPACE=default`
       );
     });
 
@@ -486,6 +486,14 @@ describe('a state kept in S3', () => {
       expect(server.text(`bucket/${DEV}.lock`)).toBeUndefined();
     });
 
+    it('is named in what frees its lock', async () => {
+      put(DEV);
+      const info = newLockInfo('plan');
+      await named().lock(info);
+
+      await expect(named().lock(newLockInfo('apply'))).rejects.toThrow(`run clay force-unlock ${info.id} with CLAY_WORKSPACE=dev`);
+    });
+
     it('gives the lock back where its state cannot be read, and says why', async () => {
       put(DEV);
       server.override(`GET /bucket/${DEV}`, { status: 403, code: 'AccessDenied' });
@@ -498,7 +506,7 @@ describe('a state kept in S3', () => {
       const info = newLockInfo('apply');
       server.override(`GET /bucket/${DEV}.lock`, { status: 403, code: 'AccessDenied' });
 
-      await expect(named().lock(info)).rejects.toThrow(`Workspace "dev" does not exist. The lock could not be released; run clay force-unlock ${info.id}`);
+      await expect(named().lock(info)).rejects.toThrow(`Workspace "dev" does not exist. The lock could not be released; run clay force-unlock ${info.id} with CLAY_WORKSPACE=dev`);
       expect(JSON.parse(server.text(`bucket/${DEV}.lock`)!)).toEqual(info);
     });
 
