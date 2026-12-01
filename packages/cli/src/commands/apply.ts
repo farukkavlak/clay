@@ -6,7 +6,7 @@ import { Command } from 'commander';
 import fs from 'node:fs/promises';
 import { styleText } from 'node:util';
 
-import { exit } from '../exit';
+import { exitWritten } from '../exit';
 import { confirm } from '../confirm';
 import { newOrchestrator } from '../engine';
 import { describeError } from '../describeError';
@@ -254,6 +254,6 @@ export function createApplyCommand() {
         console.error(styleText('red', 'Apply failed:'), describeError(error, files));
         code = 1;
       }
-      if (code !== 0) exit(code);
+      if (code !== 0) await exitWritten(code);
     });
 }

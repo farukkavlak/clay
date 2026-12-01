@@ -5,7 +5,7 @@ import { Command } from 'commander';
 import fs from 'node:fs/promises';
 import { styleText } from 'node:util';
 
-import { exit } from '../exit';
+import { exitWritten } from '../exit';
 import { newOrchestrator } from '../engine';
 import { describeError } from '../describeError';
 import { stoppedAtOnce } from '../interruptible';
@@ -86,6 +86,6 @@ export function createPlanCommand() {
         console.error(styleText('red', 'Planning failed:'), describeError(error, givenFiles(files, variables)));
         code = 1;
       }
-      if (code !== 0) exit(code);
+      if (code !== 0) await exitWritten(code);
     });
 }

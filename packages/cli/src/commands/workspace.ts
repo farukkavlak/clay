@@ -15,7 +15,7 @@ import {
 import { Command } from 'commander';
 import { styleText } from 'node:util';
 
-import { exit } from '../exit';
+import { exitWritten } from '../exit';
 import { describeError } from '../describeError';
 import { stoppedAtOnce } from '../interruptible';
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
@@ -36,7 +36,7 @@ function inThisDirectory(failure: string, work: (cwd: string, files: ConfigFiles
       console.error(styleText('red', failure), describeError(error, files));
       code = 1;
     }
-    if (code !== 0) exit(code);
+    if (code !== 0) await exitWritten(code);
   };
 }
 

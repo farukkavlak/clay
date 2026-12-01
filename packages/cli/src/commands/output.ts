@@ -4,7 +4,7 @@ import { StateManager } from '@clay/state';
 import { Command } from 'commander';
 import { styleText } from 'node:util';
 
-import { exit } from '../exit';
+import { exitWritten } from '../exit';
 import { describeError } from '../describeError';
 import { printable } from '../printable';
 import { stateFile } from '../stateFile';
@@ -48,7 +48,7 @@ export function createOutputCommand(): Command {
         displayOutputs(state.outputs ?? {}, options.json);
       } catch (error) {
         console.error(styleText('red', 'Error reading outputs:'), describeError(error, files));
-        exit(1);
+        await exitWritten(1);
       }
     });
 

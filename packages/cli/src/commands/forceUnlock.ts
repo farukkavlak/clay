@@ -3,7 +3,7 @@ import { LockNotHere, StateBackend } from '@clay/state';
 import { Command } from 'commander';
 import { styleText } from 'node:util';
 
-import { exit } from '../exit';
+import { exitWritten } from '../exit';
 import { describeError } from '../describeError';
 import { printable } from '../printable';
 import { lockPlaces } from '../stateFile';
@@ -59,6 +59,6 @@ export function createForceUnlockCommand(): Command {
         console.error(styleText('red', 'Error releasing the lock:'), describeError(error, files));
         code = 1;
       }
-      if (code !== 0) exit(code);
+      if (code !== 0) await exitWritten(code);
     });
 }

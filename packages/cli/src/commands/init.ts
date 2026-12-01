@@ -4,7 +4,7 @@ import { adoptBackend, Approve, DEFAULT_WORKSPACE, Moved, MovedWorkspace, rememb
 import { Command } from 'commander';
 import { styleText } from 'node:util';
 
-import { exit } from '../exit';
+import { exitWritten } from '../exit';
 import { confirm } from '../confirm';
 import { describeError } from '../describeError';
 import { reportLockLeft, stoppedAtOnce } from '../interruptible';
@@ -77,6 +77,6 @@ export function createInitCommand() {
         console.error(styleText('red', 'Failed to initialize Clay in this directory:'), describeError(error, files));
         code = 1;
       }
-      if (code !== 0) exit(code);
+      if (code !== 0) await exitWritten(code);
     });
 }

@@ -502,6 +502,9 @@ change each.
 - [x] A provider package that called `process.exit(0)` ended the command as if it had worked,
       and left the lock. Now the call is an error in the package, also in its listeners
       for Ctrl-C and for the exit itself, and its listener for an uncaught error is not called
+- [x] A command that exited other than 0 lost what a slow reader of a pipe had not taken yet:
+      `clay plan --detailed-exitcode | less` ended in the middle of a long plan. Now it writes
+      everything before it exits
 - [ ] A provider package that leaves a timer or a socket open keeps a finished command from
       exiting
 - [x] The lock a killed `workspace new` left could not be released, and the one of a

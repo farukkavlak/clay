@@ -3,7 +3,7 @@ import { StateManager } from '@clay/state';
 import { Command } from 'commander';
 import { styleText } from 'node:util';
 
-import { exit } from '../exit';
+import { exitWritten } from '../exit';
 import { newOrchestrator } from '../engine';
 import { describeError } from '../describeError';
 import { loadPackages } from '../providerPackages';
@@ -25,7 +25,7 @@ export function createValidateCommand(): Command {
       console.log(styleText('green', 'Configuration is valid.'));
     } catch (error: unknown) {
       console.error(styleText('red', 'Validation failed:'), describeError(error, files));
-      exit(1);
+      await exitWritten(1);
     }
   });
 }

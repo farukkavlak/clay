@@ -1,4 +1,4 @@
-import { Command } from 'commander';
+import { Command, CommanderError } from 'commander';
 import { createRequire } from 'node:module';
 
 import { createApplyCommand } from './commands/apply';
@@ -10,6 +10,7 @@ import { createPlanCommand } from './commands/plan';
 import { createStateCommand } from './commands/state';
 import { createValidateCommand } from './commands/validate';
 import { createWorkspaceCommand } from './commands/workspace';
+import { exitWritten } from './exit';
 import { onBackgroundError } from './interruptible';
 import { printable } from './printable';
 
@@ -30,13 +31,14 @@ program.addCommand(createStateCommand());
 program.addCommand(createForceUnlockCommand());
 program.addCommand(createWorkspaceCommand());
 
-// Commander quotes what was typed, and a command added whole keeps no setting of the program's.
-function printableErrors(command: Command): void {
+// Commander quotes what was typed and exits on its own, and a command added whole keeps no setting of the program's.
+function ourWay(command: Command): void {
   command.configureOutput({ outputError: (text, write) => write(printable(text)) });
-  for (const subcommand of command.commands) printableErrors(subcommand);
+  command.exitOverride();
+  for (const subcommand of command.commands) ourWay(subcommand);
 }
 
-printableErrors(program);
+ourWay(program);
 
 // A reader that stops early, as in `clay plan | head`, closes the pipe, and a closed terminal gives EIO; the command goes on without them.
 for (const output of [process.stdout, process.stderr])
@@ -47,4 +49,15 @@ for (const output of [process.stdout, process.stderr])
 // An unhandled rejection comes here too. Not a listener: one of a package that throws would end the process.
 process.setUncaughtExceptionCaptureCallback(onBackgroundError);
 
-program.parse();
+async function run(): Promise<void> {
+  try {
+    await program.parseAsync();
+  } catch (error) {
+    if (!(error instanceof CommanderError)) throw error;
+
+    await exitWritten(error.exitCode);
+  }
+}
+
+// eslint-disable-next-line unicorn/prefer-top-level-await -- this file is compiled to CommonJS, which has none
+void run();
