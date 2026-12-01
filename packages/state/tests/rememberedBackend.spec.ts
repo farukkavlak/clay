@@ -21,8 +21,8 @@ import {
   StateLocked,
   StateManager,
 } from '../src';
-import { AzureBackend } from '../src/backends/AzureBackend';
-import { S3Backend } from '../src/backends/S3Backend';
+import { azureBackend } from '../src/backends/AzureStore';
+import { s3Backend } from '../src/backends/S3Store';
 import { backendAt, ONCE } from './backendAt';
 
 /** For a call that must not ask. */
@@ -338,7 +338,7 @@ describe('the backend init remembers', () => {
     let server: S3StateServer;
 
     const backendOn = (key: string, endpoint = server.url, pathStyle = true) =>
-      new S3Backend({ bucket: 'bucket', key, region: 'eu-west-1', regionInBlock: true, endpoint: new URL(endpoint), pathStyle }, { timeout: 5, attempts: 1 });
+      s3Backend({ bucket: 'bucket', key, region: 'eu-west-1', regionInBlock: true, endpoint: new URL(endpoint), pathStyle }, { timeout: 5, attempts: 1 });
     const record = (settings: Record<string, unknown>) => write({ type: 's3', settings: { ...backendOn('state').choice.settings, ...settings } });
 
     beforeEach(async () => {
@@ -399,7 +399,7 @@ describe('the backend init remembers', () => {
     const env = { AZURE_STORAGE_KEY: Buffer.from('test-key').toString('base64') };
 
     const backendOn = (key: string, endpoint = server.url) =>
-      new AzureBackend(
+      azureBackend(
         { account: server.account, container: 'state', key, endpoint: new URL(endpoint), credential: { accountKey: env.AZURE_STORAGE_KEY } },
         { timeout: 5, attempts: 1, wait: 0 }
       );

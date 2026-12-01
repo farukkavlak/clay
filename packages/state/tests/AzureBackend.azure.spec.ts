@@ -4,7 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { RealAzure } from '../../../tests/realAzure';
 import { newLockInfo, serializeState, StateLocked } from '../src';
-import { AzureBackend } from '../src/backends/AzureBackend';
+import { azureBackend } from '../src/backends/AzureStore';
 
 const resource = { resourceType: 'local_file', name: 'a', attributes: { path: 'a.txt' } };
 const stateWith = (serial: number) => ({ ...emptyState(), serial, lineage: 'lineage-a', resources: { 'local_file.a': resource } });
@@ -17,13 +17,13 @@ describe('a state kept on a real Azure Blob server', () => {
   let container = '';
 
   const backendIn = (name = container) =>
-    new AzureBackend(
+    azureBackend(
       { account: azure.account, container: name, key: KEY, endpoint: new URL(azure.endpoint), credential: { accountKey: azure.accountKey } },
       { timeout: 10, attempts: 1, wait: 0 }
     );
 
   const on = (key: string) =>
-    new AzureBackend(
+    azureBackend(
       { account: azure.account, container, key, endpoint: new URL(azure.endpoint), credential: { accountKey: azure.accountKey } },
       { timeout: 10, attempts: 1, wait: 0 }
     );

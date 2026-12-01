@@ -4,8 +4,6 @@ import { describe, expect, it } from 'vitest';
 
 import { backendFrom, HttpBackend, LocalBackend } from '../src';
 import { Environment } from '../src/backends/settings';
-import { AzureBackend } from '../src/backends/AzureBackend';
-import { S3Backend } from '../src/backends/S3Backend';
 
 const dir = path.resolve('/project');
 
@@ -17,7 +15,7 @@ const s3 = (body: string) => blockOf(body, 's3');
 
 const azure = (body: string) => blockOf(body, 'azure');
 
-const choiceOf = (body: string, env: Environment = {}) => (backendFrom(s3(body), dir, env) as S3Backend).choice;
+const choiceOf = (body: string, env: Environment = {}) => backendFrom(s3(body), dir, env).choice;
 
 const errorOf = (block: BackendBlock, env: Environment = {}): ConfigError => {
   try {
@@ -252,7 +250,7 @@ describe('backendFrom', () => {
     it('keeps the state at its key in the bucket', () => {
       const backend = backendFrom(s3(PLACE), dir, {});
 
-      expect(backend).toBeInstanceOf(S3Backend);
+      expect(backend.choice.type).toBe('s3');
       expect(backend.location).toBe('s3://b/env/state.json');
       expect(backend.choice.settings).toEqual({ bucket: 'b', key: 'env/state.json', region: 'eu-west-1', use_path_style: false });
     });
@@ -268,7 +266,7 @@ describe('backendFrom', () => {
       ['AWS_REGION', { AWS_REGION: 'us-east-2', AWS_DEFAULT_REGION: 'us-west-1' }],
       ['AWS_DEFAULT_REGION', { AWS_REGION: '', AWS_DEFAULT_REGION: 'us-west-1' }],
     ])('does not record a region from %s', (_name, env) => {
-      const backend = backendFrom(s3('bucket = "b"\n    key = "k"'), dir, env) as S3Backend;
+      const backend = backendFrom(s3('bucket = "b"\n    key = "k"'), dir, env);
 
       expect(backend.choice.settings).toEqual({ bucket: 'b', key: 'k', use_path_style: false });
     });
@@ -361,7 +359,7 @@ describe('backendFrom', () => {
     it('keeps the state at its key in the container of the account', () => {
       const backend = backendFrom(azure(PLACE), dir, { AZURE_STORAGE_KEY: KEY });
 
-      expect(backend).toBeInstanceOf(AzureBackend);
+      expect(backend.choice.type).toBe('azure');
       expect(backend.location).toBe('https://acme.blob.core.windows.net/state/env/state.json');
       expect(backend.choice.settings).toEqual({ storage_account_name: 'acme', container_name: 'state', key: 'env/state.json' });
     });

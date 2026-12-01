@@ -268,7 +268,10 @@ each block means.
 
 ### A backend
 
-1. Write a class in `packages/state/src/backends` that implements `StateBackend`. `lock`
+1. If the place keeps texts by key, writes one only where none exists, and deletes one only
+   if it is unchanged, implement `TextStore` and pass it to `StoreBackend`, which does the
+   lock and the workspaces. `S3Store.ts` is an example. Otherwise write a class in
+   `packages/state/src/backends` that implements `StateBackend`. `lock`
    throws `StateLocked` when another run holds the lock. `unlock(id)` releases only the
    lock with that id that this run took, and `forceUnlock(id)` the lock with that id
    whatever run took it. `choice.settings` lists every setting, defaults included, because

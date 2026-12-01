@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 
 import { RealS3 } from '../../../tests/realS3';
 import { newLockInfo, serializeState, StateLocked } from '../src';
-import { S3Backend } from '../src/backends/S3Backend';
+import { s3Backend } from '../src/backends/S3Store';
 
 const resource = { resourceType: 'local_file', name: 'a', attributes: { path: 'a.txt' } };
 const stateWith = (serial: number) => ({ ...emptyState(), serial, lineage: 'lineage-a', resources: { 'local_file.a': resource } });
@@ -17,10 +17,9 @@ describe('a state kept on a real S3 server', () => {
   let bucket = '';
 
   const backendIn = (name = bucket) =>
-    new S3Backend({ bucket: name, key: KEY, region: 'us-east-1', regionInBlock: true, endpoint: new URL(s3.endpoint), pathStyle: true }, { timeout: 10, attempts: 1 });
+    s3Backend({ bucket: name, key: KEY, region: 'us-east-1', regionInBlock: true, endpoint: new URL(s3.endpoint), pathStyle: true }, { timeout: 10, attempts: 1 });
 
-  const on = (key: string) =>
-    new S3Backend({ bucket, key, region: 'us-east-1', regionInBlock: true, endpoint: new URL(s3.endpoint), pathStyle: true }, { timeout: 10, attempts: 1 });
+  const on = (key: string) => s3Backend({ bucket, key, region: 'us-east-1', regionInBlock: true, endpoint: new URL(s3.endpoint), pathStyle: true }, { timeout: 10, attempts: 1 });
 
   beforeAll(() => {
     s3 = RealS3.fromEnv();

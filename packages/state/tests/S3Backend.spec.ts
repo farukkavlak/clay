@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { S3StateServer } from '../../../tests/s3StateServer';
 import { backendFrom, newLockInfo, serializeState, StateLocked } from '../src';
 import { NoAnswer } from '../src/backends/httpRequest';
-import { S3Backend, S3Limits } from '../src/backends/S3Backend';
+import { s3Backend, S3Limits } from '../src/backends/S3Store';
 
 const resource = { resourceType: 'local_file', name: 'a', attributes: { path: 'a.txt' } };
 const stateWith = (serial: number) => ({ ...emptyState(), lineage: 'lineage', serial, resources: { 'local_file.a': resource } });
@@ -17,7 +17,7 @@ describe('a state kept in S3', () => {
   let server: S3StateServer;
 
   const backendOn = (limits: S3Limits = ONCE, key = 'env/state.json') =>
-    new S3Backend({ bucket: 'bucket', key, region: 'eu-west-1', regionInBlock: true, endpoint: new URL(server.url), pathStyle: true }, limits);
+    s3Backend({ bucket: 'bucket', key, region: 'eu-west-1', regionInBlock: true, endpoint: new URL(server.url), pathStyle: true }, limits);
 
   const sent = () => server.received.map(({ method, path }) => `${method} ${path}`);
   const named = (name = 'dev', limits: S3Limits = ONCE, key = 'env/state.json') => backendOn(limits, key).workspace(name);
@@ -47,7 +47,7 @@ describe('a state kept in S3', () => {
   });
 
   it('is named by its bucket and key alone on AWS, and leaves out a region the environment gave', () => {
-    const backend = new S3Backend({ bucket: 'b', key: 'k', region: 'eu-west-1', regionInBlock: false, pathStyle: false });
+    const backend = s3Backend({ bucket: 'b', key: 'k', region: 'eu-west-1', regionInBlock: false, pathStyle: false });
 
     expect(backend.location).toBe('s3://b/k');
     expect(backend.choice.settings).toEqual({ bucket: 'b', key: 'k', use_path_style: false });
@@ -71,7 +71,7 @@ describe('a state kept in S3', () => {
     [true, 's3.invalid'],
   ])('with the path style %s, asks the host %s', async (pathStyle, host) => {
     // .invalid never resolves, on any system, so the host asked is read from the error.
-    const backend = new S3Backend({ bucket: 'bucket', key: 'k', region: 'eu-west-1', regionInBlock: true, endpoint: new URL('http://s3.invalid:9000'), pathStyle }, ONCE);
+    const backend = s3Backend({ bucket: 'bucket', key: 'k', region: 'eu-west-1', regionInBlock: true, endpoint: new URL('http://s3.invalid:9000'), pathStyle }, ONCE);
 
     const failed: unknown = await backend.read().catch((error: unknown) => error);
 
@@ -109,6 +109,13 @@ describe('a state kept in S3', () => {
     expect(server.received.filter(({ method }) => method === 'PUT').map(({ ifNoneMatch }) => ifNoneMatch)).toEqual(['*', '*']);
   });
 
+  it('does not write a first state another request raced', async () => {
+    server.override('PUT /bucket/env/state.json', { status: 409, code: 'ConditionalRequestConflict' });
+
+    await expect(backendOn().writeIfAbsent(stateWith(1))).rejects.toThrow('answered 409 ConditionalRequestConflict');
+    expect(server.received.map(({ method }) => method)).toEqual(['PUT']);
+  });
+
   it('names the place and what S3 answered, where it refuses a request', async () => {
     server.accessKey = 'another-key';
 
@@ -122,7 +129,7 @@ describe('a state kept in S3', () => {
   });
 
   it('names a bucket the server does not have', async () => {
-    const backend = new S3Backend({ bucket: 'missing', key: 'k', region: 'eu-west-1', regionInBlock: true, endpoint: new URL(server.url), pathStyle: true }, ONCE);
+    const backend = s3Backend({ bucket: 'missing', key: 'k', region: 'eu-west-1', regionInBlock: true, endpoint: new URL(server.url), pathStyle: true }, ONCE);
 
     await expect(backend.check()).rejects.toThrow(`GetObject s3://missing/k at ${server.url}/ answered 404 NoSuchBucket`);
   });

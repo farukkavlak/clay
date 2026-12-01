@@ -1,6 +1,7 @@
 import { checkObjectKey } from './objectKey';
-import { LONGEST_S3_KEY, S3Backend } from './S3Backend';
+import { LONGEST_S3_KEY, s3Backend } from './S3Store';
 import { checkNames, checkNoSecrets, Environment, requiredText, Settings, urlOf, variable } from './settings';
+import { StoreBackend } from './StoreBackend';
 
 const SECRETS = new Map([
   ['access_key', 'AWS_ACCESS_KEY_ID, a profile or a role'],
@@ -47,12 +48,12 @@ function endpointOf(settings: Settings): URL | undefined {
   return value === undefined ? undefined : urlOf(settings, value, 'endpoint');
 }
 
-export function s3From(settings: Settings, _workingDir: string, env: Environment): S3Backend {
+export function s3From(settings: Settings, _workingDir: string, env: Environment): StoreBackend {
   checkNoSecrets(settings, SECRETS);
   checkNames(settings, TAKES);
 
   const { region, inBlock } = regionOf(settings, env);
-  return new S3Backend({
+  return s3Backend({
     bucket: bucketOf(settings),
     key: keyOf(settings),
     region,

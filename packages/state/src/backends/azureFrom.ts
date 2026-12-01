@@ -1,6 +1,7 @@
-import { ACCOUNT_KEY, AzureBackend, AzureCredential, LONGEST_BLOB_NAME, SAS_TOKEN } from './AzureBackend';
+import { ACCOUNT_KEY, azureBackend, AzureCredential, LONGEST_BLOB_NAME, SAS_TOKEN } from './AzureStore';
 import { checkObjectKey } from './objectKey';
 import { checkNames, checkNoSecrets, Environment, requiredText, Settings, urlOf, variable } from './settings';
+import { StoreBackend } from './StoreBackend';
 
 const SECRETS = new Map([
   ['access_key', ACCOUNT_KEY],
@@ -75,7 +76,7 @@ function checkSignedOver(settings: Settings, endpoint: URL | undefined, credenti
     );
 }
 
-export function azureFrom(settings: Settings, _workingDir: string, env: Environment): AzureBackend {
+export function azureFrom(settings: Settings, _workingDir: string, env: Environment): StoreBackend {
   checkNoSecrets(settings, SECRETS);
   checkNames(settings, TAKES);
 
@@ -86,5 +87,5 @@ export function azureFrom(settings: Settings, _workingDir: string, env: Environm
   const credential = credentialFrom(env);
   checkSignedOver(settings, endpoint, credential);
 
-  return new AzureBackend({ account, container, key, endpoint, credential });
+  return azureBackend({ account, container, key, endpoint, credential });
 }

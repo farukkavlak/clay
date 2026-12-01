@@ -1208,6 +1208,15 @@ and one with an `alias` a second instance.
 - [x] Loading a provider from a package instead of a hard-coded import
 - [ ] A provider can supply a state backend, so the code for one cloud's storage lives
       beside the provider for that cloud, and the engine keeps fewer backends of its own
+  - [x] The lock, the workspaces and the state's format are written once, over a store of
+        texts by key. S3 and Azure each held a copy of them
+  - [ ] A backend is built asynchronously, since its code may come from a package
+  - [ ] `backend "cloud" "bucket"` uses the store `bucket` from the package that `providers`
+        lists as `cloud`. `.clay/backend.json` keeps the package, so `init` can reach the old place
+        once the block is gone. `init`, `output`, `state`, `workspace` and `force-unlock`
+        load that package alone
+  - [ ] The Azure backend moves to `providers/azure`
+  - [ ] The S3 backend moves to `providers/aws`
 - [ ] A provider is told where the run is. Each reads `process.cwd()` for itself, so a
       relative path means whatever the shell was in
 - [ ] `null_resource` acts on its `triggers`. A change to them plans an update and the

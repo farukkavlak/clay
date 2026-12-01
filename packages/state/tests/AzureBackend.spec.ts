@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AzureStateServer } from '../../../tests/azureStateServer';
 import { newLockInfo, serializeState, StateLocked } from '../src';
-import { AzureBackend, AzureCredential, AzureLimits } from '../src/backends/AzureBackend';
+import { azureBackend, AzureCredential, AzureLimits } from '../src/backends/AzureStore';
 import { NoAnswer } from '../src/backends/httpRequest';
 
 const resource = { resourceType: 'local_file', name: 'a', attributes: { path: 'a.txt' } };
@@ -19,7 +19,7 @@ describe('a state kept in Azure Blob storage', () => {
   let server: AzureStateServer;
 
   const backendOn = (limits: AzureLimits = ONCE, credential: AzureCredential = KEY, container = 'state', key = 'env/state.json') =>
-    new AzureBackend({ account: server.account, container, key, endpoint: new URL(server.url), credential }, limits);
+    azureBackend({ account: server.account, container, key, endpoint: new URL(server.url), credential }, limits);
   const named = (name = 'dev', limits: AzureLimits = ONCE, key = 'env/state.json') => backendOn(limits, KEY, 'state', key).workspace(name);
   const put = (blob: string, body = serializeState(stateWith(1))) => server.put(`state/${blob}`, body);
 
@@ -49,7 +49,7 @@ describe('a state kept in Azure Blob storage', () => {
   });
 
   it("is named by the account's own address on Azure", () => {
-    const backend = new AzureBackend({ account: 'acme', container: 'state', key: 'k', credential: KEY });
+    const backend = azureBackend({ account: 'acme', container: 'state', key: 'k', credential: KEY });
 
     expect(backend.location).toBe('https://acme.blob.core.windows.net/state/k');
     expect(backend.choice.settings).toEqual({ storage_account_name: 'acme', container_name: 'state', key: 'k' });
@@ -189,10 +189,10 @@ describe('a state kept in Azure Blob storage', () => {
       expect(JSON.parse(server.text('state/env/state.json.lock')!)).toEqual(holder);
     });
 
-    it('says to delete a lock that names no run', async () => {
+    it('says to remove a lock that names no run', async () => {
       server.put('state/env/state.json.lock', 'locked');
 
-      await expect(backendOn().lock(newLockInfo('apply'))).rejects.toThrow(`State is locked by a run that left no word of who it is. If that run is gone, delete ${lockAt()}`);
+      await expect(backendOn().lock(newLockInfo('apply'))).rejects.toThrow(`State is locked by a run that left no word of who it is. If that run is gone, remove ${lockAt()}`);
     });
 
     it('is refused where a server answers 412 to a blob being there', async () => {

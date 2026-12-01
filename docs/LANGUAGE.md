@@ -930,7 +930,7 @@ clay {
 
 The lock is a second blob, `<key>.lock`, written only where none is
 (`If-None-Match: *`). When another run holds it, the error names that run and the
-`clay force-unlock` command with its id and the workspace, or the blob to delete where
+`clay force-unlock` command with its id and the workspace, or the blob to remove where
 the lock names no run. To release it, Clay reads the lock, checks its id, and deletes it
 only if it is still the version it read (`If-Match`). Azure and Azurite keep to both
 headers.
