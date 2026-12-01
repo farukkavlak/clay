@@ -9,6 +9,7 @@ import { LockInfo, lockInfoFrom, noLockAt, otherLockAt, StateLocked } from '../l
 import { BackendChoice, DEFAULT_WORKSPACE, NamedWorkspace, WORKSPACES_FOLDER } from '../StateBackend';
 import { Journal, parseState, serializeState } from '../stateFile';
 import { appendSynced, syncDir, writeSynced } from './durable';
+import { releasedLock } from './failedLock';
 import { refuseIfGone } from './workspaces';
 
 /** Undefined where nothing is there, or a file stands in the way of the path. */
@@ -24,11 +25,12 @@ async function statOf(target: string): Promise<Stats | undefined> {
 }
 
 /** False where something is there already. A link fails on a target that exists, and the file it links is already full. */
-async function createFilled(target: string, content: string): Promise<boolean> {
+async function createFilled(target: string, content: string, linked: () => void = () => {}): Promise<boolean> {
   const filling = `${target}.${randomUUID()}`;
   try {
     await writeSynced(filling, content);
     await fs.link(filling, target);
+    linked();
     await syncDir(path.dirname(target));
     return true;
   } catch (error) {
@@ -260,11 +262,26 @@ export class LocalBackend implements NamedWorkspace {
   }
 
   private async take(info: LockInfo): Promise<void> {
-    const taken = this.making ? await this.lockCreatedInFolder(info) : await this.lockCreated(info);
+    const taken = await this.created(info);
     if (!taken) throw new StateLocked(await this.holder(), `remove ${this.lockFilePath}`, this.workspaceName);
 
     this.backedUp = false;
     if (this.mustExist) await refuseIfGone(this, info.id, this.workspaceName, () => this.missing());
+  }
+
+  /** The lock may be in place though what came after it failed. */
+  private async created(info: LockInfo): Promise<boolean> {
+    let inPlace = false;
+    const linked = () => {
+      inPlace = true;
+    };
+    try {
+      return this.making ? await this.lockCreatedInFolder(info, linked) : await this.lockCreated(info, linked);
+    } catch (error) {
+      if (!inPlace) throw error;
+
+      throw await releasedLock(error, (other) => this.release(info.id, other), this.lockFilePath, info.id, this.workspaceName);
+    }
   }
 
   /** A named workspace has a state, but where `workspace new` is making it; the default one runs without. */
@@ -276,9 +293,9 @@ export class LocalBackend implements NamedWorkspace {
     return new Error(`Workspace "${this.workspaceName}" does not exist`);
   }
 
-  private async lockCreated(info: LockInfo): Promise<boolean> {
+  private async lockCreated(info: LockInfo, linked: () => void): Promise<boolean> {
     try {
-      return await createFilled(this.lockFilePath, JSON.stringify(info));
+      return await createFilled(this.lockFilePath, JSON.stringify(info), linked);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT' && this.mustExist) throw this.missing();
 
@@ -287,11 +304,11 @@ export class LocalBackend implements NamedWorkspace {
   }
 
   /** Another run that releases the same lock may clear the folder before this one's file is in it. */
-  private async lockCreatedInFolder(info: LockInfo): Promise<boolean> {
+  private async lockCreatedInFolder(info: LockInfo, linked: () => void): Promise<boolean> {
     for (let tries = 1; ; tries += 1)
       try {
         await this.makeFolder();
-        return await this.lockCreated(info);
+        return await this.lockCreated(info, linked);
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || tries === FOLDER_TRIES) throw error;
       }

@@ -514,9 +514,13 @@ change each.
       first time or moved a state. `init` named `clay force-unlock`, which said to run
       `clay init`. Now `force-unlock` looks at the place the configuration names, then at the
       one `init` took before
-- [ ] A lock found held by this run's own id, as a try sent again finds it, is left without a
-      word where the read after it fails: `heldBy` in `StoreBackend` throws that error alone.
-      It should say the lock may be held and how to free it, as a request with no answer does
+- [x] A lock is left without a word where the store takes it and what comes next fails: the
+      read that finds it, a try sent again that is refused, or a store that throws. The
+      lock is read and released now, and where it cannot be, the error says how to free it.
+      The `local` lock did the same where the disk failed once it was in place
+- [ ] A run that fails and cannot release its lock prints both errors and not that the lock
+      is left, nor how to free it, in `unlockAfter` and in `moveState`: `describeError` prints what an `AggregateError` holds and
+      not what it says
 
 ## 1. Language
 

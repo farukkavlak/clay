@@ -313,3 +313,52 @@ describe('a store that breaks its contract', () => {
     expect(guarded.filter((answer) => answer !== undefined).slice(0, 3)).toMatchObject(['written', { version: expect.any(String) }, 'deleted']);
   });
 });
+
+describe('a lock that fails to be taken', () => {
+  const LOCK = 'b/env/s.json.lock';
+  const odd = new TypeError('odd answer');
+  const written = (texts: MemoryTexts) => async (key: string, text: string) => {
+    texts.set(`b/${key}`, text);
+    throw odd;
+  };
+
+  it('is released where the store took it and threw', async () => {
+    const texts: MemoryTexts = new Map();
+
+    await expect(answering({ putIfAbsent: written(texts) }, texts).lock(newLockInfo('apply'))).rejects.toBe(odd);
+
+    expect(texts.has(LOCK)).toBe(false);
+  });
+
+  it('is left to another run that holds it, and names what failed', async () => {
+    const other = JSON.stringify(newLockInfo('plan'));
+    const texts: MemoryTexts = new Map([[LOCK, other]]);
+    const putIfAbsent = async () => {
+      throw odd;
+    };
+
+    await expect(answering({ putIfAbsent }, texts).lock(newLockInfo('apply'))).rejects.toBe(odd);
+
+    expect(texts.get(LOCK)).toBe(other);
+  });
+
+  it.each([
+    ['read', 'get'],
+    ['deleted', 'deleteVersion'],
+  ])('is said to maybe be held where it cannot be %s', async (_title, call) => {
+    const texts: MemoryTexts = new Map();
+    const info = newLockInfo('apply');
+    const refused = new Error('403');
+    const calls = {
+      putIfAbsent: written(texts),
+      [call]: async () => {
+        throw refused;
+      },
+    };
+
+    await expect(answering(calls, texts).lock(info)).rejects.toMatchObject({
+      message: `odd answer. Memory may hold lock ${info.id} all the same; if it does, run clay force-unlock ${info.id} with CLAY_WORKSPACE=default`,
+      cause: { errors: [odd, refused] },
+    });
+  });
+});

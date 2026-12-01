@@ -234,6 +234,14 @@ describe('a state kept in Azure Blob storage', () => {
       );
     });
 
+    it('is released where a lost try took it and the next is refused', async () => {
+      server.override('PUT /state/env/state.json.lock', { lost: true }, { status: 403, code: 'AuthenticationFailed' });
+
+      await expect(backendOn(TWICE).lock(newLockInfo('apply'))).rejects.toThrow(`PutBlob ${lockAt()} answered 403 AuthenticationFailed after 2 tries`);
+
+      expect(server.text('state/env/state.json.lock')).toBeUndefined();
+    });
+
     it('names what Azure answered to a request it refused', async () => {
       server.override('PUT /state/env/state.json.lock', { status: 403, code: 'AuthorizationPermissionMismatch' });
 

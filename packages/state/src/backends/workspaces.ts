@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { forceUnlockWith } from '../lockInfo';
 import { replaceSynced } from './durable';
+import { messageOf } from './failedLock';
 import { Environment, Settings, variable } from './settings';
 import { DEFAULT_WORKSPACE, NamedWorkspace, StateBackend, WORKSPACES_FOLDER } from '../StateBackend';
 
@@ -114,8 +115,8 @@ export async function refuseIfGone(workspace: Pick<StateBackend, 'exists' | 'unl
   try {
     await workspace.unlock(lockId);
   } catch (unlockError) {
-    const why = failure instanceof Error ? failure.message : String(failure);
-    throw new AggregateError([failure, unlockError], `${why}. The lock could not be released; ${forceUnlockWith(lockId, name)}`);
+    const said = `${messageOf(failure)}. The lock could not be released (${messageOf(unlockError)}); ${forceUnlockWith(lockId, name)}`;
+    throw new Error(said, { cause: new AggregateError([failure, unlockError], 'the lock was refused, and its release failed') });
   }
   throw failure;
 }

@@ -317,6 +317,34 @@ describe('a state kept in a store of a package', () => {
     expect(stderr.split('the state store gave no answer')).toHaveLength(3);
   });
 
+  it('that takes a lock and throws is left with none, and the next run goes on', async () => {
+    await installWith();
+    await codeOf('init');
+    await installWith('putIfAbsent: async (key, text) => { fs.writeFileSync(at(bucket, key), text); throw new TypeError("odd answer"); },');
+
+    expect(await errorOf('plan')).toContain('Planning failed: odd answer');
+
+    await installWith();
+    expect(await codeOf('plan')).toBe(0);
+  });
+
+  it('that can neither read nor release the lock of a workspace says how to free it', async () => {
+    await installWith();
+    await codeOf('init');
+    await codeOf('workspace', 'new', 'dev');
+    const over = `locked: () => fs.existsSync(at(bucket, 'clay.workspaces/dev/s.json.lock')),
+        get: async function (key) {
+          if (this.locked()) throw new Error('403 on ' + key);
+          const text = fs.readFileSync(at(bucket, key), 'utf8');
+          return { text, version: 'v' + text };
+        },`;
+    await installWith(over);
+
+    expect(await errorOf('plan')).toMatch(
+      /403 on clay\.workspaces\/dev\/s\.json\. The lock could not be released \(403 on .*s\.json\.lock\); run clay force-unlock \S+ with CLAY_WORKSPACE=dev/
+    );
+  });
+
   it('that never answers the release of a lock fails the command after its work', async () => {
     await installWith();
     await codeOf('init');

@@ -1,9 +1,10 @@
 import { emptyState, State, WrittenState } from '@clay/core';
 import { NoAnswer, Raced, StoredText, TextStore } from '@clay/provider';
 
-import { forceUnlockWith, LockInfo, lockInfoFrom, noLockAt, otherLockAt, StateLocked } from '../lockInfo';
+import { LockInfo, lockInfoFrom, noLockAt, otherLockAt, StateLocked } from '../lockInfo';
 import { BackendChoice, DEFAULT_WORKSPACE, NamedWorkspace } from '../StateBackend';
 import { parseState, serializeState } from '../stateFile';
+import { mayHold, releasedLock } from './failedLock';
 import { refuseIfGone, workspaceKey, workspaceOfKey, workspacesPrefix } from './workspaces';
 
 /** The state is one text of the store, and its lock another beside it, written only where none is. A named workspace has one of each of its own. */
@@ -99,10 +100,21 @@ export class StoreBackend implements NamedWorkspace {
 
   /** A lock released between the refusal and the read is tried once more. A named workspace deleted while this run waited is refused. */
   async lock(info: LockInfo): Promise<void> {
-    let held = await this.heldBy(info);
-    if (held === 'gone') held = await this.heldBy(info);
+    const held = await this.asked(info);
     if (held !== 'taken') throw new StateLocked(held === 'gone' ? undefined : held, `remove ${this.lockLocation}`, this.workspaceName);
     if (this.mustExist) await refuseIfGone(this, info.id, this.workspaceName, () => this.missing());
+  }
+
+  /** A store asked for the lock may have taken it whatever it throws. One that gives no answer is not asked again. */
+  private async asked(info: LockInfo): Promise<'taken' | 'gone' | LockInfo | undefined> {
+    try {
+      const held = await this.heldBy(info);
+      return held === 'gone' ? await this.heldBy(info) : held;
+    } catch (error) {
+      if (error instanceof NoAnswer) throw mayHold(error, this.store.name, info.id, this.workspaceName);
+
+      throw await releasedLock(error, (other) => this.release(info.id, other), this.store.name, info.id, this.workspaceName);
+    }
   }
 
   /** A named workspace has a state, but where `workspace new` is making it; the default one runs without. */
@@ -116,27 +128,13 @@ export class StoreBackend implements NamedWorkspace {
 
   /** A try sent again, after the answer to one the store took was lost, finds the lock held by this run's own id. */
   private async heldBy(info: LockInfo): Promise<'taken' | 'gone' | LockInfo | undefined> {
-    if ((await this.putLock(info)) === 'written') return 'taken';
+    if ((await this.store.putIfAbsent(this.lockKey, JSON.stringify(info))) === 'written') return 'taken';
 
     const stored = await this.stored(this.lockKey);
     if (stored === undefined) return 'gone';
 
     const holder = lockInfoFrom(stored.text);
     return holder?.id === info.id ? 'taken' : holder;
-  }
-
-  /** A lock request with no answer may have been taken all the same, and no run would release it. */
-  private async putLock(info: LockInfo): Promise<'written' | 'present' | Raced> {
-    try {
-      return await this.store.putIfAbsent(this.lockKey, JSON.stringify(info));
-    } catch (error) {
-      if (error instanceof NoAnswer)
-        throw new Error(`${error.message}. ${this.store.name} may hold lock ${info.id} all the same; if it does, ${forceUnlockWith(info.id, this.workspaceName)}`, {
-          cause: error,
-        });
-
-      throw error;
-    }
   }
 
   async unlock(id: string): Promise<void> {
