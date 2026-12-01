@@ -1,4 +1,4 @@
-import { Address, jsonText, Output, SENSITIVE } from '@clay/core';
+import { Address, jsonText, Output, reasonOf, SENSITIVE } from '@clay/core';
 import { ConfigFiles, DiskFiles, InMemoryFiles, RecordingFiles, RunEvent } from '@clay/orchestrator';
 import { changedOutside, parsePlanFile, Plan, PlanAction, PlanFile, VariableInput } from '@clay/planner';
 import { currentWorkspace, StateManager } from '@clay/state';
@@ -14,7 +14,7 @@ import { interruptible, stoppedAtOnce } from '../interruptible';
 import { actionLine, changesNothing, destroyedLine, displayPlan, readLine, shownType } from '../showPlan';
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
 import { parallelismOption } from '../parallelismOption';
-import { printable } from '../printable';
+import { messageOf, printable } from '../printable';
 import { loadPackages } from '../providerPackages';
 import { refreshOption } from '../refreshOption';
 import { givenFiles } from '../givenFiles';
@@ -60,10 +60,10 @@ function reportEvent(event: RunEvent, failures: string[]): void {
   if (event.type === 'destroyed') console.log(destroyedLine(event.action));
   if (event.type === 'read') console.log(readLine(event.address, false));
   if (event.type === 'printed') console.log(`  ${Address.of(event.action).toString()} (${event.provisioner}): ${printable(event.line)}`);
-  if (event.type === 'unsaved') console.error(styleText('red', 'The state could not be saved:'), printable(event.error.message));
+  if (event.type === 'unsaved') console.error(styleText('red', 'The state could not be saved:'), messageOf(event.error));
   if (event.type === 'failed') {
-    if (event.stateError) console.error(styleText('red', 'The state could not be saved:'), printable(event.stateError.message));
-    failures.push(`${Address.of(event.action).toString()}: ${event.error.message}`);
+    if (event.stateError) console.error(styleText('red', 'The state could not be saved:'), messageOf(event.stateError));
+    failures.push(`${Address.of(event.action).toString()}: ${reasonOf(event.error)}`);
   }
 }
 

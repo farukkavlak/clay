@@ -1,5 +1,5 @@
+import { reasonOf } from '@clay/core';
 import { isRecord, StateStore, StoreSetting } from '@clay/provider';
-import { inspect } from 'node:util';
 
 import { CheckedStore, Guard, isObject } from './CheckedStore';
 import { checkObjectKey } from './objectKey';
@@ -77,9 +77,6 @@ function checkedValues(settings: Settings, store: StateStore): Readonly<Record<s
     })
   );
 }
-
-/** What the store's own code throws, which may be anything. */
-const reasonOf = (error: unknown): string => (error instanceof Error ? error.message || error.name : inspect(error));
 
 /** The store's own code runs in `work`, so it may throw anything; what Clay or the store refuses is placed already. */
 function placed<T>(settings: Settings, work: (refuse: Settings['refuse']) => T): T {

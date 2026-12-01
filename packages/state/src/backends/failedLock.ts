@@ -1,10 +1,10 @@
-import { forceUnlockWith, LockInfo } from '../lockInfo';
+import { reasonOf } from '@clay/core';
 
-export const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+import { forceUnlockWith, LockInfo } from '../lockInfo';
 
 /** For a lock this run may have taken all the same, which no run would release. `place` is what may hold it. */
 export function mayHold(failure: unknown, place: string, id: string, workspace: string, cause: unknown = failure): Error {
-  return new Error(`${messageOf(failure)}. ${place} may hold lock ${id} all the same; if it does, ${forceUnlockWith(id, workspace)}`, { cause });
+  return new Error(`${reasonOf(failure)}. ${place} may hold lock ${id} all the same; if it does, ${forceUnlockWith(id, workspace)}`, { cause });
 }
 
 /** Releases the lock with the id it is made for, and throws what `other` gives where another is held. */

@@ -10,8 +10,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { APART_MS, clay, clayOutput } from '../helpers';
 
-/** A package that runs `load` as it loads and whose calls run `create`, `plan` and `validate`, with `later` to run code outside any of them. */
-const providerPackage = ({ load = '', create = '', plan = '', validate = '' }) => `
+/** A package that runs `load` as it loads, has `more` beside its calls, and whose calls run the rest, with `later` to run code outside any of them. */
+const providerPackage = ({ load = '', create = '', plan = '', validate = '', read = '', more = '' }) => `
 ${load}
 const later = (run, ms = 100) => setTimeout(run, ms);
 const ended = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -24,13 +24,14 @@ module.exports = (kit) => {
     getSchema: async () => schema,
     validate: async () => { ${validate} },
     plan: async (type, request) => { ${plan} return kit.planFromSchema(schema, request); },
-    read: async (type, prior) => prior,
+    read: async (type, prior) => { ${read} return prior; },
     getDataSourceSchema: async () => ({}),
     validateDataSource: async () => {},
     readDataSource: async () => ({}),
     create: async (type, { config }) => { ${create} return { ...config, id: 'disk' }; },
     update: async (type, { prior, config }) => ({ ...prior, ...config }),
     delete: async () => {},
+    ${more}
   };
 };`;
 
@@ -93,6 +94,53 @@ describe('a package', () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
+  it.each([
+    ['an aggregate error with no message', "new AggregateError([new Error('eu: 503'), 'us: 504'])", 'eu: 503; us: 504'],
+    ['an error with no message', 'new RangeError()', 'RangeError'],
+  ])('%s of a call says what failed', async (_title, thrown, told) => {
+    await install(ONE, { create: `throw ${thrown};` });
+
+    expect(await start('apply', '--yes')).toBe(1);
+    expect(stderr).toContain(`cloud_disk.a: ${told}\n`);
+  });
+
+  describe('with an error that has no message says what failed', () => {
+    const SILENT = 'throw new RangeError();';
+    const RENAMED = ONE.replace('"a"', '"b"');
+
+    it('where a call for a block throws it', async () => {
+      await install(ONE, { plan: SILENT });
+
+      expect(await start('plan')).toBe(1);
+      expect(stderr).toContain('Planning failed: RangeError\n\n  on main.clay line 4');
+    });
+
+    it('where a read throws it', async () => {
+      await install(ONE, {});
+      await clayOutput(dir, 'apply', '--yes');
+      await install(ONE, { read: SILENT });
+
+      expect(await start('plan')).toBe(1);
+      expect(stderr).toContain('cloud_disk.a: RangeError\n');
+    });
+
+    it('where identifying what the plan destroys throws it', async () => {
+      await install(ONE, {});
+      await clayOutput(dir, 'apply', '--yes');
+      await install(RENAMED, { more: `identify: async (type, values) => { if (values.id === 'disk') ${SILENT} },` });
+
+      expect(await start('plan')).toBe(1);
+      expect(stderr).toContain('cloud_disk.a: RangeError\n');
+    });
+
+    it('where configuring the provider throws it', async () => {
+      await install(ONE, { more: `configure: async () => { ${SILENT} },` });
+
+      expect(await start('plan')).toBe(1);
+      expect(stderr).toContain('provider "cloud": RangeError\n');
+    });
+  });
+
   describe('with an error outside any call a command waits for', () => {
     it.each([
       ['thrown by a timer', THROWS],
@@ -120,6 +168,14 @@ describe('a package', () => {
       expect(stderr).toContain(`${OUTSIDE} ${told}\n`);
       expect(await held()).toBe('cloud_disk.a\n');
       expect(await locked()).toBe(false);
+    });
+
+    it('shows what an aggregate error holds', async () => {
+      await install(ONE, { create: "later(() => { throw new AggregateError([new Error('eu: 503'), 'us: 504'], 'every region failed'); }); await ended(500);" });
+
+      expect(await start('apply', '--yes')).toBe(1);
+      expect(stderr).toContain(`${OUTSIDE} AggregateError: every region failed`);
+      expect(stderr).toContain('It holds: eu: 503; us: 504\n');
     });
 
     it('is told once, however often it comes', async () => {

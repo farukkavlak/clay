@@ -1,12 +1,11 @@
 import { Provider, Provisioner, Schema } from '@clay/provider';
-import { emptyState, Resource, State } from '@clay/core';
+import { emptyState, reasonOf, Resource, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { Statement } from '@clay/parser';
 import { outputChanges, plan, Plan, VariableInput } from '@clay/planner';
 import { DEFAULT_WORKSPACE, StateManager } from '@clay/state';
 
 import { checkApplyOrder } from './plan/applyGraph';
-import { asError } from './asError';
 import { GraphNode } from './graph/nodes';
 import { DesiredState } from './plan/DesiredStateBuilder';
 import { Walk } from './plan/PlanReader';
@@ -213,7 +212,7 @@ export class Orchestrator {
       checkRead(resource.resourceType, schema, held);
       return held;
     } catch (error) {
-      throw new Error(`${key}: ${asError(error).message}`, { cause: error });
+      throw new Error(`${key}: ${reasonOf(error)}`, { cause: error });
     }
   }
 

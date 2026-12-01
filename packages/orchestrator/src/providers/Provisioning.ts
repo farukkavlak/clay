@@ -1,9 +1,8 @@
 import { AttributePath } from '@clay/provider';
-import { DestroyProvisioner } from '@clay/core';
+import { DestroyProvisioner, reasonOf } from '@clay/core';
 import { ProvisionerBlock } from '@clay/parser';
 
 import { conformed, SchemaMismatch } from '../values/conformValues';
-import { asError } from '../asError';
 import { Context } from '../keys';
 import { hidingReason } from './providerResult';
 import { Limit } from './Limit';
@@ -76,7 +75,7 @@ export class Provisioning {
       );
     } catch (error) {
       // Whatever it throws, the step failed, and the message says which one.
-      const { message } = asError(error);
+      const message = reasonOf(error);
       throw new ProvisionerFailed(hidden ? message : `${type} failed: ${message}`, { cause: error });
     }
   }

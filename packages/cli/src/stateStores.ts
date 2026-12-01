@@ -1,9 +1,9 @@
+import { reasonOf } from '@clay/core';
 import { ConfigFiles, rootPackages } from '@clay/orchestrator';
 import { BackendBlock, ConfigError, Label } from '@clay/parser';
 import { kit, NoAnswer } from '@clay/provider';
 import { PackageStores } from '@clay/state';
 
-import { reasonOf } from './printable';
 import { loadPackage, namedIn, packageWithClay, WantedPackage } from './providerPackages';
 import { NeverEnded, unlessStuck } from './unlessStuck';
 

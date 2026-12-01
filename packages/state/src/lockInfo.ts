@@ -1,3 +1,4 @@
+import { reasonOf } from '@clay/core';
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 
@@ -115,11 +116,10 @@ export interface LeftLock {
 }
 
 function leftMessage(cause: unknown, { id, workspace, movedFrom }: LeftLock): string {
-  const why = cause instanceof Error ? cause.message : String(cause);
-  if (cause instanceof LockNotHere) return why;
+  if (cause instanceof LockNotHere) return cause.message;
 
   const once = movedFrom === undefined ? '' : `, once the configuration keeps the state in ${movedFrom} again`;
-  return `${why}. If it is still held, ${forceUnlockWith(id, workspace)}${once}`;
+  return `${reasonOf(cause)}. If it is still held, ${forceUnlockWith(id, workspace)}${once}`;
 }
 
 /** A release that failed, so the lock may still be held; the backend's error is its cause. */

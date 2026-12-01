@@ -1,10 +1,9 @@
 import { AttributePath, Identity } from '@clay/provider';
-import { Address, inAddressOrder, State } from '@clay/core';
+import { Address, inAddressOrder, reasonOf, State } from '@clay/core';
 import { spell } from '@clay/parser';
 import { PlanAction } from '@clay/planner';
 
 import { append } from '../append';
-import { asError } from '../asError';
 import { ConfiguredResource } from '../plan/DesiredStateBuilder';
 import { withPlace } from '../place';
 import { hidingReason } from '../providers/providerResult';
@@ -54,7 +53,7 @@ async function asking(
   }
 }
 
-const named = (address: string) => (error: unknown) => new Error(`${address}: ${asError(error).message}`, { cause: error });
+const named = (address: string) => (error: unknown) => new Error(`${address}: ${reasonOf(error)}`, { cause: error });
 
 function goingIn(actions: PlanAction[], state: State): Going[] {
   return actions.flatMap<Going>((action) => {

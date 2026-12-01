@@ -1,3 +1,4 @@
+import { reasonOf } from '@clay/core';
 import { ConfigFiles, Orchestrator, rootPackages } from '@clay/orchestrator';
 import { ConfigError, NamedPackage } from '@clay/parser';
 import { kit, Provider, ProviderPackage } from '@clay/provider';
@@ -7,7 +8,6 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { refuseExit } from './exit';
-import { reasonOf } from './printable';
 import { unlessStuck } from './unlessStuck';
 
 /** A provider's function from its package, not called yet. */

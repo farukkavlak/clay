@@ -13,7 +13,7 @@ describe('asError', () => {
   it.each([
     ['text', 'refused', 'refused'],
     ['another value', { code: 5 }, '{ code: 5 }'],
-    ['an error with a message that is no text', Object.assign(new Error('x'), { message: 5 }), 'an error that cannot be read'],
+    ['an error with a message that is no text', Object.assign(new Error('x'), { message: 5 }), 'Error'],
     [
       'an error whose message cannot be read',
       Object.defineProperty(new Error('x'), 'message', {

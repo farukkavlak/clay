@@ -1,9 +1,8 @@
 import { AttributePath, Provider, Schema } from '@clay/provider';
-import { ModuleAddress, Resource } from '@clay/core';
+import { ModuleAddress, reasonOf, Resource } from '@clay/core';
 import { PlanAction } from '@clay/planner';
 import { AttributeValue, ProviderBlock, spell, spellProvider } from '@clay/parser';
 
-import { asError } from '../asError';
 import { providerKey } from '../keys';
 import { tryAt, withPlace } from '../place';
 import { conformed, nameProblem, namesOf, writtenAt } from '../values/conformValues';
@@ -56,7 +55,7 @@ export class ProviderInstances {
     } catch (error) {
       // A hidden reason already names the provider.
       if (sensitive.length > 0) throw error;
-      throw new Error(`${type}: ${asError(error).message}`, { cause: error });
+      throw new Error(`${type}: ${reasonOf(error)}`, { cause: error });
     }
 
     this.configured.set(providerKey(name, alias), provider);

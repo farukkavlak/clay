@@ -180,7 +180,7 @@ describe('a backend on a store of a package', () => {
 
   it.each([
     ['an error with no message', Object.assign(new TypeError('x'), { message: '' }), 'TypeError'],
-    ['what is no error', 'no cloud', "'no cloud'"],
+    ['what is no error', 'no cloud', 'no cloud'],
     ['nothing', undefined, 'undefined'],
   ])('says what it can of %s the store throws', (_title, thrown, message) => {
     const open = (): TextStore => {

@@ -368,6 +368,35 @@ describe('a state kept in a store of a package', () => {
     expect(await errorOf('plan')).toContain('The lock could not be released: {');
   });
 
+  it.each([
+    ['its message and what it holds', "new AggregateError([new Error('eu: 503'), 'us: 504'], 'every region failed')", 'every region failed: eu: 503; us: 504'],
+    ['what it holds, where it has no message', "new AggregateError([new Error('eu: 503'), new Error('us: 504')])", 'eu: 503; us: 504'],
+    ['its message, where it holds nothing', "new AggregateError([], 'cloud down')", 'cloud down'],
+    ['its name, where it says nothing', 'new AggregateError([])', 'AggregateError'],
+    ['its message, where what it holds is no list', "Object.assign(new AggregateError([], 'cloud down'), { errors: 'ab' })", 'cloud down'],
+    ['its message, where it holds itself', "(() => { const all = new AggregateError([], 'cloud down'); all.errors = [all]; return all; })()", 'cloud down: cloud down'],
+  ])('that throws an aggregate error fails the command with %s', async (_title, thrown, told) => {
+    await installWith(`get: async () => { throw ${thrown}; },`);
+
+    expect(await errorOf('init')).toBe(`Failed to initialize Clay in this directory: ${told}\n`);
+  });
+
+  it('that throws an error with no message as a lock is released has its name printed', async () => {
+    await installWith();
+    await codeOf('init');
+    await installWith('deleteVersion: async () => { throw new RangeError(); },');
+
+    expect(await errorOf('plan')).toContain('The lock could not be released: RangeError. If it is still held, run clay force-unlock');
+  });
+
+  it('that throws an error with no message as a lock is taken has its name printed', async () => {
+    await installWith();
+    await codeOf('init');
+    await installWith('putIfAbsent: async () => { throw new RangeError(); }, get: async () => { throw new Error("403"); },');
+
+    expect(await errorOf('plan')).toContain('RangeError. Cloud may hold lock');
+  });
+
   it('that throws what is no error fails the command with what it threw', async () => {
     await installWith('get: async () => { throw "no such cloud"; },');
 

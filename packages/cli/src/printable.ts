@@ -1,5 +1,4 @@
-import { jsonText, NAME } from '@clay/core';
-import { inspect } from 'node:util';
+import { heldReasons, jsonText, NAME, readable, reasonOf } from '@clay/core';
 
 // C0 but tab and line feed, DEL, C1, and the direction marks and controls that make a line show other than it is.
 // eslint-disable-next-line no-control-regex -- matching control characters is what this is for.
@@ -14,26 +13,19 @@ export function printable(text: string): string {
   });
 }
 
-/** Reading what code from outside Clay threw may run more of that code, so it may throw anything again. */
-function readable(read: () => unknown): string {
-  try {
-    const text = read();
-    return typeof text === 'string' ? text : inspect(text);
-  } catch {
-    return 'an error that cannot be read';
-  }
+/** Where an error was thrown, with what it says, or undefined where that is not known. */
+const stackIn = (error: unknown) => (error instanceof Error && typeof error.stack === 'string' ? error.stack : undefined);
+
+/** What was thrown says, with where it was thrown, where that is known. A stack leaves out what an aggregate error holds. */
+export function stackOf(error: unknown): string {
+  return readable(() => {
+    const stack = stackIn(error);
+    if (stack === undefined) return reasonOf(error);
+
+    const held = heldReasons(error);
+    return held === undefined ? stack : `${stack}\nIt holds: ${held}`;
+  });
 }
-
-function reason(error: unknown): unknown {
-  if (!(error instanceof Error)) return error;
-  return typeof error.message === 'string' && error.message !== '' ? error.message : error.name;
-}
-
-/** What was thrown says; anything may be thrown by code from outside Clay. */
-export const reasonOf = (error: unknown): string => readable(() => reason(error));
-
-/** The same with where it was thrown, where that is known. */
-export const stackOf = (error: unknown): string => readable(() => (error instanceof Error && typeof error.stack === 'string' ? error.stack : reason(error)));
 
 /** What an error says, printable. */
 export function messageOf(error: unknown): string {

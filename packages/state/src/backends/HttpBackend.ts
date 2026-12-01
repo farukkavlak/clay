@@ -1,4 +1,4 @@
-import { emptyState, State, WrittenState } from '@clay/core';
+import { emptyState, reasonOf, State, WrittenState } from '@clay/core';
 import { NoAnswer } from '@clay/provider';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -223,7 +223,7 @@ export class HttpBackend implements StateBackend {
       await this.unlock(id);
     } catch (error) {
       // Whatever stopped the release, the lock taken to ask may still be held.
-      const why = error instanceof Error ? error.message : String(error);
+      const why = reasonOf(error);
       const left = `the one taken to ask could not be released (${why}); if it is still held, ${forceUnlockWith(id)}`;
       throw new Error(`No lock was held at ${this.settings.lockAddress.href}, and ${left}`, { cause: error });
     }

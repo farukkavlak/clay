@@ -522,8 +522,10 @@ change each.
       the lock; one that failed first did not say a lock was left. Both name the lock and the
       `clay force-unlock` that frees it now, and, where `init` moved the state, the place the
       lock is at
-- [ ] An `AggregateError` a package throws loses its message: `describeError` prints what it
-      holds, nothing where it holds nothing, and fails where that is not a list or holds itself
+- [x] An `AggregateError` a package threw lost its message: what it held was printed, nothing
+      where it held nothing, and Clay failed where that was no list or held itself. An error
+      with no message left a blank, as in `Apply failed: cloud_disk.a: `. Each says its message
+      and what it holds now, or its name
 
 ## 1. Language
 
