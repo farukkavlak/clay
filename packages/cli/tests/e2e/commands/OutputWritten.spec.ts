@@ -49,15 +49,18 @@ describe('a command whose output is read slowly', () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
-  it('writes the whole plan before it exits 2', async () => {
+  it.each([
+    [0, []],
+    [2, ['--detailed-exitcode']],
+  ])('writes the whole plan before it exits %i', async (expected, flags) => {
     await configure(`resource "local_file" "a" {\n  path    = "./a.txt"\n  content = "${'x'.repeat(LONG)}"\n}\n`);
     await clayOutput(dir, 'init');
 
-    const { read, code } = await readSlowly('stdout', 'plan', '--detailed-exitcode');
+    const { read, code } = await readSlowly('stdout', 'plan', ...flags);
 
     expect(read).toContain('x'.repeat(LONG));
     expect(read).toContain('Plan: 1 to add');
-    expect(code).toBe(2);
+    expect(code).toBe(expected);
   });
 
   it.each([

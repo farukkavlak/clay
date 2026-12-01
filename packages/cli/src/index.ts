@@ -49,14 +49,17 @@ for (const output of [process.stdout, process.stderr])
 // An unhandled rejection comes here too. Not a listener: one of a package that throws would end the process.
 process.setUncaughtExceptionCaptureCallback(onBackgroundError);
 
+/** Exits when the command is done, whatever a package left open. */
 async function run(): Promise<void> {
+  let code = 0;
   try {
     await program.parseAsync();
   } catch (error) {
     if (!(error instanceof CommanderError)) throw error;
 
-    await exitWritten(error.exitCode);
+    code = error.exitCode;
   }
+  await exitWritten(code);
 }
 
 // eslint-disable-next-line unicorn/prefer-top-level-await -- this file is compiled to CommonJS, which has none

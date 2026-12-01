@@ -311,6 +311,8 @@ each block means.
    registration is never configured: it gives the name, the types and the schemas, and
    checks every block with `validate`. `clay validate` asks only that one, so it needs no
    credentials.
+3. Await all the work of a call before it ends. Clay exits when the command is done and
+   does not wait for a timer, a connection or other work a package left running.
 
 ## Develop
 

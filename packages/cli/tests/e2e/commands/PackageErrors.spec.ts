@@ -289,4 +289,34 @@ describe('a package', () => {
       expect(await locked()).toBe(false);
     });
   });
+
+  describe('that leaves something open', () => {
+    const TIMER = 'setInterval(() => {}, 1000);';
+    const SOCKET = "require('node:net').createServer().listen(0);";
+    const INPUT = 'process.stdin.resume();';
+
+    it.each([
+      ['a timer as it loads', 'validate', { load: TIMER }],
+      ['a timer as it loads', 'plan', { load: TIMER }],
+      ['a timer as it loads', 'apply --yes', { load: TIMER }],
+      ['a timer as it loads', 'destroy --yes', { load: TIMER }],
+      ['a timer in a call', 'validate', { validate: TIMER }],
+      ['a socket as it loads', 'validate', { load: SOCKET }],
+      ['a socket in a call', 'apply --yes', { create: SOCKET }],
+      ['the input', 'validate', { load: INPUT }],
+    ])('%s, lets %s exit once it is done', async (_title, command, calls) => {
+      await install(ONE, calls);
+
+      expect(await start(...command.split(' '))).toBe(0);
+      expect(await locked()).toBe(false);
+    });
+
+    it('is not waited for, and what the run made is in the state', async () => {
+      await install(ONE, { create: TIMER });
+
+      expect(await start('apply', '--yes')).toBe(0);
+      expect(stdout).toContain('Apply complete!');
+      expect(await held()).toBe('cloud_disk.a\n');
+    });
+  });
 });

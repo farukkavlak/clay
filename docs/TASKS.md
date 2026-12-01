@@ -505,8 +505,8 @@ change each.
 - [x] A command that exited other than 0 lost what a slow reader of a pipe had not taken yet:
       `clay plan --detailed-exitcode | less` ended in the middle of a long plan. Now it writes
       everything before it exits
-- [ ] A provider package that leaves a timer or a socket open keeps a finished command from
-      exiting
+- [x] A provider package that left a timer or a socket open kept a finished command from
+      exiting. Now a command exits when it is done, and its output is written first
 - [x] The lock a killed `workspace new` left could not be released, and the one of a
       workspace that is not selected only with `CLAY_WORKSPACE`, which nothing said. Now the
       error names the workspace, and `clay force-unlock` takes one that has no state
