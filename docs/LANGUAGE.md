@@ -985,10 +985,10 @@ runs on the backend in the files it carries.
 
 `clay init` takes the block and remembers every setting of it, defaults filled in, in
 `.clay/backend.json`. That file belongs to one checkout and stays out of version control. It
-refuses a directory that does not exist, and makes none. Every command but `validate` then
-refuses a configuration that names another place than `init` took, a removed block too, or
-the same place with another setting, and says to run `clay init`. With no
-block and no record the state is the default file, and no `init` is needed.
+refuses a directory that does not exist, and makes none. Every command but `validate` and
+`force-unlock` then refuses a configuration that names another place than `init` took, a
+removed block too, or the same place with another setting, and says to run `clay init`. With
+no block and no record the state is the default file, and no `init` is needed.
 
 `clay init` takes the lock while it writes the first state. Where the block names another
 place and the old one holds a state, `init` takes the lock of both, asks, and copies the
@@ -999,6 +999,11 @@ both locks and changes nothing. The old state is left as it was.
 same one, as an `init` stopped after the copy leaves it, `init` takes it as it is. A
 `.journal` with no state beside it is refused, and `init` names it to remove. Two
 addresses on one server that share a lock address are moved under that one lock.
+
+A killed `init` leaves the locks it took. `clay force-unlock` looks for the lock at the place
+the configuration names, then at the one `init` took before, and releases it where it finds
+its id. Where the first place cannot be asked, it looks at the second all the
+same, says what failed and exits 1.
 
 ## Workspaces
 
@@ -1020,7 +1025,8 @@ objects stay where they are with no state that tracks them.
 
 The selected name is kept in `.clay/workspace`, and with no such file it is `default`.
 `plan`, `apply`, `destroy`, `output`, `state` and `force-unlock` run on the selected
-workspace. `init` and `validate` do not read the selection. A selected named workspace
+workspace. `init` and `validate` do not read the selection. Where the backend keeps one state,
+`force-unlock` releases its lock whichever workspace is selected. A selected named workspace
 that has no state is refused, so a typo never starts from an empty state. So is one
 deleted while a run waited for its lock, which the run would write back. Only
 `force-unlock` takes a workspace with no state, because a killed `workspace new` leaves a

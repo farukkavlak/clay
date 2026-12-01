@@ -507,8 +507,10 @@ change each.
 - [x] The lock a killed `workspace new` left could not be released, and the one of a
       workspace that is not selected only with `CLAY_WORKSPACE`, which nothing said. Now the
       error names the workspace, and `clay force-unlock` takes one that has no state
-- [ ] The locks a killed `init` left cannot be released where it took a backend for the first
-      time or moved a state. `init` names `clay force-unlock`, which says to run `clay init`
+- [x] The locks a killed `init` left could not be released where it took a backend for the
+      first time or moved a state. `init` named `clay force-unlock`, which said to run
+      `clay init`. Now `force-unlock` looks at the place the configuration names, then at the
+      one `init` took before
 
 ## 1. Language
 

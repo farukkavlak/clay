@@ -46,7 +46,7 @@ export interface StateBackend {
   /** Releases the lock taken with `id`, and no other. */
   unlock(id: string): Promise<void>;
 
-  /** Releases lock `id` whatever run took it, for one that is gone. Throws where no lock is held, or another one. */
+  /** Releases lock `id` whatever run took it, for one that is gone. Throws `LockNotHere` where no lock is held, or another one. */
   forceUnlock(id: string): Promise<void>;
 
   /** The backend of workspace `name`, the same whichever workspace it is called on. Absent where the backend keeps a single state. */

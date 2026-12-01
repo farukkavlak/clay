@@ -90,11 +90,19 @@ export class StateLocked extends Error {
   }
 }
 
-export const noLockAt = (location: string) => new Error(`No lock is held at ${location}`);
+/** The lock to release is not at the place asked. */
+export class LockNotHere extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'LockNotHere';
+  }
+}
 
-export function otherLockAt(location: string, holder: LockInfo | undefined, id: string): Error {
+export const noLockAt = (location: string) => new LockNotHere(`No lock is held at ${location}`);
+
+export function otherLockAt(location: string, holder: LockInfo | undefined, id: string): LockNotHere {
   const held = holder ? `lock ${holder.id}` : 'a lock that names no run';
-  return new Error(`${location} holds ${held}, not ${id}, so it is left in place`);
+  return new LockNotHere(`${location} holds ${held}, not ${id}, so it is left in place`);
 }
 
 /** A release that failed, so the lock may still be held; the backend's error is its cause. */

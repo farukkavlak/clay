@@ -1,5 +1,6 @@
 import { ConfigFiles, rootBackend } from '@clay/orchestrator';
-import { backendFrom, checkBackend, currentWorkspace, DEFAULT_WORKSPACE, namedWorkspace, StateBackend, workspaceBackend } from '@clay/state';
+import { backendFrom, checkBackend, currentWorkspace, DEFAULT_WORKSPACE, rememberedBackend, StateBackend, workspaceBackend } from '@clay/state';
+import { isDeepStrictEqual } from 'node:util';
 
 /** The backend the root configuration names, not held to what `init` took: for `validate`, and for `init` itself. */
 export function namedBackend(cwd: string, files: ConfigFiles): StateBackend {
@@ -32,12 +33,24 @@ export async function stateFile(cwd: string, files: ConfigFiles): Promise<StateB
   return backend;
 }
 
-/** Where the lock of the workspace this command runs on is, which a run may have left with no state beside it. */
-export function lockedBackend(cwd: string, files: ConfigFiles): StateBackend {
-  const workspace = currentWorkspace(cwd, process.env);
-  const backend = checkedBackend(cwd, files);
+/** A backend that keeps one state has one lock, whichever workspace is selected. */
+const inSelected = (backend: StateBackend, workspace: string) => (workspace === DEFAULT_WORKSPACE ? backend : (backend.workspace?.(workspace) ?? backend));
 
-  return workspace === DEFAULT_WORKSPACE ? backend : namedWorkspace(backend, workspace);
+/**
+ * Where a lock of the workspace this command runs on may be, whether its state exists or not: the place the configuration names, then the one
+ * `init` took before, undefined where that is the same. A killed `init` may have left a lock at each.
+ */
+export function lockPlaces(cwd: string, files: ConfigFiles): (() => StateBackend | undefined)[] {
+  const workspace = currentWorkspace(cwd, process.env);
+  const configured = namedBackend(cwd, files);
+
+  return [
+    () => inSelected(configured, workspace),
+    () => {
+      const before = rememberedBackend(cwd, process.env);
+      return isDeepStrictEqual(before.choice, configured.choice) ? undefined : inSelected(before, workspace);
+    },
+  ];
 }
 
 /** Nothing on the default workspace, so a directory that uses none reads as it did. */
