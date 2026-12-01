@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -319,6 +320,33 @@ describe('clay workspace', () => {
     expect(stdout).toContain(`Move the states of workspaces "dev", "default" in "clay.state.json" (local) to "${path.join('there', 'state.json')}" (local)?`);
     await expect(fs.readdir(path.join(dir, 'there'))).resolves.toEqual([]);
     await expect(fs.readdir(path.join(dir, '.clay'))).resolves.toEqual(['workspace']);
+  });
+
+  it.each<[NodeJS.Signals, number]>([
+    ['SIGINT', 130],
+    ['SIGTERM', 143],
+  ])('init leaves nothing at the new place on %s at the question', async (signal, exitCode) => {
+    for (const name of ['dev', 'pr-12']) await run('workspace', 'new', name);
+    await fs.mkdir(path.join(dir, 'there'));
+    await fs.writeFile(path.join(dir, 'main.clay'), `clay {\n  backend "local" {\n    path = "there/state.json"\n  }\n}\n${FILE}`, 'utf8');
+    const child = spawn('node', [clay, 'init'], { cwd: dir });
+    let output = '';
+    child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
+    child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()));
+    const ended = once(child, 'close');
+    while (!output.includes('Only "yes" is accepted') && child.exitCode === null) await sleep(20);
+    let made: string[];
+    try {
+      made = await fs.readdir(path.join(dir, 'there', 'clay.workspaces'));
+    } finally {
+      child.kill(signal);
+    }
+
+    const [code] = await ended;
+    expect(made).toEqual(['dev', 'pr-12']);
+    expect(code).toBe(exitCode);
+    expect(output).toContain('Interrupted. Nothing was written.');
+    await expect(fs.readdir(path.join(dir, 'there'))).resolves.toEqual([]);
   });
 
   it('select runs the commands that follow on the workspace it names', async () => {

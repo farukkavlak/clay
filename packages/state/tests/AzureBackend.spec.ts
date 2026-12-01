@@ -464,7 +464,6 @@ describe('a state kept in Azure Blob storage', () => {
       put('env/state.json');
 
       await named().remove();
-      await named().prune();
 
       expect(server.text(`state/${DEV}`)).toBeUndefined();
       expect(server.text(`state/${DEV}.lock`)).toBe('held');

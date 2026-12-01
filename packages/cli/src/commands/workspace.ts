@@ -110,9 +110,7 @@ async function deleteWorkspace(cwd: string, files: ConfigFiles, name: string, op
   if (!(await named.exists())) throw missing(name);
   const manager = new StateManager(named, lockWait(options.lockTimeout));
 
-  const code = await releasedAfter(manager, () => deletedUnderLock(named, manager, name, options.force ?? false));
-  await named.prune();
-  return code;
+  return releasedAfter(manager, () => deletedUnderLock(named, manager, name, options.force ?? false));
 }
 
 async function list(cwd: string, files: ConfigFiles): Promise<number> {

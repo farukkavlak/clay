@@ -517,7 +517,6 @@ describe('a state kept in S3', () => {
       put('env/state.json');
 
       await named().remove();
-      await named().prune();
 
       expect(server.text(`bucket/${DEV}`)).toBeUndefined();
       expect(server.text(`bucket/${DEV}.lock`)).toBe('held');

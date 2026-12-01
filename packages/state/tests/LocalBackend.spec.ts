@@ -8,6 +8,12 @@ import { newLockInfo } from '../src';
 import { LocalBackend } from '../src/backends/LocalBackend';
 import { emptySeen } from './emptySeen';
 
+/** Steps inside a lock, for a test to act as another run between them. */
+interface Inside {
+  lockText(): Promise<string | undefined>;
+  makeFolder(): Promise<void>;
+}
+
 describe('LocalBackend', () => {
   let dir: string;
 
@@ -17,16 +23,17 @@ describe('LocalBackend', () => {
     await fs.writeFile(path.join(dir, folder, file), '', 'utf8');
   };
 
+  const lockInfo = { id: 'run', operation: 'plan', who: 'me', host: 'here', pid: 1, created: 'now' };
   /** The folder of workspace `dev`. */
   const devFolder = () => path.join(dir, 'clay.workspaces', 'dev');
   /** Workspace `dev` with a state, a backup, a journal and a held lock. */
   const writtenDev = async () => {
     const backend = new LocalBackend(dir).workspace('dev');
-    await backend.prepare();
+    await fs.mkdir(devFolder(), { recursive: true });
     await backend.write({ ...emptyState(), lineage: 'dev' });
     await backend.append('line\n');
     await fs.writeFile(`${backend.location}.bak`, 'before', 'utf8');
-    await fs.writeFile(`${backend.location}.lock`, 'held', 'utf8');
+    await fs.writeFile(`${backend.location}.lock`, JSON.stringify(lockInfo), 'utf8');
     return backend;
   };
 
@@ -60,8 +67,6 @@ describe('LocalBackend', () => {
   });
 
   describe('a named workspace', () => {
-    const lockInfo = { id: 'run', operation: 'plan', who: 'me', host: 'here', pid: 1, created: 'now' };
-
     it('keeps its state in a folder of its own beside the default state', () => {
       expect(new LocalBackend(dir).workspace('dev').location).toBe(path.join(dir, 'clay.workspaces', 'dev', 'clay.state.json'));
     });
@@ -97,11 +102,11 @@ describe('LocalBackend', () => {
       await expect(fs.readdir(path.join(dir, 'clay.workspaces', 'dev'))).resolves.toEqual(['clay.state.json', 'clay.state.json.lock']);
     });
 
-    it('refuses its lock once its state is gone, and leaves no lock', async () => {
-      await fs.mkdir(path.join(dir, 'clay.workspaces', 'dev'), { recursive: true });
+    it('refuses its lock once its state is gone, and leaves no lock and no folder', async () => {
+      await fs.mkdir(devFolder(), { recursive: true });
 
       await expect(new LocalBackend(dir).workspace('dev').lock(lockInfo)).rejects.toThrow('Workspace "dev" does not exist');
-      await expect(fs.readdir(path.join(dir, 'clay.workspaces', 'dev'))).resolves.toEqual([]);
+      await expect(fs.readdir(dir)).resolves.toEqual([]);
     });
 
     it('refuses to read a state that is gone, rather than read it as empty', async () => {
@@ -153,25 +158,108 @@ describe('LocalBackend', () => {
       ]);
     });
 
-    it('has its folder made by prepare, so its state can be written', async () => {
-      const backend = new LocalBackend(dir).workspace('dev');
-      await backend.prepare();
+    it('has no folder while it is only prepared', async () => {
+      await new LocalBackend(dir).workspace('dev').prepare();
 
-      await expect(backend.writeIfAbsent({ ...emptyState(), lineage: 'dev' })).resolves.toBe(true);
+      await expect(fs.readdir(dir)).resolves.toEqual([]);
     });
 
-    it('is prepared again with nothing changed', async () => {
+    it('has its folders cleared with its lock where no state was written', async () => {
       const backend = new LocalBackend(dir).workspace('dev');
       await backend.prepare();
-      await backend.write({ ...emptyState(), lineage: 'dev' });
-      await backend.prepare();
+      await backend.lock(lockInfo);
 
-      await expect(fs.readdir(path.join(dir, 'clay.workspaces', 'dev'))).resolves.toEqual(['clay.state.json']);
+      await backend.unlock(lockInfo.id);
+
+      await expect(fs.readdir(dir)).resolves.toEqual([]);
+    });
+
+    it('has its folders cleared where the lock was removed by hand', async () => {
+      const backend = new LocalBackend(dir).workspace('dev');
+      await backend.prepare();
+      await backend.lock(lockInfo);
+      await fs.rm(`${backend.location}.lock`);
+
+      await backend.unlock(lockInfo.id);
+
+      await expect(fs.readdir(dir)).resolves.toEqual([]);
+    });
+
+    it('has its folders cleared where the lock could not be taken', async () => {
+      const backend = new LocalBackend(dir).workspace('dev');
+      await backend.prepare();
+      await fs.mkdir(devFolder(), { recursive: true });
+      await fs.chmod(devFolder(), 0o555);
+
+      await expect(backend.lock(lockInfo)).rejects.toThrow('EACCES');
+      await expect(fs.readdir(dir)).resolves.toEqual([]);
+    });
+
+    it('is locked where another run clears the folder before the lock is in it', async () => {
+      const backend = new LocalBackend(dir).workspace('dev');
+      await backend.prepare();
+      vi.spyOn(backend as unknown as Inside, 'makeFolder').mockResolvedValueOnce();
+
+      await backend.lock(lockInfo);
+
+      await expect(fs.readdir(devFolder())).resolves.toEqual(['clay.state.json.lock']);
+    });
+
+    it('is refused its lock where the folder is cleared each time it is made', async () => {
+      const backend = new LocalBackend(dir).workspace('dev');
+      await backend.prepare();
+      const making = vi.spyOn(backend as unknown as Inside, 'makeFolder').mockResolvedValue();
+
+      await expect(backend.lock(lockInfo)).rejects.toThrow('ENOENT');
+      expect(making).toHaveBeenCalledTimes(10);
+    });
+
+    it('has its lock released where its empty folder cannot be removed', async () => {
+      const backend = new LocalBackend(dir).workspace('dev');
+      await backend.prepare();
+      await backend.lock(lockInfo);
+      await fs.chmod(path.dirname(devFolder()), 0o555);
+
+      try {
+        await backend.unlock(lockInfo.id);
+      } finally {
+        await fs.chmod(path.dirname(devFolder()), 0o755);
+      }
+      await expect(fs.readdir(devFolder())).resolves.toEqual([]);
+    });
+
+    it('has its lock released where another run clears the folder once the lock is out of it', async () => {
+      const backend = new LocalBackend(dir).workspace('dev');
+      await backend.prepare();
+      await backend.lock(lockInfo);
+      vi.spyOn(backend as unknown as Inside, 'lockText').mockImplementationOnce(async () => {
+        await fs.rm(devFolder(), { recursive: true });
+        return JSON.stringify(lockInfo);
+      });
+
+      await expect(backend.unlock(lockInfo.id)).resolves.toBeUndefined();
+      await expect(fs.readdir(dir)).resolves.toEqual([]);
+    });
+
+    it('has its lock released where its folder is a link', async () => {
+      const elsewhere = path.join(dir, 'elsewhere');
+      await fs.mkdir(elsewhere);
+      await fs.mkdir(path.dirname(devFolder()));
+      await fs.symlink(elsewhere, devFolder());
+      const backend = new LocalBackend(dir).workspace('dev');
+      await backend.write({ ...emptyState(), lineage: 'dev' });
+      await backend.lock(lockInfo);
+
+      await backend.unlock(lockInfo.id);
+
+      await expect(fs.readdir(elsewhere)).resolves.toEqual(['clay.state.json']);
     });
 
     it('makes no folder the default state does not have', async () => {
-      await new LocalBackend(dir, 'kept/app.json').prepare();
+      const backend = new LocalBackend(dir, 'kept/app.json');
+      await backend.prepare();
 
+      await expect(backend.lock(lockInfo)).rejects.toThrow('ENOENT');
       await expect(fs.readdir(dir)).resolves.toEqual([]);
     });
   });
@@ -186,12 +274,11 @@ describe('LocalBackend', () => {
       await expect(fs.readdir(devFolder())).resolves.toEqual(['clay.state.json.lock']);
     });
 
-    it('has its folders pruned once the lock is released', async () => {
+    it('has its folders cleared with its lock', async () => {
       const backend = await writtenDev();
       await backend.remove();
-      await fs.rm(`${backend.location}.lock`);
 
-      await backend.prune();
+      await backend.unlock(lockInfo.id);
 
       await expect(fs.readdir(dir)).resolves.toEqual([]);
     });
@@ -200,16 +287,17 @@ describe('LocalBackend', () => {
       const backend = await writtenDev();
       await fs.mkdir(path.join(dir, 'clay.workspaces', 'test'));
       await backend.remove();
+      await fs.writeFile(path.join(devFolder(), 'kept.txt'), '', 'utf8');
 
-      await backend.prune();
+      await backend.unlock(lockInfo.id);
 
-      await expect(fs.readdir(devFolder())).resolves.toEqual(['clay.state.json.lock']);
-      await fs.rm(`${backend.location}.lock`);
-      await backend.prune();
+      await expect(fs.readdir(devFolder())).resolves.toEqual(['kept.txt']);
+      await fs.rm(path.join(devFolder(), 'kept.txt'));
+      await expect(backend.lock(lockInfo)).rejects.toThrow('Workspace "dev" does not exist');
       await expect(fs.readdir(path.join(dir, 'clay.workspaces'))).resolves.toEqual(['test']);
     });
 
-    it('is never the default state, whose folder is not pruned', async () => {
+    it('is never the default state, whose folder is not cleared', async () => {
       const backend = new LocalBackend(dir, 'kept/app.json');
       await fs.mkdir(path.join(dir, 'kept'));
       await backend.write({ ...emptyState(), lineage: 'lineage' });
@@ -217,7 +305,8 @@ describe('LocalBackend', () => {
       await expect(backend.remove()).rejects.toThrow('The state of the default workspace is not removed');
       await expect(backend.exists()).resolves.toBe(true);
       await fs.rm(path.join(dir, 'kept', 'app.json'));
-      await backend.prune();
+      await backend.lock(lockInfo);
+      await backend.unlock(lockInfo.id);
       await expect(fs.readdir(dir)).resolves.toEqual(['kept']);
     });
   });
@@ -271,7 +360,6 @@ describe('LocalBackend', () => {
   });
 
   describe('a file it makes only where none is', () => {
-    const lockInfo = { id: 'run', operation: 'plan', who: 'me', host: 'here', pid: 1, created: 'now' };
     const rounds = 100;
 
     it('is never there empty while the lock is taken', async () => {
@@ -320,6 +408,6 @@ describe('LocalBackend', () => {
     vi.spyOn(workspace, 'exists').mockRejectedValue(new Error('EACCES'));
 
     await expect(workspace.lock({ ...newLockInfo('apply') })).rejects.toThrow('EACCES');
-    expect(await fs.readdir(devFolder())).toEqual([]);
+    expect(await fs.readdir(dir)).toEqual([]);
   });
 });

@@ -488,8 +488,10 @@ change each.
       it, and while `init`, `workspace new` and `workspace delete` wrote. A second Ctrl-C on a
       plan ended the release the first one began. Now a command answers from before it takes
       the lock until it has released it, and one that has written nothing yet stops
-- [ ] Ctrl-C at the question of an `init` that moves workspaces, or while one waits for a
-      lock, says `Nothing was written` and leaves the empty folders made for them
+- [x] Ctrl-C at the question of an `init` that moves workspaces, or while one waited for a
+      lock, said `Nothing was written` and left the empty folders made for them. A
+      `workspace new` beside a `workspace delete` of the same name failed with `ENOENT`. Now
+      the folder of a workspace is made as its lock is taken, and cleared as it is released
 - [x] SIGTERM, as a CI that cancels a job sends, and a closed terminal killed the process and
       left the lock. One Ctrl-C under `npm exec`, which passes it on, came twice and exited
       at once. Now each signal stops a command as the first Ctrl-C does, the same one within
@@ -502,6 +504,8 @@ change each.
       for Ctrl-C and for the exit itself, and its listener for an uncaught error is not called
 - [ ] A provider package that leaves a timer or a socket open keeps a finished command from
       exiting
+- [ ] The lock a killed `workspace new` left cannot be released. `workspace new` names
+      `clay force-unlock`, which refuses a workspace that has no state
 
 ## 1. Language
 

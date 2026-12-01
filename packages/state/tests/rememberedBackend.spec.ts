@@ -623,7 +623,7 @@ describe('the backend init remembers', () => {
       await named('dev');
       await named('pr-12');
       const copy = elsewhere().workspace('dev');
-      await copy.prepare();
+      await fs.mkdir(path.dirname(copy.location), { recursive: true });
       const state = await old().workspace('dev').read();
       assert(isWritten(state));
       await copy.write(state);
@@ -719,29 +719,11 @@ describe('the backend init remembers', () => {
       const refused = adoptBackend(elsewhere(), unlockFailsAt(path.join('there', 'clay.workspaces', 'dev', 'state.json')), dir, async () => false);
 
       await expect(refused).rejects.toMatchObject({
-        message: 'The run failed, and a lock it took or a folder it made is left',
+        message: 'The run failed, and a lock it took was not released',
         errors: [{ message: 'The state was not moved, and nothing changed' }, { message: 'unlock failed' }],
       });
       expect(await exists(devLock)).toBe(false);
       expect(await exists('.clay')).toBe(false);
-    });
-
-    it('keep the refusal beside a folder made for one that could not be cleared', async () => {
-      await named('dev');
-      const pruneFails = new LocalBackend(dir, path.join('there', 'state.json'));
-      const workspace = pruneFails.workspace.bind(pruneFails);
-      pruneFails.workspace = (name) =>
-        Object.assign(workspace(name), {
-          prune: async () => {
-            throw new Error('prune failed');
-          },
-        });
-
-      await expect(adoptBackend(pruneFails, previous(), dir, async () => false)).rejects.toMatchObject({
-        errors: [{ message: 'The state was not moved, and nothing changed' }, { message: 'prune failed' }],
-      });
-      expect(await exists(newDevLock)).toBe(false);
-      expect(await exists(devLock)).toBe(false);
     });
   });
 });

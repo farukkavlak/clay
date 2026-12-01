@@ -155,16 +155,10 @@ async function released(managers: readonly StateManager[]): Promise<LockNotRelea
   return left;
 }
 
-/** The folders made for a new workspace are cleared once their locks are released; one that holds a state is left. */
-async function failedWith(failure: unknown, managers: readonly StateManager[], made: readonly NamedWorkspace[]): Promise<never> {
-  const left: unknown[] = await released(managers);
-  try {
-    for (const workspace of made) await workspace.prune();
-  } catch (pruneError) {
-    // Every error is kept, so none hides the one that stopped the run.
-    left.push(pruneError);
-  }
-  if (left.length > 0) throw new AggregateError([failure, ...left], 'The run failed, and a lock it took or a folder it made is left');
+async function failedWith(failure: unknown, managers: readonly StateManager[]): Promise<never> {
+  const left = await released(managers);
+  // Every error is kept, so none hides the one that stopped the run.
+  if (left.length > 0) throw new AggregateError([failure, ...left], 'The run failed, and a lock it took was not released');
 
   throw failure;
 }
@@ -199,7 +193,7 @@ export async function moveStates(
     workspaces = await copied(plans, previous, backend, approve);
     await commit();
   } catch (error) {
-    return await failedWith(error, managers, made);
+    return await failedWith(error, managers);
   }
 
   const left = await released(managers);

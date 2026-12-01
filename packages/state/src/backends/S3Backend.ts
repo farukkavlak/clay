@@ -150,9 +150,6 @@ export class S3Backend implements NamedWorkspace {
     if (outcome.refused && !isMissing(outcome.refused)) throw this.unexpected('DeleteObject', this.location, outcome.refused);
   }
 
-  /** A key leaves no folder behind. */
-  async prune(): Promise<void> {}
-
   async check(): Promise<void> {
     await this.stored(this.stateKey);
   }

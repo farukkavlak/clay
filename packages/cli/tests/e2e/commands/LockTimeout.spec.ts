@@ -166,7 +166,7 @@ describe('a command that waits for the lock', () => {
   it.each([
     ['its state', ['clay.state.json']],
     ['its folder', []],
-  ])('refuses a workspace that loses %s while the run waits, and writes no state', async (_, kept) => {
+  ])('refuses a workspace that loses %s while the run waits, and leaves nothing of it', async (_, kept) => {
     await run('workspace', 'new', 'dev');
     const devFolder = path.join('clay.workspaces', 'dev');
     await leaveLock(path.join(devFolder, 'clay.state.json.lock'));
@@ -179,8 +179,37 @@ describe('a command that waits for the lock', () => {
     const { code, stderr } = await ended;
     expect(code).toBe(1);
     expect(stderr).toContain('Workspace "dev" does not exist');
-    if (kept.length > 0) await expect(fs.readdir(file(devFolder))).resolves.toEqual([]);
-    else expect(await exists(devFolder)).toBe(false);
+    expect(await exists('clay.workspaces')).toBe(false);
+  });
+
+  it('init clears the folders of workspaces it moves on Ctrl-C while it waits', async () => {
+    for (const name of ['dev', 'pr-12']) await run('workspace', 'new', name);
+    await fs.mkdir(file('there'));
+    await fs.writeFile(file('main.clay'), 'clay {\n  backend "local" {\n    path = "there/state.json"\n  }\n}\n', 'utf8');
+    await leaveLock(path.join('clay.workspaces', 'pr-12', 'clay.state.json.lock'));
+    const { ended } = await waitingFor('init', '--yes', '--lock-timeout', '60');
+    expect(await exists(path.join('there', 'clay.workspaces', 'pr-12', 'state.json.lock'))).toBe(true);
+
+    waiting!.kill('SIGINT');
+
+    const { code, stderr } = await ended;
+    expect(code).toBe(130);
+    expect(stderr).toContain('Interrupted. Nothing was written.');
+    expect(await fs.readdir(file('there'))).toEqual([]);
+  });
+
+  it('workspace new makes the folder again where the run it waits for cleared it', async () => {
+    const folder = path.join('clay.workspaces', 'dev');
+    await fs.mkdir(file(folder), { recursive: true });
+    await leaveLock(path.join(folder, 'clay.state.json.lock'));
+    const { ended } = await waitingFor('workspace', 'new', 'dev', '--lock-timeout', '60');
+
+    await fs.rm(file('clay.workspaces'), { recursive: true });
+
+    const { code, stdout } = await ended;
+    expect(code).toBe(0);
+    expect(stdout).toContain('Created and selected workspace "dev"');
+    expect(await fs.readdir(file(folder))).toEqual(['clay.state.json']);
   });
 
   it('refuses to delete a workspace another run deleted while this one waited', async () => {

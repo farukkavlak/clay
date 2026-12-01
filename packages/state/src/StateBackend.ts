@@ -55,7 +55,7 @@ export interface StateBackend {
   /** The workspaces whose state exists, `default` first and always. Present wherever `workspace` is. */
   listWorkspaces?(): Promise<string[]>;
 
-  /** Makes the place the state of a new workspace goes in, where one must be made. */
+  /** Called before `lock` where the workspace may have no state yet, so the lock is not refused for that. */
   prepare?(): Promise<void>;
 }
 
@@ -63,7 +63,4 @@ export interface StateBackend {
 export interface NamedWorkspace extends StateBackend {
   /** Removes the state of a named workspace, called under its lock. */
   remove(): Promise<void>;
-
-  /** Clears the place a removed state was kept, once its lock is released, and leaves what else is there. */
-  prune(): Promise<void>;
 }

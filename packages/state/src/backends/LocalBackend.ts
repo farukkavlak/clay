@@ -49,18 +49,17 @@ function workspacePath(defaultPath: string, workspace: string): string {
   return path.join(workspacesOf(defaultPath), workspace, path.basename(defaultPath));
 }
 
-/** False where something is in it, as another run may put there. */
-async function removedIfEmpty(folder: string): Promise<boolean> {
+/** An empty folder left is no workspace, so one that cannot be removed, for whatever reason, fails no run. */
+async function removeIfEmpty(folder: string): Promise<void> {
   try {
     await fs.rmdir(folder);
-    return true;
   } catch (error) {
-    const { code } = error as NodeJS.ErrnoException;
-    if (code === 'ENOTEMPTY' || code === 'EEXIST') return false;
-
-    throw error;
+    if ((error as NodeJS.ErrnoException).syscall !== 'rmdir') throw error;
   }
 }
+
+/** How often a folder another run clears is made again before a lock is refused. */
+const FOLDER_TRIES = 10;
 
 /** Nothing where the folder of workspaces is missing, or a file stands in its place. */
 async function entriesOf(folder: string): Promise<Dirent[]> {
@@ -117,11 +116,12 @@ export class LocalBackend implements NamedWorkspace {
     return this.workspace(entry.name).exists();
   }
 
-  /** The folder of a named workspace is Clay's own, unlike the one a `path` setting names, so it is made here. */
   async prepare(): Promise<void> {
-    if (this.filePath === this.defaultPath) return;
+    if (this.filePath !== this.defaultPath) this.making = true;
+  }
 
-    this.making = true;
+  /** The folder of a named workspace is Clay's own, unlike the one a `path` setting names. */
+  private async makeFolder(): Promise<void> {
     const folder = path.dirname(this.filePath);
     const made = await fs.mkdir(folder, { recursive: true });
     if (made === undefined) return;
@@ -139,12 +139,13 @@ export class LocalBackend implements NamedWorkspace {
     await syncDir(path.dirname(this.filePath));
   }
 
-  /** The folders are Clay's own, made by `prepare`; the one of the default state is not. */
-  async prune(): Promise<void> {
+  /** Called with the lock let go, so a folder that held only a lock does not outlive it. The one of the default state is not Clay's. */
+  private async clearFolders(): Promise<void> {
     if (this.filePath === this.defaultPath) return;
 
     const folder = path.dirname(this.filePath);
-    if (await removedIfEmpty(folder)) await removedIfEmpty(path.dirname(folder));
+    await removeIfEmpty(folder);
+    await removeIfEmpty(path.dirname(folder));
   }
 
   get location(): string {
@@ -249,7 +250,17 @@ export class LocalBackend implements NamedWorkspace {
 
   /** A named workspace deleted while this run waited is refused, so the run never writes it back. */
   async lock(info: LockInfo): Promise<void> {
-    const taken = await this.lockCreated(info);
+    try {
+      await this.take(info);
+    } catch (error) {
+      // The run that holds it may have let go while this one's file stood in the folder.
+      await this.clearFolders();
+      throw error;
+    }
+  }
+
+  private async take(info: LockInfo): Promise<void> {
+    const taken = this.making ? await this.lockCreatedInFolder(info) : await this.lockCreated(info);
     if (!taken) throw new StateLocked(await this.holder(), `remove ${this.lockFilePath}`);
 
     this.backedUp = false;
@@ -275,6 +286,17 @@ export class LocalBackend implements NamedWorkspace {
     }
   }
 
+  /** Another run that releases the same lock may clear the folder before this one's file is in it. */
+  private async lockCreatedInFolder(info: LockInfo): Promise<boolean> {
+    for (let tries = 1; ; tries += 1)
+      try {
+        await this.makeFolder();
+        return await this.lockCreated(info);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT' || tries === FOLDER_TRIES) throw error;
+      }
+  }
+
   /** A run that has just unlocked leaves no lock file. */
   private async holder(): Promise<LockInfo | undefined> {
     const text = await this.lockText();
@@ -295,6 +317,7 @@ export class LocalBackend implements NamedWorkspace {
   /** A lock already gone is released. One with another id is another run's, taken once this run's was removed. */
   async unlock(id: string): Promise<void> {
     await this.release(id, () => new Error(`${this.lockFilePath} holds a lock this run did not take, so it is left in place`));
+    await this.clearFolders();
   }
 
   async forceUnlock(id: string): Promise<void> {
@@ -312,11 +335,12 @@ export class LocalBackend implements NamedWorkspace {
 
     try {
       await fs.unlink(this.lockFilePath);
+      // A removal lost to a power loss would stop the next run on a lock no run holds.
+      await syncDir(path.dirname(this.lockFilePath));
     } catch (error) {
+      // The lock is gone, or the folder of a workspace that another run cleared with no lock in it.
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     }
-    // A removal lost to a power loss would stop the next run on a lock no run holds.
-    await syncDir(path.dirname(this.lockFilePath));
     return true;
   }
 }

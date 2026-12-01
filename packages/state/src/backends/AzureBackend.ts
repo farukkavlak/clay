@@ -174,9 +174,6 @@ export class AzureBackend implements NamedWorkspace {
     if (outcome.refused && !isMissing(outcome.refused)) throw this.unexpected('DeleteBlob', this.location, outcome);
   }
 
-  /** An empty folder that an account with a hierarchical namespace keeps is not listed as a workspace. */
-  async prune(): Promise<void> {}
-
   async check(): Promise<void> {
     await this.stored(this.stateKey);
   }
