@@ -117,7 +117,7 @@ describe('apply and plan against real files', () => {
 
     const actions = await changes(withTriggers);
 
-    expect(actions.map((action) => action.type)).toEqual(['UPDATE', 'CREATE']);
+    expect(actions.map((action) => action.type)).toEqual(['REPLACE', 'CREATE']);
   });
 
   it('plans an update, not a replacement, when only the content changes', async () => {
@@ -409,16 +409,16 @@ describe('apply and plan against real files', () => {
   });
 
   it('drops an attribute from state when the config drops it', async () => {
-    const bare = 'resource "null_resource" "a" {}';
-    await apply(orchestrator, 'resource "null_resource" "a" { triggers = { v = "1" } }');
+    const bare = 'resource "command_exec" "a" { command = "true" }';
+    await apply(orchestrator, 'resource "command_exec" "a" {\n  command = "true"\n  cwd     = "."\n}');
 
     const actions = await changes(bare);
-    expect(actions[0].changes).toEqual({ triggers: { old: { v: '1' }, new: undefined } });
+    expect(actions[0]).toMatchObject({ type: 'UPDATE', changes: { cwd: { old: '.', new: undefined } } });
 
     await apply(newOrchestrator(), bare);
 
     const state = await new LocalBackend(dir).read();
-    expect(state.resources['null_resource.a'].attributes).not.toHaveProperty('triggers');
+    expect(state.resources['command_exec.a'].attributes).not.toHaveProperty('cwd');
     expect(await changes(bare)).toEqual([]);
   });
 

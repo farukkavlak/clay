@@ -525,6 +525,19 @@ describe('LocalProvider', () => {
     it('should not delete (no-op)', async () => {
       await expect(provider.delete('null_resource', { id: 'any-id' })).resolves.not.toThrow();
     });
+
+    it('replaces itself when its triggers change, so it gets a new id', async () => {
+      const prior = { id: 'n', triggers: { a: 'one' } };
+      const config = { triggers: { a: 'two' } };
+
+      expect(await provider.plan('null_resource', { prior, proposed: { ...config, id: 'n' }, config })).toMatchObject({ replace: [['triggers']] });
+    });
+
+    it('stays as it is when its triggers do not change', async () => {
+      const prior = { id: 'n', triggers: { a: 'one' } };
+
+      expect(await provider.plan('null_resource', { prior, proposed: prior, config: { triggers: { a: 'one' } } })).toEqual({ after: prior, replace: [] });
+    });
   });
 
   describe('command_exec', () => {
@@ -795,7 +808,7 @@ describe('LocalProvider', () => {
     it('should return schema for null_resource', async () => {
       expect(await provider.getSchema('null_resource')).toEqual({
         id: { type: types.string, computed: true, kept: true },
-        triggers: { type: types.map(types.dynamic), required: false },
+        triggers: { type: types.map(types.dynamic), required: false, forceNew: true },
       });
     });
 

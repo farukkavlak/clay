@@ -1230,8 +1230,9 @@ and one with an `alias` a second instance.
   - [x] The S3 backend moves to `providers/aws`
 - [x] A provider is told where the run is. Each reads `process.cwd()` for itself, so a
       relative path means whatever the shell was in
-- [ ] `null_resource` acts on its `triggers`. A change to them plans an update and the
-      update does nothing
+- [x] `null_resource` acts on its `triggers`. A change to them plans an update and the
+      update does nothing. A change now replaces it, so its `id` is new and its
+      provisioners run again, as in Terraform
 - [ ] A first remote provider to prove the shape, small enough to keep tests real: an
       HTTP or GitHub provider before an AWS one
 - [ ] A provider can name what identifies a resource apart from its values, for `import`

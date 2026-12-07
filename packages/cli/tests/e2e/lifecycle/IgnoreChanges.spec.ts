@@ -124,7 +124,7 @@ describe('ignore_changes', () => {
     const planned = await clayIn('plan');
     await clayIn('apply', '--yes');
 
-    expect(planned).toContain('~ null_resource.n will be updated');
+    expect(planned).toContain('null_resource.n will be replaced');
     expect(planned).toContain('"b"');
     expect(await held('null_resource.n', 'triggers')).toEqual({ a: '1', b: '2' });
   });

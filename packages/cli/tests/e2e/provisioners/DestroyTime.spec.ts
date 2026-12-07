@@ -23,10 +23,10 @@ const readerReplaced = (suffix: string) =>
 const madeThen = (destroyed: string) =>
   `resource "null_resource" "n" {\n  provisioner "local-exec" {\n${command('echo made >> log.txt')}  }\n${onDestroy(`    command = ${destroyed}\n`)}}\n`;
 
-/** A null_resource whose trigger is what command_exec prints, and whose destroy-time command is that trigger. */
+/** A file whose content is what command_exec prints, and whose destroy-time command is that content. */
 const readingStdout = (printed: string) =>
   `resource "command_exec" "e" {\n  command = "printf %s ${printed}"\n}\n` +
-  `resource "null_resource" "n" {\n  triggers = { v = command_exec.e.stdout }\n${onDestroy('    command = self.triggers.v\n')}}\n`;
+  `resource "local_file" "f" {\n  path    = "a.txt"\n  content = command_exec.e.stdout\n${onDestroy('    command = self.content\n')}}\n`;
 
 /** A file at `name` made first on a replace, with `body` inside its block. */
 const createsFirst = (name: string, body: string) =>
@@ -274,7 +274,7 @@ describe('a provisioner with when = destroy', () => {
 
     const state = await stateOf();
     expect(stderr).toContain('local-exec "command" must not be empty');
-    expect(state.resources['null_resource.n'].destroyProvisioners).toBeUndefined();
+    expect(state.resources['local_file.f'].destroyProvisioners).toBeUndefined();
   });
 
   it('does not run on a tainted object', async () => {

@@ -10,7 +10,7 @@ export class NullResource implements ResourceHandler {
     return {
       id: { type: types.string, computed: true, kept: true },
       // `dynamic`, since a trigger may be any value and Clay does not turn numbers or bools into strings.
-      triggers: { type: types.map(types.dynamic), required: false },
+      triggers: { type: types.map(types.dynamic), required: false, forceNew: true },
     };
   }
 

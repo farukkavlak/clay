@@ -56,7 +56,7 @@ describe('a number past what JavaScript holds exactly', () => {
 
     const { actions } = await newOrchestrator().plan(`resource "null_resource" "a" { triggers = { id = ${PAST_2_53} } }`);
 
-    expect(actions.map((action) => action.type)).toEqual(['UPDATE']);
+    expect(actions.map((action) => action.type)).toEqual(['REPLACE']);
   });
 
   // -0.10000000000000000001 is -0.1 to JavaScript; state must keep every digit.
