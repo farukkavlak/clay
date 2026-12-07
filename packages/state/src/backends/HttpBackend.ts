@@ -46,14 +46,14 @@ function waitAfter(retry: Retry, tried: number, reply: Reply | NoReply, now: num
   if (reply instanceof NoReply) return backoff(retry, tried);
   if (!passing(reply.status)) return undefined;
 
-  const asked = askedWait(reply.retryAfter, now);
+  const asked = askedWait(reply.headers['retry-after'] ?? null, now);
   if (asked === undefined) return backoff(retry, tried);
   return asked <= retry.waitMax ? asked : undefined;
 }
 
 const triedOf = (tries: number) => (tries > 1 ? ` after ${tries} tries` : '');
 
-function why({ status, location }: Answer, withCredentials: boolean): string {
+function why({ status, headers: { location } }: Answer, withCredentials: boolean): string {
   if (status === 401 && withCredentials) return `: the server refuses the credentials in ${USERNAME} and ${PASSWORD}`;
   if (status === 401) return `: the server asks for credentials; give them in ${USERNAME} and ${PASSWORD}`;
   if (status === 403) return ': the server refuses this request';
@@ -63,7 +63,8 @@ function why({ status, location }: Answer, withCredentials: boolean): string {
 }
 
 function unexpectedAnswer(method: string, url: URL, answer: Answer, withCredentials: boolean): Error {
-  const asked = answer.retryAfter === null ? '' : `; it asks to be tried again after ${answer.retryAfter}`;
+  const retryAfter = answer.headers['retry-after'];
+  const asked = retryAfter === undefined ? '' : `; it asks to be tried again after ${retryAfter}`;
 
   return new Error(`${method} ${url.href} answered ${answer.status}${triedOf(answer.tries)}${why(answer, withCredentials)}${asked}`);
 }

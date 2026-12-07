@@ -35,6 +35,9 @@
       "path": "./providers/azure"
     },
     {
+      "path": "./providers/http"
+    },
+    {
       "path": "./packages/cli"
     }
   ]

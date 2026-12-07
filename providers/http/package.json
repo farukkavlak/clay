@@ -1,0 +1,14 @@
+{
+  "name": "@clay/provider-http",
+  "private": true,
+  "version": "0.1.0",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "test": "vitest run --coverage --config ../../vitest.config.mts"
+  },
+  "dependencies": {
+    "@clay/http": "*",
+    "@clay/provider": "*"
+  }
+}

@@ -244,6 +244,13 @@ describe('a state kept in a store of a package', () => {
         'provider "local" gives no state store; backend "local", with one label',
         '"local"',
       ],
+      [
+        'a package that comes with Clay and holds no store',
+        `clay {\n${BACKEND.replace('cloud', 'http')}}`,
+        '',
+        'package "@clay/provider-http" has no function exported as "stores", so it gives no state store',
+        '"http"',
+      ],
       ['a package that is not installed', CONFIG, '', 'package "clay-cloud" is not installed: run npm install clay-cloud', '"clay-cloud"'],
       ['a package with no stores', CONFIG, 'exports.x = 1;', 'package "clay-cloud" has no function exported as "stores", so it gives no state store', '"clay-cloud"'],
       ['a package that fails to make them', CONFIG, 'exports.stores = () => { throw "no"; };', 'package "clay-cloud" failed to make its state stores: no', '"clay-cloud"'],

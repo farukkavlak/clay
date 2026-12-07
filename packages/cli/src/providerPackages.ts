@@ -29,10 +29,11 @@ export interface LoadedPackage {
   stores: unknown;
 }
 
-/** State stores that come with Clay, by the provider they are beside. Loaded only where asked for, each with its SDK. */
+/** Packages that come with Clay, by the provider they give or the state stores they hold. Loaded only where asked for, each with its SDK. */
 const WITH_CLAY = new Map<string, { name: string; load: () => Promise<unknown> }>([
   ['aws', { name: '@clay/provider-aws', load: () => import('@clay/provider-aws') }],
   ['azure', { name: '@clay/provider-azure', load: () => import('@clay/provider-azure') }],
+  ['http', { name: '@clay/provider-http', load: () => import('@clay/provider-http') }],
 ]);
 
 /** The package that comes with Clay for `provider`, where one does. */

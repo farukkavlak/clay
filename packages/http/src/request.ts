@@ -12,9 +12,8 @@ export interface Outgoing {
 export interface Reply {
   readonly status: number;
   readonly body: string;
-  /** Where a redirect points. */
-  readonly location: string | null;
-  readonly retryAfter: string | null;
+  /** By lowercase name; a header sent more than once is joined with `, `. */
+  readonly headers: Readonly<Record<string, string>>;
 }
 
 /** A request the server gave no answer to, or whose body was cut off; another try may be answered. */
@@ -116,6 +115,10 @@ async function textOf(response: IncomingMessage): Promise<string> {
   return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
+/** Node keeps a header it may get more than once, as `set-cookie`, as a list. */
+const headersOf = ({ headers }: IncomingMessage): Record<string, string> =>
+  Object.fromEntries(Object.entries(headers).flatMap(([name, value]) => (value === undefined ? [] : [[name, Array.isArray(value) ? value.join(', ') : value]])));
+
 /**
  * No redirect is followed: a POST sent on as a GET would be answered 200, which would count as written or locked.
  * The body is read apart, so one cut off after the status is not taken for no answer.
@@ -133,9 +136,9 @@ export async function tryOnce(url: URL, request: Outgoing, timeout: number, tls:
   }
 
   // Node leaves statusCode unset only on a message a server receives.
-  const { statusCode: status = 0, headers } = response;
+  const { statusCode: status = 0 } = response;
   try {
-    return { status, body: await textOf(response), location: headers.location ?? null, retryAfter: headers['retry-after'] ?? null };
+    return { status, body: await textOf(response), headers: headersOf(response) };
   } catch (error) {
     return noReply(error, `${request.method} ${url.href} answered ${status}, but the body was cut off`, signal, timeout);
   }

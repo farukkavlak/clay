@@ -144,6 +144,19 @@ Only the provider makes `id`, `result` and `stdout`, so setting one in the confi
 is refused; `null` sets none. A value made from a sensitive one is sensitive too:
 `local_file.id` where `path` is, `stdout` where `command` or `cwd` is.
 
+## Data sources
+
+| Type         | Attributes                                                                                                      |
+| ------------ | --------------------------------------------------------------------------------------------------------------- |
+| `local_file` | `path`; gives the file's `content`                                                                              |
+| `http`       | `url`, `method`, `request_headers`, `request_body`; gives `status_code`, `response_body` and `response_headers` |
+
+`http` comes from `@clay/provider-http`, which comes with Clay: name it in
+`clay { providers = { http = "@clay/provider-http" } }` and install nothing. `method` is
+`GET`, `HEAD` or `POST`, and `GET` where it is left out. An answer outside 2xx fails the
+read, so an error page never stands for the value. Clay follows no redirect, and gives up
+on a request after 30 seconds. A header sent more than once is joined with `, `.
+
 ## How a run goes
 
 1. The parser turns the `.clay` files of the directory and of every module they name
@@ -221,6 +234,7 @@ the same value.
 | `cli`            | The `clay` command                                             |
 | `provider-aws`   | The `s3` state store                                           |
 | `provider-azure` | The `blob` state store                                         |
+| `provider-http`  | The `http` data source                                         |
 | `provider-local` | `local_file`, `random_string`, `null_resource`, `command_exec` |
 
 Inside `orchestrator/src`, a folder imports only from the folders above it.

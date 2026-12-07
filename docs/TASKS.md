@@ -1235,6 +1235,12 @@ and one with an `alias` a second instance.
       provisioners run again, as in Terraform
 - [ ] A first remote provider to prove the shape, small enough to keep tests real: an
       HTTP or GitHub provider before an AWS one
+- [ ] The `http` data source follows no redirect, so an address that moved fails the read.
+      A GET or HEAD may follow one, up to a limit it names
+- [ ] The `http` data source reads a body that is no UTF-8 with U+FFFD in place of each
+      bad byte, so a binary file cannot be read. Terraform gives `response_body_base64`
+- [ ] A GitHub provider, once the HTTP one has proved the shape: a real service, with its
+      own limits and errors, which a test server written for Clay cannot stand for
 - [ ] A provider can name what identifies a resource apart from its values, for `import`
       and for finding it again, once a remote provider needs it. A file's path is already
       its id. Terraform 1.12's resource identity
@@ -1431,6 +1437,8 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [ ] Each package's coverage counts what its tests import from other packages, so
       a package's own figure is low for code the e2e tests cover. CI holds no threshold
 - [ ] Old test titles read `should ...` beside the plain sentences of the rest
+- [ ] Ten e2e files each write their own `refusal`, which runs the CLI and returns what
+      it printed to stderr. It belongs in `helpers.ts` beside `clayOutput`
 
 ## 6. Later
 

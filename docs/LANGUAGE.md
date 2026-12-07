@@ -751,7 +751,8 @@ clay {
 ```
 
 Each key is the name the provider has, and each value is a package name in quotes. A path or
-a module of Node is refused.
+a module of Node is refused. `@clay/provider-http` comes with Clay, so naming it needs no
+`npm install`.
 
 `npm install` puts the package in the project, and `package-lock.json` pins its version.
 Clay finds it from the directory it runs in, as Node does. `plan`, `apply`, `destroy` and

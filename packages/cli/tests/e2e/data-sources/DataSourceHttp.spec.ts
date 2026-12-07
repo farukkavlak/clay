@@ -1,0 +1,63 @@
+import { execFile } from 'node:child_process';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { promisify, stripVTControlCharacters } from 'node:util';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { AnsweringServer } from '../../../../../tests/answeringServer';
+import { clay, clayOutput } from '../helpers';
+
+const USE = 'clay {\n  providers = { http = "@clay/provider-http" }\n}\n';
+
+describe('an http data source, from the package that comes with Clay', () => {
+  let dir: string;
+  let server: AnsweringServer;
+
+  const configure = (url: string) =>
+    fs.writeFile(
+      path.join(dir, 'main.clay'),
+      `${USE}data "http" "greeting" {\n  url = "${url}"\n}\noutput "body" {\n  value = data.http.greeting.response_body\n}\noutput "status" {\n  value = data.http.greeting.status_code\n}\n`
+    );
+
+  const refusal = async (...args: string[]): Promise<string> => {
+    try {
+      await promisify(execFile)('node', [clay, ...args], { cwd: dir });
+    } catch (error) {
+      return stripVTControlCharacters((error as { stderr: string }).stderr);
+    }
+
+    throw new Error('Expected the command to fail');
+  };
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-data-http-'));
+    server = await AnsweringServer.start();
+  });
+
+  afterEach(async () => {
+    await server.stop();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it('reads what the address answers, with nothing installed', async () => {
+    server.answers('/greeting', { body: 'hello' });
+    await configure(`${server.url}/greeting`);
+    await clayOutput(dir, 'init');
+
+    const applied = await clayOutput(dir, 'apply', '--yes');
+
+    expect(applied).toContain('body = "hello"');
+    expect(applied).toContain('status = 200');
+    expect(server.asked).toMatchObject([{ method: 'GET', path: '/greeting' }]);
+  });
+
+  it('stops the plan where the address answers outside 2xx', async () => {
+    await configure(`${server.url}/missing`);
+    await clayOutput(dir, 'init');
+
+    const refused = await refusal('plan');
+
+    expect(refused).toContain(`Planning failed: GET ${server.url}/missing answered 404\n\n  on main.clay line 4, in data "http" "greeting":`);
+  });
+});

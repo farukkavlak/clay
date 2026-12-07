@@ -13,6 +13,7 @@ const packages = {
   state: 'packages/state',
   'provider-aws': 'providers/aws',
   'provider-azure': 'providers/azure',
+  'provider-http': 'providers/http',
   'provider-local': 'providers/local',
 };
 

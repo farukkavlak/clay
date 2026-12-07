@@ -5,6 +5,7 @@
     "paths": {
       "@clay/provider-aws": ["./providers/aws/src/index.ts"],
       "@clay/provider-azure": ["./providers/azure/src/index.ts"],
+      "@clay/provider-http": ["./providers/http/src/index.ts"],
       "@clay/provider-local": ["./providers/local/src/index.ts"],
       "@clay/*": ["./packages/*/src/index.ts"]
     }

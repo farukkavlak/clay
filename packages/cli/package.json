@@ -21,6 +21,7 @@
     "@clay/provider": "*",
     "@clay/provider-aws": "*",
     "@clay/provider-azure": "*",
+    "@clay/provider-http": "*",
     "@clay/provider-local": "*",
     "@clay/state": "*",
     "commander": "^11.1.0"
