@@ -1,4 +1,3 @@
-import { NoAnswer } from '@clay/provider';
 import { ClientRequest, IncomingMessage, request as plainRequest } from 'node:http';
 import { request as tlsRequest } from 'node:https';
 import { getCACertificates, TLSSocket } from 'node:tls';
@@ -16,6 +15,14 @@ export interface Reply {
   /** Where a redirect points. */
   readonly location: string | null;
   readonly retryAfter: string | null;
+}
+
+/** A request the server gave no answer to, or whose body was cut off; another try may be answered. */
+export class NoReply extends Error {
+  constructor(message: string, cause: unknown) {
+    super(message, { cause });
+    this.name = 'NoReply';
+  }
 }
 
 /** A handshake that failed fails the same on every try, and no request reached the server. */
@@ -38,8 +45,8 @@ export type Roots = () => string[];
 /** What an https request trusts, and shows a server that asks who the client is. */
 export interface Tls {
   readonly ca: Roots;
-  /** The file `ca_certificate` names, where the CAs are its. */
-  readonly caFile?: string;
+  /** What a refusal of a certificate whose CA is not trusted adds, as where to name the CA. */
+  readonly untrusted: string;
   readonly client?: ClientCertificate;
 }
 
@@ -61,46 +68,40 @@ const UNKNOWN_ISSUER = new Set([
 /** An alert the server sent, as for a client certificate it asks for and is not shown; another ERR_SSL_ code is a connection that broke. */
 const ALERT = /^ERR_SSL_\w*_ALERT_/;
 
-function hintFor(code: string | undefined, caFile: string | undefined): string {
-  if (code === undefined || !UNKNOWN_ISSUER.has(code)) return '';
-
-  return caFile === undefined
-    ? '; name the CA that signed its certificate in ca_certificate of the backend block'
-    : `; ${caFile}, which ca_certificate names, holds no CA that signed its certificate`;
-}
+const hintFor = (code: string | undefined, untrusted: string) => (code !== undefined && UNKNOWN_ISSUER.has(code) ? untrusted : '');
 
 /** A certificate not trusted marks the socket; EPROTO is a server that speaks no TLS, or none Clay takes. */
-function handshakeFailed(request: ClientRequest, error: Error, what: string, caFile: string | undefined): HandshakeFailed | undefined {
+function handshakeFailed(request: ClientRequest, error: Error, what: string, untrusted: string): HandshakeFailed | undefined {
   const { socket } = request;
   if (!(socket instanceof TLSSocket)) return undefined;
 
   const { code } = error as NodeJS.ErrnoException;
   if (socket.authorizationError === null && code !== 'EPROTO' && !(code !== undefined && ALERT.test(code))) return undefined;
 
-  return new HandshakeFailed(`${what} failed the TLS handshake (${code ?? error.message})${hintFor(code, caFile)}`, error);
+  return new HandshakeFailed(`${what} failed the TLS handshake (${code ?? error.message})${hintFor(code, untrusted)}`, error);
 }
 
 /** What the request or the response emits is the connection failing, or the timeout ending it. */
-function noAnswer(error: unknown, what: string, signal: AbortSignal, timeout: number): NoAnswer {
-  if (signal.aborted) return new NoAnswer(`${what} (timed out after ${timeout}s)`, error);
+function noReply(error: unknown, what: string, signal: AbortSignal, timeout: number): NoReply {
+  if (signal.aborted) return new NoReply(`${what} (timed out after ${timeout}s)`, error);
   if (!(error instanceof Error)) throw error;
 
   const { code, message } = error as NodeJS.ErrnoException;
-  return new NoAnswer(`${what} (${code ?? message})`, error);
+  return new NoReply(`${what} (${code ?? message})`, error);
 }
 
 /**
  * The client is named, as a proxy may refuse a request that names none.
  * A wrong header throws here, outside the promise: that is a mistake in Clay, not the server giving no answer.
  */
-function sent(url: URL, { method, body, headers }: Outgoing, signal: AbortSignal, { ca, caFile, client }: Tls): Promise<IncomingMessage> {
+function sent(url: URL, { method, body, headers }: Outgoing, signal: AbortSignal, { ca, untrusted, client }: Tls): Promise<IncomingMessage> {
   const length = body === undefined ? {} : { 'Content-Length': String(Buffer.byteLength(body, 'utf8')) };
   const options = { method, headers: { 'User-Agent': 'clay', ...headers, ...length }, signal };
   const request: ClientRequest = url.protocol === 'https:' ? tlsRequest(url, { ...options, ca: ca(), ...client }) : plainRequest(url, options);
 
   const answered = new Promise<IncomingMessage>((resolve, reject) => {
     request.once('response', resolve);
-    request.on('error', (error) => reject(handshakeFailed(request, error, `${method} ${url.href}`, caFile) ?? error));
+    request.on('error', (error) => reject(handshakeFailed(request, error, `${method} ${url.href}`, untrusted) ?? error));
   });
   request.end(body);
 
@@ -119,7 +120,7 @@ async function textOf(response: IncomingMessage): Promise<string> {
  * No redirect is followed: a POST sent on as a GET would be answered 200, which would count as written or locked.
  * The body is read apart, so one cut off after the status is not taken for no answer.
  */
-export async function tryOnce(url: URL, request: Outgoing, timeout: number, tls: Tls): Promise<Reply | NoAnswer> {
+export async function tryOnce(url: URL, request: Outgoing, timeout: number, tls: Tls): Promise<Reply | NoReply> {
   const signal = AbortSignal.timeout(timeout * 1000);
   const answered = sent(url, request, signal, tls);
   let response: IncomingMessage;
@@ -128,7 +129,7 @@ export async function tryOnce(url: URL, request: Outgoing, timeout: number, tls:
   } catch (error) {
     if (error instanceof HandshakeFailed) throw error;
 
-    return noAnswer(error, `${request.method} ${url.href} got no answer`, signal, timeout);
+    return noReply(error, `${request.method} ${url.href} got no answer`, signal, timeout);
   }
 
   // Node leaves statusCode unset only on a message a server receives.
@@ -136,6 +137,6 @@ export async function tryOnce(url: URL, request: Outgoing, timeout: number, tls:
   try {
     return { status, body: await textOf(response), location: headers.location ?? null, retryAfter: headers['retry-after'] ?? null };
   } catch (error) {
-    return noAnswer(error, `${request.method} ${url.href} answered ${status}, but the body was cut off`, signal, timeout);
+    return noReply(error, `${request.method} ${url.href} answered ${status}, but the body was cut off`, signal, timeout);
   }
 }

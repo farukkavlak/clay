@@ -1,3 +1,4 @@
+import { HandshakeFailed } from '@clay/http';
 import { BackendBlock, ConfigError, isPackageName, spellBackend } from '@clay/parser';
 import { isRecord, NoAnswer } from '@clay/provider';
 import * as fs from 'node:fs';
@@ -7,7 +8,6 @@ import { isDeepStrictEqual } from 'node:util';
 import { BackendChoice, StateBackend } from '../StateBackend';
 import { build, defaultLocal } from './build';
 import { replaceSynced } from './durable';
-import { HandshakeFailed } from './httpRequest';
 import { LocalBackend } from './LocalBackend';
 import { Adopted, Approve, moveStates, namedWorkspaces, OldPlace, Stoppable, unstoppable } from './moveState';
 import { Environment, recordSettings, unwritten } from './settings';

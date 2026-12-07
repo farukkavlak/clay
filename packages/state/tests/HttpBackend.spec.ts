@@ -570,6 +570,22 @@ describe('a request the HTTP server fails', () => {
   });
 });
 
+describe('the CAs the backend trusts', () => {
+  let server: HttpStateServer;
+
+  afterEach(async () => {
+    await server.stop();
+  });
+
+  it('are the ones it is given', async () => {
+    server = await HttpStateServer.start({ tls: true });
+    server.state = serializeState({ ...emptyState(), lineage: 'lineage', serial: 3 });
+
+    await expect(backendAt(server.url, {}, 'state', undefined, undefined, () => [fixture('ca.pem')]).read()).resolves.toMatchObject({ serial: 3 });
+    expect(server.received.map(({ method, path }) => `${method} ${path}`)).toEqual(['GET /state']);
+  });
+});
+
 describe('a TLS handshake that fails', () => {
   let server: HttpStateServer;
   let waits: number[];

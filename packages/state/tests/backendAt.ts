@@ -1,5 +1,6 @@
+import { Roots } from '@clay/http';
+
 import { HttpBackend, Retry, Sleep } from '../src';
-import { Roots } from '../src/backends/httpRequest';
 
 export interface Methods {
   update?: string;

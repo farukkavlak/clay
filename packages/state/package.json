@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@clay/core": "*",
+    "@clay/http": "*",
     "@clay/parser": "*",
     "@clay/provider": "*"
   }

@@ -5,6 +5,7 @@ const packages = {
   cli: 'packages/cli',
   core: 'packages/core',
   graph: 'packages/graph',
+  http: 'packages/http',
   orchestrator: 'packages/orchestrator',
   parser: 'packages/parser',
   planner: 'packages/planner',

@@ -1,8 +1,8 @@
+import { ClientCertificate, Roots } from '@clay/http';
 import { createPrivateKey, KeyObject, X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { ClientCertificate, Roots } from './httpRequest';
 import { Environment, Settings, variable } from './settings';
 
 export const CLIENT_CERTIFICATE = 'CLAY_HTTP_CLIENT_CERTIFICATE';

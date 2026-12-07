@@ -1,4 +1,5 @@
 import { emptyState, reasonOf, State, WrittenState } from '@clay/core';
+import { ClientCertificate, NoReply, Outgoing, Reply, Roots, Tls, trusted, tryOnce } from '@clay/http';
 import { NoAnswer } from '@clay/provider';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -7,7 +8,6 @@ import { forceUnlockWith, LockInfo, lockInfoFrom, newLockInfo, noLockAt, otherLo
 import { BackendChoice, StateBackend } from '../StateBackend';
 import { parseState, serializeState } from '../stateFile';
 import { authorization, Credentials, PASSWORD, USERNAME } from './httpCredentials';
-import { ClientCertificate, Outgoing, Reply, Roots, Tls, trusted, tryOnce } from './httpRequest';
 import { askedWait, backoff, passing, Retry } from './httpRetry';
 import { CaFile } from './httpTls';
 
@@ -41,9 +41,9 @@ function withBody(method: string, body: string): Outgoing {
 }
 
 /** Undefined where the request is not tried again: the tries are used up, another would be answered the same, or the server asks for a longer wait than the longest. */
-function waitAfter(retry: Retry, tried: number, reply: Reply | NoAnswer, now: number): number | undefined {
+function waitAfter(retry: Retry, tried: number, reply: Reply | NoReply, now: number): number | undefined {
   if (tried > retry.max) return undefined;
-  if (reply instanceof NoAnswer) return backoff(retry, tried);
+  if (reply instanceof NoReply) return backoff(retry, tried);
   if (!passing(reply.status)) return undefined;
 
   const asked = askedWait(reply.retryAfter, now);
@@ -68,11 +68,16 @@ function unexpectedAnswer(method: string, url: URL, answer: Answer, withCredenti
   return new Error(`${method} ${url.href} answered ${answer.status}${triedOf(answer.tries)}${why(answer, withCredentials)}${asked}`);
 }
 
-function settled(reply: Reply | NoAnswer, tries: number): Answer {
-  if (reply instanceof NoAnswer) throw new NoAnswer(`${reply.message}${triedOf(tries)}`, reply.cause);
+function settled(reply: Reply | NoReply, tries: number): Answer {
+  if (reply instanceof NoReply) throw new NoAnswer(`${reply.message}${triedOf(tries)}`, reply.cause);
 
   return { ...reply, tries };
 }
+
+const untrustedHint = (caFile: string | undefined) =>
+  caFile === undefined
+    ? '; name the CA that signed its certificate in ca_certificate of the backend block'
+    : `; ${caFile}, which ca_certificate names, holds no CA that signed its certificate`;
 
 const mayHold = (id: string) => `The server may hold lock ${id} all the same; if it does, ${forceUnlockWith(id)}`;
 
@@ -98,7 +103,7 @@ export class HttpBackend implements StateBackend {
   ) {
     const { address, updateMethod, lockAddress, lockMethod, unlockAddress, unlockMethod, credentials, retry, ca, client } = settings;
     this.authorization = credentials && authorization(credentials);
-    this.tls = { ca: ca?.roots ?? roots, caFile: ca?.name, client };
+    this.tls = { ca: ca?.roots ?? roots, untrusted: untrustedHint(ca?.name), client };
     this.choice = {
       type: 'http',
       where: address.href,

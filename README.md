@@ -214,6 +214,7 @@ the same value.
 | `graph`          | Dependency graph, sorted into layers                           |
 | `provider`       | What a provider implements: `Provider`, `Schema`, `Type`       |
 | `core`           | Types the engine packages share: addresses, state, marks       |
+| `http`           | Sends an HTTP request, with a timeout and the system's CAs     |
 | `state`          | Reads and writes state, with a lock and a backup               |
 | `planner`        | Compares config with state and lists the actions               |
 | `orchestrator`   | Loads modules, resolves references and runs the plan           |

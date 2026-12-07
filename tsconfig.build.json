@@ -11,6 +11,9 @@
       "path": "./packages/graph"
     },
     {
+      "path": "./packages/http"
+    },
+    {
       "path": "./packages/parser"
     },
     {
