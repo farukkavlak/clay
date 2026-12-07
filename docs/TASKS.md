@@ -1228,7 +1228,7 @@ and one with an `alias` a second instance.
         load that package alone
   - [x] The Azure backend moves to `providers/azure`
   - [x] The S3 backend moves to `providers/aws`
-- [ ] A provider is told where the run is. Each reads `process.cwd()` for itself, so a
+- [x] A provider is told where the run is. Each reads `process.cwd()` for itself, so a
       relative path means whatever the shell was in
 - [ ] `null_resource` acts on its `triggers`. A change to them plans an update and the
       update does nothing

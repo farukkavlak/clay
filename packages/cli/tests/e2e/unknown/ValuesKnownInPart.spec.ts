@@ -116,7 +116,7 @@ describe('a value known in part', () => {
       }
     `;
 
-    const provider = new LocalProvider(kit);
+    const provider = new LocalProvider(kit, { root: dir });
     const validate = vi.spyOn(provider, 'validate');
     const engine = orchestratorIn(dir, provider);
 

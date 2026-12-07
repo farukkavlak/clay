@@ -120,7 +120,7 @@ describe('a value only the provider knows', () => {
   let file: string;
 
   const newOrchestrator = (stamp: Provider = new StampProvider()) => {
-    const engine = orchestratorIn(dir, new LocalProvider(kit), stamp);
+    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }), stamp);
     return engine;
   };
 

@@ -83,7 +83,7 @@ describe('an attribute a provider marks sensitive', () => {
   let dir: string;
 
   const newOrchestrator = (vault: Provider = new Vault()) => {
-    const engine = orchestratorIn(dir, new LocalProvider(kit), vault);
+    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }), vault);
     return engine;
   };
 

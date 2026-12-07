@@ -91,7 +91,7 @@ describe('a set attribute', () => {
   let dir: string;
 
   const newOrchestrator = (poolProvider: Provider = new PoolProvider()) => {
-    const engine = orchestratorIn(dir, new LocalProvider(kit), poolProvider);
+    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }), poolProvider);
     return engine;
   };
 

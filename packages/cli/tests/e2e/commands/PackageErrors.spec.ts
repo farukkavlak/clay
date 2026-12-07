@@ -255,6 +255,26 @@ describe('a package', () => {
     });
   });
 
+  describe('that calls process.chdir', () => {
+    const CHDIR = 'process.chdir was called, and a package cannot change the directory a command runs in';
+
+    it('as it loads fails the command', async () => {
+      await install(ONE, { load: "process.chdir(require('node:os').tmpdir());" });
+
+      expect(await start('apply', '--yes')).toBe(1);
+      expect(stderr).toContain(`package "clay-cloud" failed to load: ${CHDIR}`);
+      expect(await locked()).toBe(false);
+    });
+
+    it('fails the call it does so in', async () => {
+      await install(ONE, { create: "process.chdir('/');" });
+
+      expect(await start('apply', '--yes')).toBe(1);
+      expect(stderr).toContain(`cloud_disk.a: ${CHDIR}`);
+      expect(await held()).toContain('No resources');
+    });
+  });
+
   describe('that calls process.exit', () => {
     const EXIT = 'process.exit was called, and a package cannot end a command';
 

@@ -374,7 +374,7 @@ describe('how the CLI shows a resource with for_each', () => {
   });
 
   it('keeps a resource that gains for_each once state mv moves it to a key', async () => {
-    const engine = orchestratorIn(dir, new LocalProvider(kit));
+    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }));
     for await (const event of start(engine, file(''))) if (event.type === 'failed') throw event.error;
 
     await createStateCommand().parseAsync(['node', 'state', 'mv', 'local_file.f', 'local_file.f["web"]']);

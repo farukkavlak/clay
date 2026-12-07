@@ -87,11 +87,10 @@ function askedOnce(): CaseOf {
 }
 
 /**
- * The file a path names, as the disk names it: links followed, in the case each part has. A part not made yet is kept as written.
- * A link at the `end` is itself, since a delete removes the link and not what it points to.
+ * The file an absolute path names, as the disk names it: links followed, in the case each part has. A part not made yet is kept as
+ * written. A link at the `end` is itself, since a delete removes the link and not what it points to.
  */
-async function onDisk(file: string, end = true): Promise<string> {
-  const absolute = path.resolve(file);
+async function onDisk(absolute: string, end = true): Promise<string> {
   const parent = path.dirname(absolute);
 
   try {
@@ -116,12 +115,13 @@ async function inOneCase(file: string, caseOf: CaseOf): Promise<string> {
   return path.join(await inOneCase(parent, caseOf), (await caseOf(parent)) ? folded(name) : name);
 }
 
-const keyOf = async (file: string, caseOf: CaseOf) => await inOneCase(await onDisk(file), caseOf);
+/** The same text for two paths that name one file. */
+type KeyOf = (file: string) => Promise<string>;
 
 /** A path that names the file the id already is, as `./a.txt` for `a.txt` or a link to it, is written in place. */
-async function keepingTheFile(change: PlannedChange, prior: Record<string, unknown> | null, caseOf: CaseOf): Promise<PlannedChange> {
+async function keepingTheFile(change: PlannedChange, prior: Record<string, unknown> | null, keyOf: KeyOf): Promise<PlannedChange> {
   const file = change.after.path;
-  if (typeof file !== 'string' || typeof prior?.id !== 'string' || (await keyOf(file, caseOf)) !== (await keyOf(prior.id, caseOf))) return change;
+  if (typeof file !== 'string' || typeof prior?.id !== 'string' || (await keyOf(file)) !== (await keyOf(prior.id))) return change;
 
   return { ...change, replace: change.replace.filter(([name]) => name !== 'path') };
 }
@@ -129,7 +129,16 @@ async function keepingTheFile(change: PlannedChange, prior: Record<string, unkno
 export class LocalFileResource implements ResourceHandler {
   private readonly caseOf = askedOnce();
 
-  constructor(private readonly kit: ProviderKit) {}
+  constructor(
+    private readonly kit: ProviderKit,
+    private readonly root: string
+  ) {}
+
+  private at(file: string): string {
+    return path.resolve(this.root, file);
+  }
+
+  private readonly keyOf: KeyOf = async (file) => await inOneCase(await onDisk(this.at(file)), this.caseOf);
 
   async getSchema(): Promise<Schema> {
     const { types } = this.kit;
@@ -145,18 +154,18 @@ export class LocalFileResource implements ResourceHandler {
     if (inputs.path === '') throw new Error('local_file "path" must not be empty');
   }
 
-  // A relative path resolves where the apply runs, so only an absolute one gives a known id.
+  // The id is the path as written, so a copy of the project, with its state, names its own file.
   async plan(request: PlanRequest): Promise<PlannedChange> {
-    const change = await keepingTheFile(this.kit.planFromSchema(await this.getSchema(), request), request.prior, this.caseOf);
+    const change = await keepingTheFile(this.kit.planFromSchema(await this.getSchema(), request), request.prior, this.keyOf);
     const file = this.kit.own(request.config, 'path');
-    if (typeof file !== 'string' || !path.isAbsolute(file) || !this.kit.isUnknown(change.after.id)) return change;
+    if (typeof file !== 'string' || !this.kit.isUnknown(change.after.id)) return change;
 
-    return { ...change, after: { ...change.after, id: path.resolve(file) } };
+    return { ...change, after: { ...change.after, id: file } };
   }
 
   async read(prior: Record<string, unknown>): Promise<Record<string, unknown> | null> {
     try {
-      return { ...prior, content: await fs.readFile(idOf(prior), 'utf8') };
+      return { ...prior, content: await fs.readFile(this.at(idOf(prior)), 'utf8') };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
 
@@ -166,32 +175,29 @@ export class LocalFileResource implements ResourceHandler {
 
   async create({ planned }: CreateRequest): Promise<Record<string, unknown>> {
     const filePath = planned.path as string;
-    const content = planned.content as string;
+    const file = this.at(filePath);
 
-    const dir = path.dirname(filePath);
-    await fs.mkdir(dir, { recursive: true });
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, planned.content as string, 'utf8');
 
-    await fs.writeFile(filePath, content, 'utf8');
-
-    return { ...planned, id: path.resolve(filePath) };
+    return { ...planned, id: filePath };
   }
 
   async update({ prior, planned }: UpdateRequest): Promise<Record<string, unknown>> {
-    await fs.writeFile(idOf(prior), planned.content as string, 'utf8');
+    await fs.writeFile(this.at(idOf(prior)), planned.content as string, 'utf8');
 
     return planned;
   }
 
   async delete(prior: Record<string, unknown>): Promise<void> {
     // A file already removed by hand counts as deleted.
-    await fs.unlink(idOf(prior)).catch((error: { code?: string }) => {
+    await fs.unlink(this.at(idOf(prior))).catch((error: { code?: string }) => {
       if (error.code !== 'ENOENT') throw error;
     });
   }
 
-  // A relative path resolves where Clay runs, as a create's does. The path is the id until a plan sets its own.
   async importResource(id: string): Promise<Record<string, unknown> | null> {
-    const file = path.resolve(id);
+    const file = this.at(id);
     const entry = await fs.stat(file).catch((error: unknown) => {
       if (missing(error)) return null;
 
@@ -200,14 +206,14 @@ export class LocalFileResource implements ResourceHandler {
     if (entry === null) return null;
     if (!entry.isFile()) throw new Error(`${file} is not a file`);
 
-    return { id: file, path: file };
+    return { id, path: id };
   }
 
   // The id once there is one, since a delete removes that; before it, the path a create writes.
   async identify(values: Record<string, unknown>): Promise<Identity | undefined> {
     const file = typeof values.id === 'string' ? values.id : values.path;
     if (typeof file !== 'string') return undefined;
-    const name = await onDisk(file);
+    const name = await onDisk(this.at(file));
 
     return { key: `file ${await inOneCase(name, this.caseOf)}`, name: `the file ${name}` };
   }

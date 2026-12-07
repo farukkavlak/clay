@@ -61,7 +61,7 @@ const portRule = (ports: string) =>
 describe('a function call', () => {
   let dir: string;
 
-  const newOrchestrator = () => orchestratorIn(dir, new LocalProvider(kit), new PoolProvider());
+  const newOrchestrator = () => orchestratorIn(dir, new LocalProvider(kit, { root: dir }), new PoolProvider());
 
   const apply = async (config: string) => {
     for await (const event of start(newOrchestrator(), config)) if (event.type === 'failed') throw event.error;

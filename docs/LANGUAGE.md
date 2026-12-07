@@ -344,7 +344,7 @@ sensitive one is not sensitive, unless its schema marks the attribute sensitive:
 attribute is sensitive whoever sets it, and null too. A schema can also mark a computed
 attribute sensitive with others it is made from: `command_exec.stdout` is sensitive as a
 whole where `command` or `cwd` holds a sensitive part, so `echo ${var.token}` keeps it
-hidden, and plain otherwise. `local_file.id`, the file's full path, is sensitive where
+hidden, and plain otherwise. `local_file.id`, the file's path, is sensitive where
 `path` is.
 
 Where nothing given is sensitive, a provider's own message is shown as it words it, since
@@ -413,7 +413,7 @@ removes them with the resource.
 
 A `provisioner "local-exec" { command = "..." }` block in a resource runs its command
 once the resource's object is made: after a create, and after the create of a replace.
-An update runs none. The command runs through the shell, in the directory Clay runs in or
+An update runs none. The command runs through the shell, in the root module's directory or
 in `working_dir`, which a relative path reads from there. `environment = { NAME = "value" }`
 sets variables over Clay's own environment; one set to null keeps the one Clay has.
 Several run in the order written.
@@ -539,7 +539,7 @@ in state, after any move and before any action, and then makes the change. The o
 takes the marks and dependencies of its block.
 
 What an id is depends on the type. For `local_file` it is the path, and a relative one is
-read where Clay runs. `random_string`, `null_resource` and `command_exec` exist only in
+read from the root module's directory. `random_string`, `null_resource` and `command_exec` exist only in
 state, so there is nothing to take over, and they cannot be imported.
 
 The id may read any value known at plan: a variable, a local, a data source, or what
@@ -761,7 +761,7 @@ with all it may do. Clay does not check what npm installed.
 An error in a package outside any call Clay waits for, as in a timer it set, stops the
 command, which exits 1. A plan, and an apply that still plans or asks, releases the lock at
 once. An apply that runs starts nothing new, waits for what runs, saves it and releases the
-lock. Where a package calls `process.exit`, that is an error.
+lock. Where a package calls `process.exit` or `process.chdir`, that is an error.
 
 An error is placed at its entry in `providers`: a package that is not installed, fails to
 load or gives neither a provider nor a state store, a provider of another name, or a type that another provider

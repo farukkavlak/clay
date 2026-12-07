@@ -10,7 +10,7 @@ describe('a module source that is met twice', () => {
   let dir: string;
 
   const planned = (config: string) => {
-    const engine = orchestratorIn(dir, new LocalProvider(kit));
+    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }));
 
     return engine.plan(config);
   };

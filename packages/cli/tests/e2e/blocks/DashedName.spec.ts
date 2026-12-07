@@ -22,7 +22,7 @@ describe('a name with a dash in it', () => {
 
   // The name goes through a reference, a state key and a command's address.
   it('is applied, read by another resource and addressed in state', async () => {
-    const engine = orchestratorIn(dir, new LocalProvider(kit));
+    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }));
     const config = `
       resource "local_file" "a-b" { path = "${path.join(dir, 'a-b.txt')}" content = "first" }
       resource "local_file" "c" { path = "${path.join(dir, 'c.txt')}" content = local_file.a-b.content }

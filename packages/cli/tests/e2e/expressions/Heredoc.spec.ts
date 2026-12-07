@@ -12,7 +12,7 @@ describe('a heredoc', () => {
   let dir: string;
 
   const apply = async (config: string) => {
-    const engine = orchestratorIn(dir, new LocalProvider(kit));
+    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }));
     for await (const event of start(engine, config)) if (event.type === 'failed') throw event.error;
   };
 

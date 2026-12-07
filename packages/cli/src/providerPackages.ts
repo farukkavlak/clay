@@ -1,12 +1,13 @@
 import { reasonOf } from '@clay/core';
 import { ConfigFiles, Orchestrator, rootPackages } from '@clay/orchestrator';
 import { ConfigError, NamedPackage } from '@clay/parser';
-import { kit, Provider, ProviderPackage } from '@clay/provider';
+import { kit, Provider, ProviderPackage, RunPlace } from '@clay/provider';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+import { refuseChdir } from './chdir';
 import { refuseExit } from './exit';
 import { unlessStuck } from './unlessStuck';
 
@@ -88,6 +89,7 @@ function importOf(cwd: string, wanted: WantedPackage): () => Promise<unknown> {
 export async function loadPackage(cwd: string, wanted: WantedPackage): Promise<LoadedPackage> {
   const load = importOf(cwd, wanted);
   refuseExit();
+  refuseChdir();
   try {
     const loaded = await unlessStuck(load);
     return { provider: defaultOf(loaded), stores: storesOf(loaded) };
@@ -120,10 +122,10 @@ export async function loadPackages(cwd: string, files: ConfigFiles): Promise<Pac
   return packaged;
 }
 
-export function registerPackaged(orchestrator: Orchestrator, { named, make }: PackagedProvider): void {
+export function registerPackaged(orchestrator: Orchestrator, { named, make }: PackagedProvider, place: RunPlace): void {
   const create = (): Provider => {
     try {
-      return make(kit);
+      return make(kit, place);
     } catch (error) {
       // The package's own code runs here too.
       throw failedWith(namedIn(named), 'failed to make its provider', error);

@@ -143,7 +143,7 @@ export async function applyFromDisk(cwd: string, recording: RecordingFiles, opti
   const { workspace, backend } = await selectedState(cwd, recording);
   const manager = new StateManager(backend, lockWait(options.lockTimeout));
   const packaged = await loadPackages(cwd, recording);
-  const planner = newOrchestrator(recording, manager, workspace, packaged);
+  const planner = newOrchestrator(recording, manager, workspace, packaged, { root: cwd });
 
   return releasedAfter(manager, async () => {
     console.log(styleText('blue', `Calculating plan${inWorkspace(workspace)}...`));
@@ -163,7 +163,7 @@ export async function applyFromDisk(cwd: string, recording: RecordingFiles, opti
       return 1;
     }
 
-    return runAndReport((signal) => newOrchestrator(files, manager, workspace, packaged).runPlan(plan, { parallelism: options.parallelism, signal }), plan);
+    return runAndReport((signal) => newOrchestrator(files, manager, workspace, packaged, { root: cwd }).runPlan(plan, { parallelism: options.parallelism, signal }), plan);
   });
 }
 
@@ -203,7 +203,7 @@ async function executeApplyFromPlan(cwd: string, planFile: PlanFile, files: Conf
   displayPlan(planFile);
   if (changesNothing(planFile)) return 0;
 
-  const orchestrator = newOrchestrator(files, manager, workspace, await loadPackages(cwd, files));
+  const orchestrator = newOrchestrator(files, manager, workspace, await loadPackages(cwd, files), { root: cwd });
   return releasedAfter(manager, async () => {
     await stoppedAtOnce([manager], () => manager.lock('apply'));
     return runAndReport((signal) => orchestrator.runPlan(planFile, { parallelism, signal }), planFile);

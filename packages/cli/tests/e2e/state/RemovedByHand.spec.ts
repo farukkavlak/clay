@@ -13,7 +13,7 @@ describe('a file removed by hand', () => {
   let dir: string;
 
   const run = async (config: string) => {
-    const engine = orchestratorIn(dir, new LocalProvider(kit));
+    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }));
     for await (const event of start(engine, config)) if (event.type === 'failed') throw event.error;
   };
 

@@ -8,6 +8,7 @@ import type {
   ProviderKit,
   ProviderPackage,
   ResourceHandler,
+  RunPlace,
   Schema,
   UpdateRequest,
 } from '@clay/provider';
@@ -28,14 +29,14 @@ export class LocalProvider implements Provider {
   private readonly handlers: Map<string, ResourceHandler>;
   private readonly dataHandlers: Map<string, DataSourceHandler>;
 
-  constructor(kit: ProviderKit) {
+  constructor(kit: ProviderKit, { root }: RunPlace) {
     this.handlers = new Map<string, ResourceHandler>([
-      ['local_file', new LocalFileResource(kit)],
+      ['local_file', new LocalFileResource(kit, root)],
       ['random_string', new RandomStringResource(kit)],
       ['null_resource', new NullResource(kit)],
-      ['command_exec', new CommandExecResource(kit)],
+      ['command_exec', new CommandExecResource(kit, root)],
     ]);
-    this.dataHandlers = new Map<string, DataSourceHandler>([['local_file', new LocalFileDataSource(kit)]]);
+    this.dataHandlers = new Map<string, DataSourceHandler>([['local_file', new LocalFileDataSource(kit, root)]]);
     this.resources = [...this.handlers.keys()];
     this.dataSources = [...this.dataHandlers.keys()];
     this.importable = importableIn(this.handlers);
@@ -107,7 +108,7 @@ export class LocalProvider implements Provider {
   }
 }
 
-export const localProvider: ProviderPackage = (kit) => new LocalProvider(kit);
+export const localProvider: ProviderPackage = (kit, place) => new LocalProvider(kit, place);
 
 export { LocalFileResource } from './resources/LocalFileResource';
 export { RandomStringResource } from './resources/RandomStringResource';

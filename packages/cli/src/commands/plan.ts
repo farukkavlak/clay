@@ -33,7 +33,7 @@ interface PlanFlags {
 async function executePlan(cwd: string, files: RecordingFiles, options: PlanOptions, { lockTimeout, out, detailedExitcode }: PlanFlags): Promise<number> {
   const { workspace, backend } = await selectedState(cwd, files);
   const manager = new StateManager(backend, lockWait(lockTimeout));
-  const orchestrator = newOrchestrator(files, manager, workspace, await loadPackages(cwd, files));
+  const orchestrator = newOrchestrator(files, manager, workspace, await loadPackages(cwd, files), { root: cwd });
 
   console.log(styleText('blue', `Planning${inWorkspace(workspace)}...`));
 

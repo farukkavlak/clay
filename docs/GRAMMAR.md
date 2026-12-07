@@ -354,8 +354,8 @@ that check holds for every workspace.
 
 `path.module` is the directory of the module it is written in, relative to the root: `.`
 at the root, `web` in a module called with `source = "./web"`. In a call's inputs it is the
-directory of the module that calls. `path.root` is `.`. A relative path is read from where
-`clay` runs, which is the root, so `"${path.module}/index.html"` names a file next to the
+directory of the module that calls. `path.root` is `.`. A relative path is read from the
+root module's directory, so `"${path.module}/index.html"` names a file next to the
 module. Any other name after `path.` is refused where it is written.
 
 After what it names, a reference may read into the value: `.name` or `["key"]` reads a key

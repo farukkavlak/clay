@@ -42,7 +42,7 @@ describe('a state that cannot be saved after a failed action', () => {
   });
 
   it.skipIf(process.getuid?.() === 0)('is reported by the engine next to the action that failed', async () => {
-    const engine = orchestratorIn(dir, new LocalProvider(kit));
+    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }));
 
     const events: RunEvent[] = [];
     for await (const event of start(engine, config())) events.push(event);

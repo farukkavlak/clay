@@ -332,7 +332,7 @@ describe('state and output against a real state file', () => {
 
   it('does not take a variable for an output', async () => {
     const onlyAVariable = 'variable "greeting" { default = "hi" }';
-    const engine = orchestratorIn(dir, new LocalProvider(kit));
+    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }));
     for await (const event of start(engine, onlyAVariable)) if (event.type === 'failed') throw event.error;
 
     await createOutputCommand().parseAsync(['node', 'clay']);

@@ -90,7 +90,7 @@ const tagged = (output = '') => `
 describe('a data source given a sensitive value', () => {
   let dir: string;
 
-  const newOrchestrator = () => orchestratorIn(dir, new LocalProvider(kit), new Tagged());
+  const newOrchestrator = () => orchestratorIn(dir, new LocalProvider(kit, { root: dir }), new Tagged());
 
   const apply = async (config: string, engine = newOrchestrator()) => {
     await drain(engine.runPlan(await engine.plan(config), config));

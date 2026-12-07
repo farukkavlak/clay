@@ -228,7 +228,9 @@ describe('a run over many instances', () => {
 
   it('claims objects a provider identifies in time that grows with them', async () => {
     const run = (at: string, size: number) =>
-      timed(async () => expect(await apply(at, `resource "thing" "t" {\n  count = ${size}\n  name  = "t\${count.index}"\n}\n`, new Things(), new LocalProvider(kit))).toBe(size));
+      timed(async () =>
+        expect(await apply(at, `resource "thing" "t" {\n  count = ${size}\n  name  = "t\${count.index}"\n}\n`, new Things(), new LocalProvider(kit, { root: at }))).toBe(size)
+      );
 
     expect(await growthIn(2000, run)).toBeLessThan(LINEAR);
   });

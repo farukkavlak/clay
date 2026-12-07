@@ -12,11 +12,12 @@ const pause = (ms: number) =>
   });
 
 describe('LocalExecProvisioner', () => {
-  const provisioner = new LocalExecProvisioner();
+  let provisioner: LocalExecProvisioner;
   let dir: string;
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'local-exec-test-'));
+    provisioner = new LocalExecProvisioner(dir);
   });
 
   afterEach(async () => {
@@ -76,9 +77,12 @@ describe('LocalExecProvisioner', () => {
     await expect(printed({ command: 'kill -TERM $$' })).rejects.toThrow(/^the command was stopped by SIGTERM$/);
   });
 
-  it('runs in working_dir, read from the directory Clay runs in', async () => {
-    // It prints where it runs, and writes nothing, so a working_dir not taken cannot write into the repository.
-    expect(await printed({ command: 'pwd -P', working_dir: path.relative(process.cwd(), dir), quiet: true })).toEqual([await fs.realpath(dir)]);
+  it('runs in the root, or in working_dir read from there', async () => {
+    await fs.mkdir(path.join(dir, 'sub'));
+    const real = await fs.realpath(dir);
+
+    expect(await printed({ command: 'pwd -P', quiet: true })).toEqual([real]);
+    expect(await printed({ command: 'pwd -P', working_dir: 'sub', quiet: true })).toEqual([path.join(real, 'sub')]);
   });
 
   it.each([

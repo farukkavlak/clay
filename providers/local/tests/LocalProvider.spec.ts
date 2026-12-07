@@ -21,8 +21,8 @@ describe('LocalProvider', () => {
   let tmpDir: string;
 
   beforeEach(async () => {
-    provider = new LocalProvider(kit);
     tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'local-provider-test-'));
+    provider = new LocalProvider(kit, { root: tmpDir });
   });
 
   afterEach(async () => {
@@ -243,13 +243,33 @@ describe('LocalProvider', () => {
       expect(await provider.create('local_file', { config, planned: after })).toEqual(after);
     });
 
-    it.each([
-      ['its path is not known', UNKNOWN],
-      ['its path is relative, since it lands where the apply runs', 'a.txt'],
-    ])('plans the id of a file as not known while %s', async (_, file) => {
-      const config = { path: file, content: 'hi' };
+    it('plans the id of a file as not known while its path is not known', async () => {
+      const config = { path: UNKNOWN, content: 'hi' };
 
       expect(await provider.plan('local_file', { prior: null, proposed: config, config })).toEqual({ after: { ...config, id: UNKNOWN }, replace: [] });
+    });
+
+    it('plans the id of a file at a relative path as written, and makes it under the root', async () => {
+      const config = { path: 'sub/a.txt', content: 'hi' };
+
+      const { after } = await provider.plan('local_file', { prior: null, proposed: config, config });
+
+      expect(after.id).toBe('sub/a.txt');
+      expect(await provider.create('local_file', { config, planned: after })).toEqual(after);
+      expect(await fs.readFile(path.join(tmpDir, 'sub', 'a.txt'), 'utf8')).toBe('hi');
+    });
+
+    it('reads, updates and deletes the file of a relative id under the root, wherever the process is', async () => {
+      const file = path.join(tmpDir, 'a.txt');
+      await fs.writeFile(file, 'hi', 'utf8');
+      const prior = { id: 'a.txt', path: 'a.txt', content: 'hi' };
+      const config = { path: 'a.txt', content: 'changed' };
+
+      expect(await provider.read('local_file', prior)).toEqual(prior);
+      await provider.update('local_file', { prior, config, planned: { ...config, id: 'a.txt' } });
+      expect(await fs.readFile(file, 'utf8')).toBe('changed');
+      await provider.delete('local_file', prior);
+      await expect(fs.access(file)).rejects.toMatchObject({ code: 'ENOENT' });
     });
 
     it('plans an update of a file with the id it already holds', async () => {
@@ -263,13 +283,23 @@ describe('LocalProvider', () => {
 
     it('plans a path spelled another way for the same file as an update, not a replace', async () => {
       const config = { path: './a.txt', content: 'hi' };
-      const prior = { path: 'a.txt', content: 'hi', id: path.resolve('a.txt') };
+      const prior = { path: 'a.txt', content: 'hi', id: 'a.txt' };
 
       expect(await provider.plan('local_file', { prior, proposed: { ...config, id: prior.id }, config })).toEqual({ after: { ...config, id: prior.id }, replace: [] });
     });
 
+    it('plans a path through a link under the root to the file of the id as an update, not a replace', async () => {
+      await fs.mkdir(path.join(tmpDir, 'dir'));
+      await fs.writeFile(path.join(tmpDir, 'dir', 'a.txt'), 'hi', 'utf8');
+      await fs.symlink(path.join(tmpDir, 'dir'), path.join(tmpDir, 'link'));
+      const config = { path: 'link/a.txt', content: 'hi' };
+      const prior = { path: 'dir/a.txt', content: 'hi', id: 'dir/a.txt' };
+
+      expect(await provider.plan('local_file', { prior, proposed: { ...config, id: prior.id }, config })).toMatchObject({ replace: [] });
+    });
+
     it.each([
-      ['another file', 'b.txt', path.resolve('a.txt')],
+      ['another file', 'b.txt', 'a.txt'],
       // A moved directory leaves the id where the file was made, which the new path no longer names.
       ['a spelling of the same path that no longer names the file of the id', './a.txt', '/old/a.txt'],
     ])('replaces a file whose new path is %s', async (_, file, id) => {
@@ -336,11 +366,10 @@ describe('LocalProvider', () => {
       expect(await provider.read('local_file', found!)).toEqual({ id: filePath, path: filePath, content: 'made by hand' });
     });
 
-    it('resolves a relative path where it runs, as a create does', async () => {
+    it('finds a relative path under the root, and keeps it as written', async () => {
       await fs.writeFile(path.join(tmpDir, 'here.txt'), '', 'utf8');
-      vi.spyOn(process, 'cwd').mockReturnValue(tmpDir);
 
-      expect(await provider.importResource('local_file', 'here.txt')).toEqual({ id: path.join(tmpDir, 'here.txt'), path: path.join(tmpDir, 'here.txt') });
+      expect(await provider.importResource('local_file', 'here.txt')).toEqual({ id: 'here.txt', path: 'here.txt' });
     });
 
     it.each([
@@ -381,17 +410,23 @@ describe('LocalProvider', () => {
     });
 
     it('answers each type it lists with the handler of that type', async () => {
-      const handlers = [new LocalFileResource(kit), new RandomStringResource(kit), new NullResource(kit), new CommandExecResource(kit)];
+      const handlers = [new LocalFileResource(kit, tmpDir), new RandomStringResource(kit), new NullResource(kit), new CommandExecResource(kit, tmpDir)];
       const schemas = await Promise.all(provider.resources.map((type) => provider.getSchema(type)));
 
       expect(schemas).toEqual(await Promise.all(handlers.map((handler) => handler.getSchema())));
-      expect(await provider.getDataSourceSchema('local_file')).toEqual(await new LocalFileDataSource(kit).getSchema());
+      expect(await provider.getDataSourceSchema('local_file')).toEqual(await new LocalFileDataSource(kit, tmpDir).getSchema());
     });
   });
 
   describe('the local_file data source', () => {
     it('reads local_file, and no other type, as a data source', () => {
       expect(provider.dataSources).toEqual(['local_file']);
+    });
+
+    it('reads a relative path from the root', async () => {
+      await fs.writeFile(path.join(tmpDir, 'a.txt'), 'hi', 'utf8');
+
+      expect(await provider.readDataSource('local_file', { path: 'a.txt' })).toEqual({ content: 'hi' });
     });
 
     it('takes a path without content, which only a file to write needs', async () => {
@@ -503,6 +538,15 @@ describe('LocalProvider', () => {
       expect(attributes.stdout).toBe('hello world\n');
     });
 
+    it('runs in the root where no cwd is given, and reads a relative cwd from there', async () => {
+      await fs.mkdir(path.join(tmpDir, 'sub'));
+      const real = await fs.realpath(tmpDir);
+
+      const [inRoot, inSub] = await Promise.all([create('command_exec', { command: 'pwd -P' }), create('command_exec', { command: 'pwd -P', cwd: 'sub' })]);
+
+      expect([inRoot.stdout, inSub.stdout]).toEqual([`${real}\n`, `${path.join(real, 'sub')}\n`]);
+    });
+
     it('should execute a command with cwd', async () => {
       const attributes = await create('command_exec', { command: 'pwd', cwd: tmpDir });
       expect(await fs.realpath(String(attributes.stdout).trim())).toBe(await fs.realpath(tmpDir));
@@ -536,8 +580,8 @@ describe('LocalProvider', () => {
   });
 
   describe('identify', () => {
-    it('names a local_file by its full path, however the path is spelled', async () => {
-      expect(await named({ path: './a.txt' })).toBe(`the file ${path.resolve('a.txt')}`);
+    it('names a local_file by its full path under the root, however the path is spelled', async () => {
+      expect(await named({ path: './a.txt' })).toBe(`the file ${path.join(await fs.realpath(tmpDir), 'a.txt')}`);
     });
 
     // A delete removes the file the id names, which a moved directory leaves apart from the path.

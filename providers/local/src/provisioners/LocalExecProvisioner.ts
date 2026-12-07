@@ -4,7 +4,7 @@ import { once } from 'node:events';
 import { Readable } from 'node:stream';
 import { createInterface } from 'node:readline';
 
-import { checkDirectory } from '../checkDirectory';
+import { directoryOf } from '../directoryOf';
 
 /** Every line read from `stream`, given as it comes; resolves once the stream ends. */
 function readLines(stream: Readable, output: (line: string) => void): Promise<unknown> {
@@ -27,9 +27,11 @@ function environmentOf(given: unknown): NodeJS.ProcessEnv | undefined {
   return { ...process.env, ...Object.fromEntries(set) };
 }
 
-/** Runs a command on the machine Clay runs on, from the directory it runs in or `working_dir`. What it prints on stdout and stderr is given line by line. */
+/** Runs a command on the machine Clay runs on, from the root module's directory or `working_dir`. What it prints on stdout and stderr is given line by line. */
 export class LocalExecProvisioner implements Provisioner {
   readonly type = 'local-exec';
+
+  constructor(private readonly root: string) {}
 
   async getSchema(): Promise<Schema> {
     return {
@@ -52,8 +54,7 @@ export class LocalExecProvisioner implements Provisioner {
 
   async run(config: Record<string, unknown>, output: (line: string) => void): Promise<void> {
     const command = config.command as string;
-    const cwd = (config.working_dir as string | null) ?? undefined;
-    if (cwd !== undefined) await checkDirectory('working_dir', cwd);
+    const cwd = await directoryOf('working_dir', this.root, (config.working_dir as string | null) ?? undefined);
     if (config.quiet !== true) output(`Executing: ${JSON.stringify(command)}`);
 
     const child = spawn(command, { shell: true, cwd, env: environmentOf(config.environment), stdio: ['ignore', 'pipe', 'pipe'] });

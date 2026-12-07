@@ -20,8 +20,13 @@ export interface ProviderKit {
   readonly types: typeof types;
 }
 
+/** Where a run is. A relative path in the configuration names a file from `root`, the directory of the root module. */
+export interface RunPlace {
+  readonly root: string;
+}
+
 /** A provider package: makes a new instance of its provider from the values the engine uses. */
-export type ProviderPackage = (kit: ProviderKit) => Provider;
+export type ProviderPackage = (kit: ProviderKit, place: RunPlace) => Provider;
 
 /** What a package exports as `stores`: each store by the name a backend block gives it. */
 export type StoresPackage = (kit: ProviderKit) => Readonly<Record<string, StateStore>>;

@@ -72,7 +72,7 @@ describe('a provider block', () => {
   let dir: string;
   let log: Record<string, unknown>[];
 
-  const engine = (config?: Schema) => orchestratorIn(dir, () => new Configured(log, config), new LocalProvider(kit));
+  const engine = (config?: Schema) => orchestratorIn(dir, () => new Configured(log, config), new LocalProvider(kit, { root: dir }));
 
   const apply = async (config: string) => {
     for await (const event of start(engine(), config)) if (event.type === 'failed') throw event.error;

@@ -28,7 +28,7 @@ describe('data source values in the plan', () => {
   let dir: string;
   let size: string;
 
-  const newOrchestrator = (provider = new LocalProvider(kit)) => {
+  const newOrchestrator = (provider = new LocalProvider(kit, { root: dir })) => {
     const engine = orchestratorIn(dir, provider);
     return engine;
   };
@@ -76,7 +76,7 @@ describe('data source values in the plan', () => {
   });
 
   it('reads a data source once for a plan and its apply', async () => {
-    const provider = new CountingProvider(kit);
+    const provider = new CountingProvider(kit, { root: dir });
     const engine = newOrchestrator(provider);
     await fs.writeFile(size, 'ab');
 

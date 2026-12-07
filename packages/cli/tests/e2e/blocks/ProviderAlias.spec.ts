@@ -86,7 +86,7 @@ describe('a provider block with an alias', () => {
   let dir: string;
   let calls: string[];
 
-  const engine = () => orchestratorIn(dir, () => new Regional(calls), new LocalProvider(kit));
+  const engine = () => orchestratorIn(dir, () => new Regional(calls), new LocalProvider(kit, { root: dir }));
 
   const apply = async (config: string, destroy = false) => {
     const run = engine();
@@ -240,7 +240,7 @@ describe('a module call that passes provider instances', () => {
   let dir: string;
   let calls: string[];
 
-  const engine = () => orchestratorIn(dir, () => new Regional(calls), new LocalProvider(kit));
+  const engine = () => orchestratorIn(dir, () => new Regional(calls), new LocalProvider(kit, { root: dir }));
 
   const apply = async (config: string, destroy = false) => {
     const run = engine();

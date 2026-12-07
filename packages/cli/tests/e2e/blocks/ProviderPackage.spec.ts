@@ -102,6 +102,13 @@ describe('a provider from a package', () => {
     expect(await clayOutput(dir, 'apply', 'saved.json')).toContain('1 added');
   });
 
+  it('is told the directory of the root module', async () => {
+    await install(CJS, `module.exports = ${PROVIDER.replace('(kit) =>', '(kit, place) =>').replace("id: 'disk-1'", 'id: place.root')};`);
+    await clayOutput(dir, 'init');
+
+    expect(await clayOutput(dir, 'apply', '--yes')).toContain(`id = ${JSON.stringify(await fs.realpath(dir))}`);
+  });
+
   it('is found in a directory above, as npm installs for a workspace', async () => {
     await install(CJS, `module.exports = ${PROVIDER};`);
     const inner = path.join(dir, 'inner');

@@ -60,7 +60,7 @@ class Wayward implements Provider {
 describe('a value left out that the schema gives a default', () => {
   let dir: string;
 
-  const newOrchestrator = () => orchestratorIn(dir, new LocalProvider(kit), new Wayward());
+  const newOrchestrator = () => orchestratorIn(dir, new LocalProvider(kit, { root: dir }), new Wayward());
 
   const apply = async (config: string) => {
     for await (const event of start(newOrchestrator(), config)) if (event.type === 'failed') throw event.error;

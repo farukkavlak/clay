@@ -5,7 +5,7 @@ export { isRecord } from './isRecord';
 export { MAX_NESTING, NestingError, nestingOf, typeNestingOf } from './nesting';
 export { planFromSchema } from './Provider';
 export { kit } from './ProviderKit';
-export type { ProviderKit, ProviderPackage, StoresPackage } from './ProviderKit';
+export type { ProviderKit, ProviderPackage, RunPlace, StoresPackage } from './ProviderKit';
 export type { CreateRequest, DataSourceHandler, Identity, PlannedChange, PlanRequest, Provider, ResourceHandler, UpdateRequest } from './Provider';
 export type { Provisioner } from './Provisioner';
 export { typeIn } from './Schema';

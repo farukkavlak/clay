@@ -138,10 +138,11 @@ if the state has changed since, or if another workspace is in use.
 | `command_exec`  | `command`, `cwd`; runs on create and on every update, and keeps what it printed in `stdout`                |
 
 Each has an `id` the provider makes and keeps until the resource is replaced: the file's
-full path, the string, or a random UUID. Only the provider makes `id`, `result` and
-`stdout`, so setting one in the configuration is refused; `null` sets none. A value made
-from a sensitive one is sensitive too: `local_file.id` where `path` is, `stdout` where
-`command` or `cwd` is.
+path as written, the string, or a random UUID. A relative `path` or `cwd` is read from the
+root module's directory, so a copy of the project with its state names its own files.
+Only the provider makes `id`, `result` and `stdout`, so setting one in the configuration
+is refused; `null` sets none. A value made from a sensitive one is sensitive too:
+`local_file.id` where `path` is, `stdout` where `command` or `cwd` is.
 
 ## How a run goes
 
@@ -162,7 +163,7 @@ from a sensitive one is sensitive too: `local_file.id` where `path` is, `stdout`
    are planned together, ten provider calls at once or as many as `--parallelism` says.
    Each is held to the type its schema names. The provider checks it and plans what the
    resource will hold: a value it computes is known after apply once anything changes,
-   unless it can work it out sooner, as `local_file` does its id from an absolute path.
+   unless it can work it out sooner, as `local_file` does its id from its path.
    It also says which changes replace the resource. A plan that changes a value the configuration sets is refused. The
    planner compares each plan with the state and lists the actions: create, update,
    replace, delete, or nothing.
@@ -316,10 +317,12 @@ backend of Clay's own:
 
 1. Write a package that implements `Provider` from `@clay/provider`, and depends on that
    package only. Its default export is a `ProviderPackage`: a function that makes a
-   provider from the
-   `ProviderKit` Clay gives it. Take values such as `UNKNOWN`, `ExactNumber` and `types`
-   from the kit and import only types from `@clay/provider`, since another copy of that
-   package has an `UNKNOWN` and an `ExactNumber` the engine does not know. Its `name`
+   provider from the `ProviderKit` Clay gives it and a `RunPlace`, whose `root` is the
+   root module's directory. Read a relative path from `root`: providers share Clay's
+   process, so a package that calls `process.chdir` fails. Take values such as
+   `UNKNOWN`, `ExactNumber` and `types` from the kit and import only types from
+   `@clay/provider`, since another copy of that package has an `UNKNOWN` and an
+   `ExactNumber` the engine does not know. Its `name`
    is what a configuration calls it, such as `local`. Its `resources` and `dataSources`
    list the types it handles. `getConfigSchema` names what a `provider` block for it may
    set, and `configure` is given those values.

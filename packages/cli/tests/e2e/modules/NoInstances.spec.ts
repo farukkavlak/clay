@@ -65,7 +65,7 @@ const rule = (condition: string, message: string) =>
 describe('a module called with count = 0', () => {
   let dir: string;
 
-  const newOrchestrator = () => orchestratorIn(dir, new LocalProvider(kit), new Tagger());
+  const newOrchestrator = () => orchestratorIn(dir, new LocalProvider(kit, { root: dir }), new Tagger());
 
   const module = async (content: string, inner = '') => {
     await fs.mkdir(path.join(dir, 'm', 'n'), { recursive: true });
@@ -322,7 +322,7 @@ describe('a block with no instance at the root', () => {
   });
 
   async function planError(config: string): Promise<ConfigError> {
-    const engine = orchestratorIn(dir, new LocalProvider(kit));
+    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }));
 
     try {
       await engine.plan(config);
@@ -347,7 +347,7 @@ describe('a block with no instance at the root', () => {
   });
 
   it('gives the provider no attribute set to null', async () => {
-    const provider = new LocalProvider(kit);
+    const provider = new LocalProvider(kit, { root: dir });
     const validate = vi.spyOn(provider, 'validate');
     const engine = orchestratorIn(dir, provider);
 
@@ -372,7 +372,7 @@ describe('a resource that reads another as written', () => {
   // Planning so many resources takes seconds, and longer while the whole suite runs.
   it('is checked through a chain longer than the call stack holds', { timeout: 60_000 }, async () => {
     const links = Array.from({ length: 1500 }, (_, step) => `resource "local_file" "f${step + 1}" {\n  path    = "f${step + 1}"\n  content = local_file.f${step}.content\n}`);
-    const engine = orchestratorIn(dir, new LocalProvider(kit));
+    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }));
 
     const plan = await engine.plan([...links.reverse(), 'resource "local_file" "f0" {\n  path    = "f0"\n  content = "x"\n}'].join('\n'));
 

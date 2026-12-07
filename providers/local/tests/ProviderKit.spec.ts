@@ -1,4 +1,5 @@
 import { kit, ProviderKit, types } from '@clay/provider';
+import os from 'node:os';
 import { describe, expect, it } from 'vitest';
 
 import { localProvider } from '../src/index';
@@ -22,7 +23,7 @@ const other = {
   types: { ...types, string: { kind: 'dynamic' } },
 } as unknown as ProviderKit;
 
-const local = () => localProvider(other);
+const local = () => localProvider(other, { root: os.tmpdir() });
 
 const request = { prior: null, proposed: {}, config: {} };
 

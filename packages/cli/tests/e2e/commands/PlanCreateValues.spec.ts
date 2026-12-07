@@ -32,7 +32,7 @@ const LISTED = [
   '  + local_file.f will be created',
   '      path: "f.txt"',
   '      content: (sensitive value)',
-  '      id: (known after apply)',
+  '      id: "f.txt"',
 ];
 
 // The commands read the current directory, so they run from a temp one.

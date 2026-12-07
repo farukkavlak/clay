@@ -98,7 +98,7 @@ describe('a configuration held to the schema', () => {
   let file: string;
 
   const newOrchestrator = (tally = new TallyProvider()) => {
-    const engine = orchestratorIn(dir, new LocalProvider(kit), tally);
+    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }), tally);
     return engine;
   };
 
@@ -294,7 +294,7 @@ describe('a data block held to the schema', () => {
   let file: string;
 
   const plan = (config: string, tally = new TallyProvider()) => {
-    const engine = orchestratorIn(dir, new LocalProvider(kit), tally);
+    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }), tally);
     return engine.plan(config);
   };
 

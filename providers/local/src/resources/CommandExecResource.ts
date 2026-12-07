@@ -3,19 +3,21 @@ import { exec } from 'node:child_process';
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 
-import { checkDirectory } from '../checkDirectory';
+import { directoryOf } from '../directoryOf';
 
 const execAsync = promisify(exec);
 
-async function run(planned: Record<string, unknown>): Promise<string> {
-  const cwd = (planned.cwd as string | null) ?? undefined;
-  if (cwd !== undefined) await checkDirectory('cwd', cwd);
+async function run(planned: Record<string, unknown>, root: string): Promise<string> {
+  const cwd = await directoryOf('cwd', root, (planned.cwd as string | null) ?? undefined);
   const { stdout } = await execAsync(planned.command as string, { cwd });
   return stdout;
 }
 
 export class CommandExecResource implements ResourceHandler {
-  constructor(private readonly kit: ProviderKit) {}
+  constructor(
+    private readonly kit: ProviderKit,
+    private readonly root: string
+  ) {}
 
   async getSchema(): Promise<Schema> {
     const { types } = this.kit;
@@ -43,11 +45,11 @@ export class CommandExecResource implements ResourceHandler {
   }
 
   async create({ planned }: CreateRequest): Promise<Record<string, unknown>> {
-    return { ...planned, id: crypto.randomUUID(), stdout: await run(planned) };
+    return { ...planned, id: crypto.randomUUID(), stdout: await run(planned, this.root) };
   }
 
   async update({ planned }: UpdateRequest): Promise<Record<string, unknown>> {
-    return { ...planned, stdout: await run(planned) };
+    return { ...planned, stdout: await run(planned, this.root) };
   }
 
   async delete(_prior: Record<string, unknown>): Promise<void> {}

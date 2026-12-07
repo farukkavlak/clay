@@ -131,7 +131,7 @@ describe('an import block', () => {
   });
 
   it('refuses an object its provider finds but cannot read back', async () => {
-    const unread = Object.assign(new LocalProvider(kit), { read: async () => null });
+    const unread = Object.assign(new LocalProvider(kit, { root: dir }), { read: async () => null });
     const config = resource('a') + imported('local_file.a', file);
     const error = await errorOf(() => orchestratorIn(dir, unread).plan(config));
 

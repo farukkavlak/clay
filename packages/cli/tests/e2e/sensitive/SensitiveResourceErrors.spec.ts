@@ -203,7 +203,7 @@ describe('an error about a resource, given a sensitive value', () => {
   let holding: Holding;
 
   const newOrchestrator = () => {
-    const engine = orchestratorIn(dir, new LocalProvider(kit));
+    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }));
     for (const provider of [
       new Loud(),
       new Wrong(),

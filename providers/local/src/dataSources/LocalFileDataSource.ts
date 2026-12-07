@@ -1,8 +1,12 @@
 import type { DataSourceHandler, ProviderKit, Schema } from '@clay/provider';
 import fs from 'node:fs/promises';
+import path from 'node:path';
 
 export class LocalFileDataSource implements DataSourceHandler {
-  constructor(private readonly kit: ProviderKit) {}
+  constructor(
+    private readonly kit: ProviderKit,
+    private readonly root: string
+  ) {}
 
   async getSchema(): Promise<Schema> {
     const { types } = this.kit;
@@ -21,7 +25,7 @@ export class LocalFileDataSource implements DataSourceHandler {
     const filePath = inputs.path as string;
 
     try {
-      return { content: await fs.readFile(filePath, 'utf8') };
+      return { content: await fs.readFile(path.resolve(this.root, filePath), 'utf8') };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new Error(`local_file cannot read "${filePath}": there is no such file`, { cause: error });
 
