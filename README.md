@@ -136,7 +136,7 @@ if the state has changed since, or if another workspace is in use.
 | `random_string` | `length`, `special` (`false` if left out), both replace on change; the string is its `id` and its `result` |
 | `null_resource` | `triggers`, a map; a change replaces it, so it gets a new `id` and its provisioners run again              |
 | `command_exec`  | `command`, `cwd`; runs on create and on every update, and keeps what it printed in `stdout`                |
-| `rest_object`   | `path`, `data`, an object sent as JSON; both replace on change; gives `response`                           |
+| `rest_object`   | `path`, which replaces on change; `data`, an object sent as JSON; gives `response`                         |
 
 Each has an `id` the provider makes and keeps until the resource is replaced: the file's
 path as written, the string, a random UUID, or the id the server gave. A relative `path`
@@ -148,10 +148,12 @@ state names its own files. Only the provider makes `id`, `result`, `stdout` and
 `rest_object` comes from `@clay/provider-http`, and a `provider "http"` block gives `url`,
 where the API is. A create sends `data` in a POST to `url` and `path`, and takes `id` from
 the answer's `id` key. The object is then at `path/id`, and `response` holds it as the last
-GET read it. A GET that answers 404 means the object is gone, and so does a DELETE that
-answers 404 or 410. Any other answer outside 2xx fails, with the start of what the server
-said. Where the POST made an object but the GET after it fails, the object stays in state,
-tainted, and the next plan replaces it.
+GET read it. A change to `data` sends it in a PUT to `path/id`, so the object keeps its
+`id`. A GET that answers 404 means the object is gone, and so does a DELETE that answers
+404 or 410. Any other answer outside 2xx fails, with the start of what the server said.
+Where the POST made an object but the GET after it fails, the object stays in state,
+tainted, and the next plan replaces it. Where a PUT is done but the GET after it fails,
+the state keeps the old `data`, and the next plan sends the PUT again.
 
 ## Data sources
 

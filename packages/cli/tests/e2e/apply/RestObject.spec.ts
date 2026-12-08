@@ -61,6 +61,25 @@ describe('a rest_object, from the package that comes with Clay', () => {
     expect(server.asked[0].body).toBe('{"name":"a","size":3}');
   });
 
+  it('puts new data at the object it made, which keeps its id', async () => {
+    await configure(`provider "http" {\n  url = "${server.url}"\n}\n${THING}`);
+    await clayOutput(dir, 'init');
+    await clayOutput(dir, 'apply', '--yes');
+    await configure(`provider "http" {\n  url = "${server.url}"\n}\n${THING.replace('"a"', '"b"')}`);
+    server.answers('/things/7', { body: '{}' }, 'PUT');
+    const seen = server.asked.length;
+
+    const planned = await clayOutput(dir, 'plan');
+    // What the server holds once the PUT has been made, here read from the refresh on.
+    server.answers('/things/7', { body: '{"id":7,"name":"b","size":3}' }, 'GET');
+    const applied = await clayOutput(dir, 'apply', '--yes');
+
+    expect(planned).toContain('rest_object.thing will be updated\n      data: {"name":"a","size":3} -> {"name":"b","size":3}');
+    expect(applied).toContain('name = "b"');
+    expect(server.asked.slice(seen).map(({ method, path: at }) => `${method} ${at}`)).toEqual(['GET /things/7', 'GET /things/7', 'PUT /things/7', 'GET /things/7']);
+    expect(server.asked.find(({ method }) => method === 'PUT')?.body).toBe('{"name":"b","size":3}');
+  });
+
   it('plans to make it again where the server has lost it', async () => {
     await configure(`provider "http" {\n  url = "${server.url}"\n}\n${THING}`);
     await clayOutput(dir, 'init');
@@ -94,13 +113,13 @@ describe('a rest_object, from the package that comes with Clay', () => {
     ['destroyed where it is deleted first', '', true],
     ['kept where the new one is made first', '\n  lifecycle {\n    create_before_destroy = true\n  }', false],
   ])('says the old object is %s, when the replace fails after the POST', async (_title, lifecycle, destroyed) => {
-    const thing = (name: string) => THING.replace('"a"', `"${name}"`).replace('size = 3 }', `size = 3 }${lifecycle}`);
-    await configure(`provider "http" {\n  url = "${server.url}"\n}\n${thing('a')}`);
+    const thing = (collection: string) => THING.replace('"/things"', `"${collection}"`).replace('size = 3 }', `size = 3 }${lifecycle}`);
+    await configure(`provider "http" {\n  url = "${server.url}"\n}\n${thing('/things')}`);
     await clayOutput(dir, 'init');
     await clayOutput(dir, 'apply', '--yes');
-    await configure(`provider "http" {\n  url = "${server.url}"\n}\n${thing('b')}`);
-    server.answers('/things', { status: 201, body: '{"id":8}' }, 'POST');
-    server.answers('/things/8', { status: 500, body: 'down' }, 'GET');
+    await configure(`provider "http" {\n  url = "${server.url}"\n}\n${thing('/others')}`);
+    server.answers('/others', { status: 201, body: '{"id":8}' }, 'POST');
+    server.answers('/others/8', { status: 500, body: 'down' }, 'GET');
 
     const { stdout } = await failure('apply', '--yes');
 

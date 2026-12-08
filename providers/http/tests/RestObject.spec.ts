@@ -15,6 +15,8 @@ describe('rest_object', () => {
   const create = (planned: Record<string, unknown> = {}) => provider.create('rest_object', { config: {}, planned: planning(planned), made: (object) => given.push(object) });
   const prior = { path: '/things', data: { name: 'a' }, id: '7', response: { id: ExactNumber.parse('7'), name: 'a' } };
   const plan = (proposed: Record<string, unknown>) => provider.plan('rest_object', { prior, proposed: { ...prior, ...proposed }, config: proposed });
+  const update = () =>
+    provider.update('rest_object', { prior, config: {}, planned: { ...prior, data: { name: 'b', size: ExactNumber.parse('12345678901234567890.5') }, response: UNKNOWN } });
 
   beforeEach(async () => {
     given = [];
@@ -148,9 +150,39 @@ describe('rest_object', () => {
     await expect(provider.delete('rest_object', prior)).rejects.toThrow(`DELETE ${server.url}/things/7 answered 409: in use`);
   });
 
-  it('replaces the object where its path or its data changes', async () => {
+  it('replaces the object where its path changes', async () => {
     await expect(plan({ path: '/others' })).resolves.toMatchObject({ replace: [['path']] });
-    await expect(plan({ data: { name: 'b' } })).resolves.toMatchObject({ replace: [['data']] });
+  });
+
+  it('plans new data as an update that keeps the id and reads the object again', async () => {
+    await expect(plan({ data: { name: 'b' } })).resolves.toEqual({ after: { ...prior, data: { name: 'b' }, response: UNKNOWN }, replace: [] });
+  });
+
+  describe('an update', () => {
+    it('puts the data as JSON at the object, then reads it again', async () => {
+      server.answers('/things/7', { body: '{}' }, 'PUT');
+      server.answers('/things/7', { body: '{"id":7,"name":"b"}' }, 'GET');
+
+      const updated = await update();
+
+      expect(updated).toEqual({ ...prior, data: { name: 'b', size: ExactNumber.parse('12345678901234567890.5') }, response: { id: ExactNumber.parse('7'), name: 'b' } });
+      expect(server.asked).toMatchObject([
+        { method: 'PUT', path: '/things/7', body: '{"name":"b","size":12345678901234567890.5}', headers: { 'content-type': 'application/json' } },
+        { method: 'GET', path: '/things/7' },
+      ]);
+    });
+
+    it('fails with the reason the server gives for a refusal', async () => {
+      server.answers('/things/7', { status: 422, body: 'name is taken' }, 'PUT');
+
+      await expect(update()).rejects.toThrow(`PUT ${server.url}/things/7 answered 422: name is taken`);
+    });
+
+    it('fails where the object is gone after the PUT', async () => {
+      server.answers('/things/7', { status: 204 }, 'PUT');
+
+      await expect(update()).rejects.toThrow(`PUT ${server.url}/things/7 changed it, but GET answered 404 for it`);
+    });
   });
 });
 

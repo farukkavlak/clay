@@ -1,6 +1,6 @@
 import type { Reply } from '@clay/http';
 import { isRecord, MAX_NESTING, nestingOf } from '@clay/provider';
-import type { CreateRequest, PlannedChange, PlanRequest, ProviderKit, ResourceHandler, Schema } from '@clay/provider';
+import type { CreateRequest, PlannedChange, PlanRequest, ProviderKit, ResourceHandler, Schema, UpdateRequest } from '@clay/provider';
 
 import { Client, isSuccess } from './Client';
 
@@ -58,8 +58,8 @@ export class RestObject implements ResourceHandler {
 
     return {
       path: { type: types.string, required: true, forceNew: true },
-      data: { type: types.dynamic, required: true, forceNew: true },
-      id: { type: types.string, computed: true },
+      data: { type: types.dynamic, required: true },
+      id: { type: types.string, computed: true, kept: true },
       response: { type: types.dynamic, computed: true },
     };
   }
@@ -90,21 +90,31 @@ export class RestObject implements ResourceHandler {
     const id = this.idIn(this.objectIn('POST', collection, answer), collection);
     made({ ...planned, id });
     const item = this.itemAt(planned.path as string, id);
-    const response = await this.fetch(item);
-    if (response === null) throw new Error(`POST ${collection.href} made ${item.href}, but GET answered 404 for it`);
 
-    return { ...planned, id, response };
+    return { ...planned, id, response: await this.readAfter(item, `POST ${collection.href} made ${item.href}`) };
   }
 
-  // Every attribute the configuration sets replaces the object, so no plan updates one.
-  async update(): Promise<Record<string, unknown>> {
-    throw new Error('rest_object is never updated in place, so an update is a bug in the provider');
+  // A new path replaces the object, so only its data changes here.
+  async update({ prior, planned }: UpdateRequest): Promise<Record<string, unknown>> {
+    const item = this.itemAt(prior.path as string, prior.id as string);
+    const answer = await this.client.send('PUT', item, SENT, JSON.stringify(planned.data));
+    if (!isSuccess(answer.status)) throw refused('PUT', item, answer);
+
+    return { ...planned, response: await this.readAfter(item, `PUT ${item.href} changed it`) };
   }
 
   async delete(prior: Record<string, unknown>): Promise<void> {
     const item = this.itemAt(prior.path as string, prior.id as string);
     const reply = await this.client.send('DELETE', item, ASKED);
     if (!isSuccess(reply.status) && !GONE.has(reply.status)) throw refused('DELETE', item, reply);
+  }
+
+  /** The object a write left, which must be there. */
+  private async readAfter(item: URL, written: string): Promise<Record<string, unknown>> {
+    const response = await this.fetch(item);
+    if (response === null) throw new Error(`${written}, but GET answered 404 for it`);
+
+    return response;
   }
 
   /** The object as the server holds it, or `null` where it answers 404. */
