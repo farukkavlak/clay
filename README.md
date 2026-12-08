@@ -150,7 +150,8 @@ where the API is. A create sends `data` in a POST to `url` and `path`, and takes
 the answer's `id` key. The object is then at `path/id`, and `response` holds it as the last
 GET read it. A GET that answers 404 means the object is gone, and so does a DELETE that
 answers 404 or 410. Any other answer outside 2xx fails, with the start of what the server
-said.
+said. Where the POST made an object but the GET after it fails, the object stays in state,
+tainted, and the next plan replaces it.
 
 ## Data sources
 
@@ -360,6 +361,9 @@ backend of Clay's own:
    credentials.
 3. Await all the work of a call before it ends. Clay exits when the command is done and
    does not wait for a timer, a connection or other work a package left running.
+4. Where a create takes more than one step, give the object to `made` as soon as it
+   exists, with what `read` and `delete` need to find it. If a later step fails, Clay
+   keeps that object, tainted, and the next plan replaces it.
 
 ## Develop
 

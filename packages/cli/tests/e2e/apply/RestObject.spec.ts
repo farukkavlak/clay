@@ -18,14 +18,20 @@ describe('a rest_object, from the package that comes with Clay', () => {
 
   const configure = (text: string) => fs.writeFile(path.join(dir, 'main.clay'), `${USE}${text}`);
 
-  const refusal = async (...args: string[]): Promise<string> => {
+  const failure = async (...args: string[]): Promise<{ stdout: string; stderr: string }> => {
     try {
       await promisify(execFile)('node', [clay, ...args], { cwd: dir });
     } catch (error) {
-      return stripVTControlCharacters((error as { stderr: string }).stderr);
+      const { stdout, stderr } = error as { stdout: string; stderr: string };
+      return { stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
     }
 
     throw new Error('Expected the command to fail');
+  };
+
+  const refusal = async (...args: string[]): Promise<string> => {
+    const { stderr } = await failure(...args);
+    return stderr;
   };
 
   beforeEach(async () => {
@@ -64,6 +70,41 @@ describe('a rest_object, from the package that comes with Clay', () => {
     const planned = await clayOutput(dir, 'plan');
 
     expect(planned).toContain('rest_object.thing will be created');
+  });
+
+  it('keeps an object whose read after the create failed, tainted, and replaces it on the next apply', async () => {
+    await configure(`provider "http" {\n  url = "${server.url}"\n}\n${THING}`);
+    await clayOutput(dir, 'init');
+    server.answers('/things/7', { status: 500, body: 'down' }, 'GET');
+
+    const refused = await refusal('apply', '--yes');
+    server.answers('/things/7', { body: '{"id":7,"name":"a","size":3}' }, 'GET');
+    server.answers('/things', { status: 201, body: '{"id":8}' }, 'POST');
+    server.answers('/things/8', { body: '{"id":8,"name":"a","size":3}' }, 'GET');
+    const planned = await clayOutput(dir, 'plan');
+    const seen = server.asked.length;
+    await clayOutput(dir, 'apply', '--yes');
+
+    expect(refused).toContain(`GET ${server.url}/things/7 answered 500: down`);
+    expect(planned).toContain('tainted, so it is replaced');
+    expect(server.asked.slice(seen).map(({ method, path: at }) => `${method} ${at}`)).toEqual(['GET /things/7', 'DELETE /things/7', 'POST /things', 'GET /things/8']);
+  });
+
+  it.each([
+    ['destroyed where it is deleted first', '', true],
+    ['kept where the new one is made first', '\n  lifecycle {\n    create_before_destroy = true\n  }', false],
+  ])('says the old object is %s, when the replace fails after the POST', async (_title, lifecycle, destroyed) => {
+    const thing = (name: string) => THING.replace('"a"', `"${name}"`).replace('size = 3 }', `size = 3 }${lifecycle}`);
+    await configure(`provider "http" {\n  url = "${server.url}"\n}\n${thing('a')}`);
+    await clayOutput(dir, 'init');
+    await clayOutput(dir, 'apply', '--yes');
+    await configure(`provider "http" {\n  url = "${server.url}"\n}\n${thing('b')}`);
+    server.answers('/things', { status: 201, body: '{"id":8}' }, 'POST');
+    server.answers('/things/8', { status: 500, body: 'down' }, 'GET');
+
+    const { stdout } = await failure('apply', '--yes');
+
+    expect(stdout.includes('  - rest_object.thing destroyed, to be made again\n')).toBe(destroyed);
   });
 
   it('refuses a path that leads out of the API, with its position', async () => {

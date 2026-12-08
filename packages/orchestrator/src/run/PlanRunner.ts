@@ -166,8 +166,9 @@ export class PlanRunner {
     if (!quiet) yield { type: 'started', action };
 
     const key = Address.of(action).toString();
-    const held = Object.hasOwn(state.resources, key);
-    const lost = () => held && !Object.hasOwn(state.resources, key);
+    const before = Object.hasOwn(state.resources, key) ? state.resources[key] : undefined;
+    // A create that fails after it made its object puts that one in place of the old.
+    const lost = () => before !== undefined && !action.createBeforeDestroy && state.resources[key] !== before;
     if (!(yield* this.attempt(action, state, (print) => this.executor.execute(action, state, { ...running, print }), lost))) return false;
 
     await this.stateManager.record(state, key);

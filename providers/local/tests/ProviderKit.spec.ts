@@ -34,7 +34,7 @@ describe('localProvider', () => {
   });
 
   it('tells a number by the kit it is given', async () => {
-    const { result } = await local().create('random_string', { config: {}, planned: { length: new OtherNumber() } });
+    const { result } = await local().create('random_string', { config: {}, planned: { length: new OtherNumber() }, made: () => {} });
 
     expect(result).toHaveLength(3);
     await expect(local().validate('random_string', { length: kit.ExactNumber.parse('3') })).rejects.toThrow('random_string requires "length" attribute');

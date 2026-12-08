@@ -1,4 +1,4 @@
-import { AttributePath, Provider, Schema } from '@clay/provider';
+import { AttributePath, isRecord, isUnknown, Provider, Schema } from '@clay/provider';
 import { Address, DeposedObject, Resource, State, touchesSensitive } from '@clay/core';
 import { AttributeValue, ResourceBlock, spell } from '@clay/parser';
 import { offApply, offFinal, offPlan, PlanAction } from '@clay/planner';
@@ -16,6 +16,16 @@ import { plainOf, sensitiveAmong, Value } from '../values/Value';
 import { Versions } from '../values/Versions';
 import { Ignoring, ResourcePlan, ResourcePlanner } from '../plan/ResourcePlanner';
 import { ProvisionerPrint, ProvisionerRunner } from './ProvisionerRunner';
+
+/** A create that failed half way may give a value it never came to know, which a state cannot hold. */
+function known(value: Record<string, unknown>): Record<string, unknown>;
+function known(value: unknown): unknown;
+function known(value: unknown): unknown {
+  if (isUnknown(value)) return null;
+  if (Array.isArray(value)) return value.map((item) => known(item));
+
+  return isRecord(value) ? Object.fromEntries(Object.entries(value).map(([name, item]) => [name, known(item)])) : value;
+}
 
 /** As state holds it, which is how the provider finds it. */
 function held(action: PlanAction, state: State): Resource {
@@ -215,7 +225,7 @@ export class ActionExecutor {
       return;
     }
     if (action.createBeforeDestroy) {
-      // The old object stays the current one until the new one exists, so a create that fails leaves it whole.
+      // The old object stays the current one until the new one exists, so a create that fails before it makes anything leaves it current.
       await this.create(action, provider, currentState, sending, running, held(action, currentState));
       return;
     }
@@ -230,29 +240,47 @@ export class ActionExecutor {
 
   /** `replacing` is the object a replace made first leaves deposed, once the new one is in state. */
   private async create(action: PlanAction, provider: Provider, currentState: State, sending: Sending, { resource, print }: Running, replacing?: Resource): Promise<void> {
-    const contextAddress = Address.of(action);
+    let made: Record<string, unknown> | undefined;
+    const request = {
+      config: sending.inputs,
+      planned: sending.after,
+      made: (object: Record<string, unknown>) => {
+        made = object;
+      },
+    };
 
-    const created = await hidingReason(
-      action.resourceType,
-      sending.hidden,
-      () => this.limit.run(() => provider.create(action.resourceType, { config: sending.inputs, planned: sending.after })),
-      'to create'
-    );
+    let created: Record<string, unknown>;
+    try {
+      created = await hidingReason(action.resourceType, sending.hidden, () => this.limit.run(() => provider.create(action.resourceType, request)), 'to create');
+    } catch (error) {
+      // Whatever the failure, what the provider made exists, so the state keeps it for the next plan to replace.
+      if (made) this.keep(action, currentState, sending, this.returned(sending, known(made)), replacing).tainted = true;
+      throw error;
+    }
     const attributes = this.returned(sending, created);
 
-    const key = contextAddress.toString();
-    currentState.resources[key] = {
-      ...contextAddress.fields(),
+    this.keep(action, currentState, sending, attributes, replacing);
+    this.holdToPlan(action.resourceType, sending, created, attributes);
+    if (resource) await this.provisioners.provision({ address: Address.of(action), declaration: spell(resource), print }, resource, currentState);
+  }
+
+  /** The object a create made becomes the current one. */
+  private keep(action: PlanAction, currentState: State, { sensitive }: Sending, attributes: Record<string, unknown>, replacing: Resource | undefined): Resource {
+    const address = Address.of(action);
+    const key = address.toString();
+    const kept: Resource = {
+      ...address.fields(),
       ...(action.alias !== undefined && { alias: action.alias }),
       attributes,
       dependencies: action.dependencies ?? [],
     };
+    currentState.resources[key] = kept;
     if (replacing) depose(currentState, key, replacing);
-    mark(currentState.resources[key], sending.sensitive);
-    protect(currentState.resources[key], action);
+    mark(kept, sensitive);
+    protect(kept, action);
     this.wrote(action);
-    this.holdToPlan(action.resourceType, sending, created, attributes);
-    if (resource) await this.provisioners.provision({ address: contextAddress, declaration: spell(resource), print }, resource, currentState);
+
+    return kept;
   }
 
   async executeUpdate(action: PlanAction, written: Written | undefined, provider: Provider, currentState: State, { resource }: Running = {}): Promise<void> {

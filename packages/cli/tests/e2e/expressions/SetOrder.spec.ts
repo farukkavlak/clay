@@ -1,4 +1,4 @@
-import { CreateRequest, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UNKNOWN } from '@clay/provider';
+import { CreateRequest, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UNKNOWN, UpdateRequest } from '@clay/provider';
 import { ConfigError } from '@clay/parser';
 import { parsePlanFile, serializePlan } from '@clay/planner';
 import { LocalProvider } from '@clay/provider-local';
@@ -45,7 +45,7 @@ class PoolProvider implements Provider {
     return { ...planned, id: 'pool', members: reversed(planned.members) };
   }
 
-  async update(_type: string, { planned }: CreateRequest): Promise<Record<string, unknown>> {
+  async update(_type: string, { planned }: UpdateRequest): Promise<Record<string, unknown>> {
     return { ...planned, members: reversed(planned.members) };
   }
 

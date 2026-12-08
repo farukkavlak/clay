@@ -22,13 +22,21 @@ export interface PlannedChange {
   replace: AttributePath[];
 }
 
-export interface CreateRequest {
+interface ChangeRequest {
   config: Record<string, unknown>;
   /** The provider's plan at apply; UNKNOWN where only the apply knows a value. */
   planned: Record<string, unknown>;
 }
 
-export interface UpdateRequest extends CreateRequest {
+export interface CreateRequest extends ChangeRequest {
+  /**
+   * Called once the object exists, before the steps that can still fail, with enough of it for `read` and `delete` to find it. A create
+   * that then fails leaves the last object given here in state, tainted, so the next plan replaces it.
+   */
+  made(object: Record<string, unknown>): void;
+}
+
+export interface UpdateRequest extends ChangeRequest {
   /** As state holds it, so the provider can find it. */
   prior: Record<string, unknown>;
 }

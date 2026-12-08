@@ -47,7 +47,7 @@ class Base implements Provider {
     return config;
   }
 
-  async update(_type: string, { config }: CreateRequest): Promise<Record<string, unknown>> {
+  async update(_type: string, { config }: UpdateRequest): Promise<Record<string, unknown>> {
     return config;
   }
 

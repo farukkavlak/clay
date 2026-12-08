@@ -164,6 +164,14 @@ describe('ActionExecutor', () => {
     vi.mocked(mockProvider.create).mockResolvedValueOnce(attributes);
   }
 
+  /** Gives `object` to `made`, then fails. */
+  function failsAfter(object: Record<string, unknown>): void {
+    vi.mocked(mockProvider.create).mockImplementationOnce(async (_type, { made }) => {
+      made(object);
+      throw new Error('read failed');
+    });
+  }
+
   describe('execute', () => {
     it('should throw if provider not found', async () => {
       const action: Step = {
@@ -364,7 +372,7 @@ describe('ActionExecutor', () => {
     it('runs a map known in part whose known part comes to what the plan showed', async () => {
       await run(executor, withTags({ a: 'y', b: 'x' }), mockState);
 
-      expect(mockProvider.create).toHaveBeenCalledWith('test', { config: { tags: { a: 'y', b: 'x' } }, planned: { tags: { a: 'y', b: 'x' } } });
+      expect(mockProvider.create).toHaveBeenCalledWith('test', { config: { tags: { a: 'y', b: 'x' } }, planned: { tags: { a: 'y', b: 'x' } }, made: expect.any(Function) });
     });
 
     it.each([
@@ -377,7 +385,7 @@ describe('ActionExecutor', () => {
     it('runs a list known in part whose known items come to what the plan showed', async () => {
       await run(executor, withList(['a', 'z']), mockState);
 
-      expect(mockProvider.create).toHaveBeenCalledWith('test', { config: { l: ['a', 'z'] }, planned: { l: ['a', 'z'] } });
+      expect(mockProvider.create).toHaveBeenCalledWith('test', { config: { l: ['a', 'z'] }, planned: { l: ['a', 'z'] }, made: expect.any(Function) });
     });
 
     it.each([
@@ -403,7 +411,34 @@ describe('ActionExecutor', () => {
 
     await run(executor, create({ path: 'p', result: UNKNOWN }), mockState);
 
-    expect(mockProvider.create).toHaveBeenCalledWith('test', { config: { path: 'p' }, planned: { path: 'p', result: 'r' } });
+    expect(mockProvider.create).toHaveBeenCalledWith('test', { config: { path: 'p' }, planned: { path: 'p', result: 'r' }, made: expect.any(Function) });
+  });
+
+  describe('a create that fails after it made the object', () => {
+    it('keeps the object it gave in state, tainted, with what it never came to know as null', async () => {
+      failsAfter({ path: 'p', result: UNKNOWN, l: ['a', UNKNOWN] });
+
+      await expect(run(executor, create({ path: 'p', result: UNKNOWN }), mockState)).rejects.toThrow('read failed');
+      expect(mockState.resources[context.toString()]).toMatchObject({ attributes: { path: 'p', result: null, l: ['a', null] }, tainted: true });
+      expect(versions.of('test.main')).toBe(1);
+    });
+
+    it('keeps nothing where it gave no object', async () => {
+      vi.mocked(mockProvider.create).mockRejectedValueOnce(new Error('refused'));
+
+      await expect(run(executor, create({ path: 'p' }), mockState)).rejects.toThrow('refused');
+      expect(mockState.resources).toEqual({});
+    });
+
+    it('deposes the old object on a replace that creates first, as a create that succeeds does', async () => {
+      const old = { resourceType: 'test', name: 'main', attributes: { path: 'old' } };
+      mockState.resources[context.toString()] = old;
+      failsAfter({ path: 'p' });
+
+      await expect(run(executor, { ...create({ path: 'p' }), type: 'REPLACE', createBeforeDestroy: true }, mockState)).rejects.toThrow('read failed');
+      expect(mockState.resources[context.toString()]).toMatchObject({ attributes: { path: 'p' }, tainted: true });
+      expect(mockState.deposed).toEqual({ [context.toString()]: [{ attributes: { path: 'old' } }] });
+    });
   });
 
   describe('holding what the apply returned to the plan', () => {
@@ -551,7 +586,7 @@ describe('ActionExecutor', () => {
       await run(executor, action, mockState);
 
       expect(mockProvider.delete).toHaveBeenCalledWith('test', { path: 'old' });
-      expect(mockProvider.create).toHaveBeenCalledWith('test', { config: { path: 'new' }, planned: { path: 'new' } });
+      expect(mockProvider.create).toHaveBeenCalledWith('test', { config: { path: 'new' }, planned: { path: 'new' }, made: expect.any(Function) });
       expect(mockState.resources[key]).toMatchObject({ attributes: { path: 'new' } });
     });
 

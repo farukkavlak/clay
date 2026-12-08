@@ -1,4 +1,4 @@
-import { CreateRequest, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types } from '@clay/provider';
+import { CreateRequest, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UpdateRequest } from '@clay/provider';
 import { STATE_VERSION, WrittenState } from '@clay/core';
 import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
@@ -41,7 +41,7 @@ class Noting implements Provider {
     return { ...config };
   }
 
-  async update(_type: string, { config }: CreateRequest): Promise<Record<string, unknown>> {
+  async update(_type: string, { config }: UpdateRequest): Promise<Record<string, unknown>> {
     return { ...config };
   }
 

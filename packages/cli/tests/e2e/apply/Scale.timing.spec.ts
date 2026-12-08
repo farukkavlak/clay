@@ -1,4 +1,4 @@
-import { CreateRequest, Identity, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types } from '@clay/provider';
+import { CreateRequest, Identity, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UpdateRequest } from '@clay/provider';
 import { parsePlanFile, serializePlan } from '@clay/planner';
 import { LocalProvider } from '@clay/provider-local';
 import fs from 'node:fs/promises';
@@ -37,7 +37,7 @@ class Things implements Provider {
     return { ...config };
   }
 
-  async update(_type: string, { config }: CreateRequest): Promise<Record<string, unknown>> {
+  async update(_type: string, { config }: UpdateRequest): Promise<Record<string, unknown>> {
     return { ...config };
   }
 
@@ -60,6 +60,8 @@ class Things implements Provider {
 
 const POOL: Schema = { id: { type: types.string, computed: true, kept: true }, members: { type: types.set(types.string) } };
 
+const pooled = (planned: Record<string, unknown>) => ({ ...planned, id: 'pool', members: Array.isArray(planned.members) ? [...planned.members].reverse() : planned.members });
+
 /** Holds a set of members, and returns them in reverse, as a remote API may. */
 class Pool implements Provider {
   readonly name: string = 'pool';
@@ -81,11 +83,11 @@ class Pool implements Provider {
   }
 
   async create(_type: string, { planned }: CreateRequest): Promise<Record<string, unknown>> {
-    return { ...planned, id: 'pool', members: Array.isArray(planned.members) ? [...planned.members].reverse() : planned.members };
+    return pooled(planned);
   }
 
-  async update(type: string, request: CreateRequest): Promise<Record<string, unknown>> {
-    return this.create(type, request);
+  async update(_type: string, { planned }: UpdateRequest): Promise<Record<string, unknown>> {
+    return pooled(planned);
   }
 
   async delete(): Promise<void> {}

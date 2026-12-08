@@ -7,6 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalFileDataSource } from '../src/dataSources/LocalFileDataSource';
 import { CommandExecResource, LocalFileResource, LocalProvider, NullResource, RandomStringResource } from '../src/index';
 
+/** None of these creates fails after it made its object. */
+const made = () => {};
+
 /** Whether the directory finds a file by a name in another case. */
 async function ignoresCase(dir: string): Promise<boolean> {
   await fs.writeFile(path.join(dir, 'probe'), '', 'utf8');
@@ -31,7 +34,7 @@ describe('LocalProvider', () => {
   });
 
   /** As the engine calls it, with the plan equal to the configuration. */
-  const create = (type: string, config: Record<string, unknown>) => provider.create(type, { config, planned: config });
+  const create = (type: string, config: Record<string, unknown>) => provider.create(type, { config, planned: config, made });
 
   const identity = (values: Record<string, unknown>) => provider.identify('local_file', values);
   const named = async (values: Record<string, unknown>) => {
@@ -169,7 +172,7 @@ describe('LocalProvider', () => {
     ])('makes %s from what the plan says, not only from the configuration', async (type, configOf) => {
       const config = configOf();
 
-      const created = await provider.create(type, { config, planned: { ...config, from: 'plan' } });
+      const created = await provider.create(type, { config, planned: { ...config, from: 'plan' }, made });
 
       expect(created).toMatchObject({ ...config, from: 'plan' });
     });
@@ -240,7 +243,7 @@ describe('LocalProvider', () => {
       const { after } = await provider.plan('local_file', { prior: null, proposed: config, config });
 
       expect(after.id).toBe(path.join(tmpDir, 'a.txt'));
-      expect(await provider.create('local_file', { config, planned: after })).toEqual(after);
+      expect(await provider.create('local_file', { config, planned: after, made })).toEqual(after);
     });
 
     it('plans the id of a file as not known while its path is not known', async () => {
@@ -255,7 +258,7 @@ describe('LocalProvider', () => {
       const { after } = await provider.plan('local_file', { prior: null, proposed: config, config });
 
       expect(after.id).toBe('sub/a.txt');
-      expect(await provider.create('local_file', { config, planned: after })).toEqual(after);
+      expect(await provider.create('local_file', { config, planned: after, made })).toEqual(after);
       expect(await fs.readFile(path.join(tmpDir, 'sub', 'a.txt'), 'utf8')).toBe('hi');
     });
 

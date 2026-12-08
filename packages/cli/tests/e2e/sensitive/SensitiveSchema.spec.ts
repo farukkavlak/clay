@@ -1,4 +1,4 @@
-import { CreateRequest, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types } from '@clay/provider';
+import { CreateRequest, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UpdateRequest } from '@clay/provider';
 import { State } from '@clay/core';
 import { LocalProvider } from '@clay/provider-local';
 import fs from 'node:fs/promises';
@@ -40,7 +40,7 @@ class Vault implements Provider {
     return { ...config, token: `token of ${String(config.name)}` };
   }
 
-  async update(_type: string, { config }: CreateRequest): Promise<Record<string, unknown>> {
+  async update(_type: string, { config }: UpdateRequest): Promise<Record<string, unknown>> {
     return { ...config, token: `token of ${String(config.name)}` };
   }
 

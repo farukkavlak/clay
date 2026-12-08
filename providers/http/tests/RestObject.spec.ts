@@ -5,17 +5,19 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AnsweringServer } from '../../../tests/answeringServer';
 import httpProvider from '../src';
 
-const made = (planned: Record<string, unknown>) => ({ path: '/things', data: { name: 'a' }, id: UNKNOWN, response: UNKNOWN, ...planned });
+const planning = (planned: Record<string, unknown>) => ({ path: '/things', data: { name: 'a' }, id: UNKNOWN, response: UNKNOWN, ...planned });
 
 describe('rest_object', () => {
   let server: AnsweringServer;
   let provider: Provider;
 
-  const create = (planned: Record<string, unknown> = {}) => provider.create('rest_object', { config: {}, planned: made(planned) });
+  let given: Record<string, unknown>[];
+  const create = (planned: Record<string, unknown> = {}) => provider.create('rest_object', { config: {}, planned: planning(planned), made: (object) => given.push(object) });
   const prior = { path: '/things', data: { name: 'a' }, id: '7', response: { id: ExactNumber.parse('7'), name: 'a' } };
   const plan = (proposed: Record<string, unknown>) => provider.plan('rest_object', { prior, proposed: { ...prior, ...proposed }, config: proposed });
 
   beforeEach(async () => {
+    given = [];
     server = await AnsweringServer.start();
     provider = httpProvider(kit, { root: '/' });
     await provider.configure!({ url: server.url });
@@ -65,12 +67,13 @@ describe('rest_object', () => {
     ['an id that is neither a string nor a number', '{"id":true}'],
     ['an id of "."', '{"id":"."}'],
     ['an id of ".."', '{"id":".."}'],
-  ])('fails where a POST answers %s', async (_title, body) => {
+  ])('fails where a POST answers %s, and gives no object', async (_title, body) => {
     server.answers('/things', { body }, 'POST');
 
     await expect(create()).rejects.toThrow(
       `POST ${server.url}/things answered no "id" that is a number or a string other than "", "." and "..", so Clay cannot find what it may have made there`
     );
+    expect(given).toEqual([]);
   });
 
   it('fails with the reason the server gives for a refusal', async () => {
@@ -97,21 +100,16 @@ describe('rest_object', () => {
   });
 
   it.each([
-    ['answers 404', { status: 404 }, 'GET answered 404 for it'],
-    ['fails', { status: 500, body: 'down' }, 'reading it failed: GET URL/things/7 answered 500: down'],
-    ['answers no JSON object', { body: '[]' }, 'reading it failed: GET URL/things/7 answered an array, where Clay takes a JSON object'],
-    ['gives no answer', { cut: true }, 'reading it failed: '],
-  ])('says where the object it made is where the read after it %s', async (_title, answer, reason) => {
+    ['answers 404', { status: 404 }, 'POST URL/things made URL/things/7, but GET answered 404 for it'],
+    ['fails', { status: 500, body: 'down' }, 'GET URL/things/7 answered 500: down'],
+    ['answers no JSON object', { body: '[]' }, 'GET URL/things/7 answered an array, where Clay takes a JSON object'],
+    ['gives no answer', { cut: true }, 'URL/things/7'],
+  ])('gives the object it made before the read after it %s', async (_title, answer, reason) => {
     server.answers('/things', { body: '{"id":7}' }, 'POST');
     server.answers('/things/7', answer, 'GET');
 
-    await expect(create()).rejects.toThrow(`POST ${server.url}/things made ${server.url}/things/7, but ${reason.replace('URL', server.url)}`);
-  });
-
-  it('says to delete by hand the object it made but could not read', async () => {
-    server.answers('/things', { body: '{"id":7}' }, 'POST');
-
-    await expect(create()).rejects.toThrow(/, so Clay does not keep it; delete it by hand before you apply again$/);
+    await expect(create()).rejects.toThrow(reason.replaceAll('URL', server.url));
+    expect(given).toEqual([planning({ id: '7' })]);
   });
 
   it('reads the object as the server holds it now', async () => {

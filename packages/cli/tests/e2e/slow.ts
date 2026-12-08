@@ -1,4 +1,4 @@
-import { CreateRequest, Identity, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types } from '@clay/provider';
+import { CreateRequest, Identity, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UpdateRequest } from '@clay/provider';
 
 import { Signals } from '../../../../tests/signals';
 
@@ -84,7 +84,7 @@ export class Slow implements Provider {
     return { ...config, id: config.name };
   }
 
-  async update(_type: string, { config }: CreateRequest): Promise<Record<string, unknown>> {
+  async update(_type: string, { config }: UpdateRequest): Promise<Record<string, unknown>> {
     return { ...config, id: config.name };
   }
 
