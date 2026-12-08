@@ -4,6 +4,8 @@ import { Client, urlOf } from './Client';
 import { HttpDataSource } from './HttpDataSource';
 import { RestObject } from './RestObject';
 
+const importableIn = (handlers: Map<string, ResourceHandler>) => [...handlers].flatMap(([type, handler]) => (handler.importResource ? [type] : []));
+
 const URL_SETTING = 'provider "http" "url"';
 
 /** Paths are joined to it, so it takes no query or fragment. */
@@ -18,6 +20,7 @@ export class HttpProvider implements Provider {
   readonly name = 'http';
   readonly resources: string[];
   readonly dataSources: string[];
+  readonly importable: string[];
   private readonly handlers: Map<string, ResourceHandler>;
   private readonly dataHandlers: Map<string, DataSourceHandler>;
   /** Unknown while a plan cannot know it; the apply configures again with every value known. */
@@ -29,6 +32,7 @@ export class HttpProvider implements Provider {
     this.dataHandlers = new Map<string, DataSourceHandler>([['http', new HttpDataSource(kit, client)]]);
     this.resources = [...this.handlers.keys()];
     this.dataSources = [...this.dataHandlers.keys()];
+    this.importable = importableIn(this.handlers);
   }
 
   async getConfigSchema(): Promise<Schema> {
@@ -89,6 +93,13 @@ export class HttpProvider implements Provider {
 
   async delete(type: string, prior: Record<string, unknown>): Promise<void> {
     await this.handler(type).delete(prior);
+  }
+
+  async importResource(type: string, id: string, config: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+    const handler = this.handler(type);
+    if (!handler.importResource) throw new Error(`${type} cannot be imported`);
+
+    return await handler.importResource(id, config);
   }
 
   async getDataSourceSchema(type: string): Promise<Schema> {

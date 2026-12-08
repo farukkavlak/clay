@@ -47,6 +47,14 @@ function heldFor(set: unknown, held: unknown): unknown {
   return Object.fromEntries(Object.entries(set).map(([key, value]) => [key, Object.hasOwn(held, key) && held[key] !== null ? heldFor(value, held[key]) : value]));
 }
 
+/** A value not known until apply, as null: the server's value takes its place where it gives one. */
+function known(value: unknown, isUnknown: (value: unknown) => boolean): unknown {
+  if (isUnknown(value)) return null;
+  if (Array.isArray(value)) return value.map((item) => known(item, isUnknown));
+
+  return isRecord(value) ? Object.fromEntries(Object.entries(value).map(([key, item]) => [key, known(item, isUnknown)])) : value;
+}
+
 /** What a JSON value is, in a message. */
 function kindOf(value: unknown): string {
   if (value === null) return 'null';
@@ -91,6 +99,14 @@ export class RestObject implements ResourceHandler {
     const response = await this.fetch(this.itemAt(prior.path as string, prior.id as string));
 
     return response && { ...prior, data: heldFor(prior.data, response), response };
+  }
+
+  /** The id is the one the server gave the object; the block's path says which collection holds it. */
+  async importResource(id: string, { path, data }: Record<string, unknown>): Promise<Record<string, unknown>> {
+    if (typeof path !== 'string') throw new Error('rest_object "path" is not known until apply, so Clay cannot find the object to import yet');
+    if (DOTS.has(id)) throw new Error(`rest_object cannot import the id ${JSON.stringify(id)}, which names no single object in ${path}`);
+
+    return { path, id, data: known(data, this.kit.isUnknown) };
   }
 
   async create({ planned, made }: CreateRequest): Promise<Record<string, unknown>> {

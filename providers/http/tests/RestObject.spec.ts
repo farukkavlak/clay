@@ -17,6 +17,7 @@ describe('rest_object', () => {
   const plan = (proposed: Record<string, unknown>) => provider.plan('rest_object', { prior, proposed: { ...prior, ...proposed }, config: proposed });
   const update = () =>
     provider.update('rest_object', { prior, config: {}, planned: { ...prior, data: { name: 'b', size: ExactNumber.parse('12345678901234567890.5') }, response: UNKNOWN } });
+  const importing = (id: string, config: Record<string, unknown>) => provider.importResource!('rest_object', id, { path: '/things', data: { name: 'a' }, ...config });
 
   beforeEach(async () => {
     given = [];
@@ -131,6 +132,7 @@ describe('rest_object', () => {
     ['goes into each item of an array as long', { list: [{ a: 'x' }, 'b'] }, '{"list":[{"a":"y","id":1},"c"]}', { list: [{ a: 'y' }, 'c'] }],
     ['reads a number as the same value however it is written', { size: ExactNumber.parse('3') }, '{"size":3.0}', { size: ExactNumber.parse('3') }],
     ['takes a value of another kind', { tags: { a: 'x' } }, '{"tags":"none"}', { tags: 'none' }],
+    ['takes the whole object where data is null, as an import not known until apply gives', null, '{"name":"a"}', { name: 'a' }],
   ])('compares data with the object the server holds: %s', async (_title, data, body, read) => {
     server.answers('/things/7', { body }, 'GET');
 
@@ -199,6 +201,42 @@ describe('rest_object', () => {
       server.answers('/things/7', { status: 204 }, 'PUT');
 
       await expect(update()).rejects.toThrow(`PUT ${server.url}/things/7 changed it, but GET answered 404 for it`);
+    });
+  });
+
+  describe('an import', () => {
+    it('lists rest_object as importable', () => {
+      expect(provider.importable).toEqual(['rest_object']);
+    });
+
+    it('finds the object by the id and the path of the block, and reads it as a refresh does', async () => {
+      server.answers('/things/7', { body: '{"id":7,"name":"b","created":"today"}' }, 'GET');
+
+      const given = await importing('7', {});
+
+      expect(given).toEqual({ path: '/things', id: '7', data: { name: 'a' } });
+      if (given === null) throw new Error('the import found nothing');
+      await expect(provider.read('rest_object', given)).resolves.toEqual({
+        path: '/things',
+        id: '7',
+        data: { name: 'b' },
+        response: { id: ExactNumber.parse('7'), name: 'b', created: 'today' },
+      });
+    });
+
+    it.each([
+      ['the whole data', UNKNOWN, null],
+      ['a value in it', { name: UNKNOWN, list: [UNKNOWN] }, { name: null, list: [null] }],
+    ])('gives the server value where %s is not known until apply', async (_title, data, given) => {
+      await expect(importing('7', { data })).resolves.toHaveProperty('data', given);
+    });
+
+    it('fails where the path is not known until apply', async () => {
+      await expect(importing('7', { path: UNKNOWN })).rejects.toThrow('rest_object "path" is not known until apply, so Clay cannot find the object to import yet');
+    });
+
+    it.each(['.', '..'])('refuses the id %s', async (id) => {
+      await expect(importing(id, {})).rejects.toThrow(`rest_object cannot import the id "${id}", which names no single object in /things`);
     });
   });
 });

@@ -163,6 +163,11 @@ Where the POST made an object but the GET after it fails, the object stays in st
 tainted, and the next plan replaces it. Where the PUT is done but the GET after it fails,
 the next refresh reads what the PUT left.
 
+An `import` block takes over an object the API already has. Its `id` is the server's id
+for the object, and the block's `path`, which must be known at plan, says where it is. The
+import reads the object as a refresh does, so only the keys `data` sets count. Where `data`
+holds a value not known until apply, the import takes the server's value.
+
 ## Data sources
 
 | Type         | Attributes                                                                                                      |

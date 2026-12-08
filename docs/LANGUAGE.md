@@ -539,7 +539,9 @@ in state, after any move and before any action, and then makes the change. The o
 takes the marks and dependencies of its block.
 
 What an id is depends on the type. For `local_file` it is the path, and a relative one is
-read from the root module's directory. `random_string`, `null_resource` and `command_exec` exist only in
+read from the root module's directory. For `rest_object` it is the id the server gave the
+object, and the block's `path` says which collection holds it, so `path` must be known at
+plan. `random_string`, `null_resource` and `command_exec` exist only in
 state, so there is nothing to take over, and they cannot be imported.
 
 The id may read any value known at plan: a variable, a local, a data source, or what

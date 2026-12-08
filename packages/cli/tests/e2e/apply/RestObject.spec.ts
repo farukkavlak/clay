@@ -18,6 +18,8 @@ describe('a rest_object, from the package that comes with Clay', () => {
 
   const configure = (text: string) => fs.writeFile(path.join(dir, 'main.clay'), `${USE}${text}`);
 
+  const importing = (id: string) => configure(`provider "http" {\n  url = "${server.url}"\n}\n${THING}import {\n  to = rest_object.thing\n  id = "${id}"\n}\n`);
+
   const failure = async (...args: string[]): Promise<{ stdout: string; stderr: string }> => {
     try {
       await promisify(execFile)('node', [clay, ...args], { cwd: dir });
@@ -138,6 +140,47 @@ describe('a rest_object, from the package that comes with Clay', () => {
     const { stdout } = await failure('apply', '--yes');
 
     expect(stdout.includes('  - rest_object.thing destroyed, to be made again\n')).toBe(destroyed);
+  });
+
+  describe('imported', () => {
+    it('takes over the object the id names, with no change where it holds the data', async () => {
+      server.answers('/things/7', { body: '{"id":7,"name":"a","size":3,"created":"today"}' }, 'GET');
+      await importing('7');
+      await clayOutput(dir, 'init');
+
+      const planned = await clayOutput(dir, 'plan');
+      const applied = await clayOutput(dir, 'apply', '--yes');
+      const again = await clayOutput(dir, 'plan');
+
+      expect(planned).toContain('rest_object.thing will be imported from "7"');
+      expect(planned).toContain('0 to add, 0 to change, 0 to destroy, 1 to import');
+      expect(applied).toContain('name = "a"');
+      expect(again).toContain('No changes');
+      expect(server.asked.map(({ method }) => method)).not.toContain('PUT');
+    });
+
+    it('puts the data where the object holds other values', async () => {
+      server.answers('/things/7', { body: '{"id":7,"name":"x","size":3}' }, 'GET');
+      server.answers('/things/7', { body: '{}' }, 'PUT');
+      await importing('7');
+      await clayOutput(dir, 'init');
+
+      const planned = await clayOutput(dir, 'plan');
+      await clayOutput(dir, 'apply', '--yes');
+
+      expect(planned).toContain('rest_object.thing will be updated, imported from "7"\n      data: {"name":"x","size":3} -> {"name":"a","size":3}');
+      expect(server.asked.find(({ method }) => method === 'PUT')?.body).toBe('{"name":"a","size":3}');
+    });
+
+    it('refuses an id the server knows nothing of, with the position of the import', async () => {
+      await importing('9');
+      await clayOutput(dir, 'init');
+
+      const refused = await refusal('plan');
+
+      expect(refused).toContain('import to rest_object.thing found no rest_object with the id "9"');
+      expect(refused).toContain('on main.clay line 14, in import to rest_object.thing:');
+    });
   });
 
   it('refuses a path that leads out of the API, with its position', async () => {

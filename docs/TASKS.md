@@ -1255,6 +1255,8 @@ and one with an `alias` a second instance.
 - [x] An import gives the provider only the id, so an object found by more than its id,
       as a `rest_object` by its `path`, cannot be imported, and every key the server adds
       shows as a change. It now also gets the values the block sets, checked by `validate`
+- [x] `rest_object` cannot be imported. An `import` block now finds it by the server's
+      id and the block's `path`, and reads it as a refresh does
 - [ ] A provider can name what identifies a resource apart from its values, for `import`
       and for finding it again, once a remote provider needs it. A file's path is already
       its id. Terraform 1.12's resource identity
