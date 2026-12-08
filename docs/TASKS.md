@@ -1252,6 +1252,9 @@ and one with an `alias` a second instance.
       after that keeps it tainted, so the next plan replaces it, as in Terraform
 - [ ] A GitHub provider, once the HTTP one has proved the shape: a real service, with its
       own limits and errors, which a test server written for Clay cannot stand for
+- [x] An import gives the provider only the id, so an object found by more than its id,
+      as a `rest_object` by its `path`, cannot be imported, and every key the server adds
+      shows as a change. It now also gets the values the block sets, checked by `validate`
 - [ ] A provider can name what identifies a resource apart from its values, for `import`
       and for finding it again, once a remote provider needs it. A file's path is already
       its id. Terraform 1.12's resource identity

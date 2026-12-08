@@ -104,8 +104,11 @@ export interface Provider {
   /** The real thing the values name; undefined until the values say. */
   identify?(type: string, values: Record<string, unknown>): Promise<Identity | undefined>;
 
-  /** What `read` needs to find the object `id` names, or `null` when there is none. Only for a type in `importable`. */
-  importResource?(type: string, id: string): Promise<Record<string, unknown> | null>;
+  /**
+   * What `read` needs to find the object `id` names, or `null` when there is none. Only for a type in `importable`. `config` is what the
+   * block sets, checked by `validate`; a value may be UNKNOWN until apply.
+   */
+  importResource?(type: string, id: string, config: Record<string, unknown>): Promise<Record<string, unknown> | null>;
 }
 
 /** The real thing an object is, as a file. */
@@ -135,7 +138,7 @@ export interface ResourceHandler {
 
   identify?(values: Record<string, unknown>): Promise<Identity | undefined>;
 
-  importResource?(id: string): Promise<Record<string, unknown> | null>;
+  importResource?(id: string, config: Record<string, unknown>): Promise<Record<string, unknown> | null>;
 }
 
 export interface DataSourceHandler {

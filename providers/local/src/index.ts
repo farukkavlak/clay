@@ -88,11 +88,11 @@ export class LocalProvider implements Provider {
     return await this.handler(type).identify?.(values);
   }
 
-  async importResource(type: string, id: string): Promise<Record<string, unknown> | null> {
+  async importResource(type: string, id: string, config: Record<string, unknown>): Promise<Record<string, unknown> | null> {
     const handler = this.handler(type);
     if (!handler.importResource) throw new Error(`${type} cannot be imported`);
 
-    return await handler.importResource(id);
+    return await handler.importResource(id, config);
   }
 
   async getDataSourceSchema(type: string): Promise<Schema> {

@@ -233,9 +233,12 @@ export class DesiredStateBuilder {
   }
 
   private async planInstance(address: Address, block: ResourceBlock, alias: string | undefined, dependencies: string[], state: State): Promise<ConfiguredResource> {
-    const current = await this.currentAt(address, block, alias, state);
+    tryAt(block.position, spell(block), address, () => this.moveIn(address, state));
+    // Before the import, which is given these; they cannot read this instance, as that is a cycle.
+    const attributes = this.resolveForPlan(block, state, address);
+    const current = await this.currentAt(address, block, alias, attributes, state);
     const ignoring = this.ignoringIn(block, alias, current);
-    const change = await this.askProvider(address, block, alias, current, this.resolveForPlan(block, state, address), ignoring);
+    const change = await this.askProvider(address, block, alias, current, attributes, ignoring);
     const values = changes(current, change);
     // A change of values or of marks goes in, so a reader takes the marks from the plan too.
     if (values || !samePaths(current?.sensitive ?? [], change.sensitive)) this.planned.set(address, change.after, change.sensitive, values);
@@ -258,20 +261,33 @@ export class DesiredStateBuilder {
     };
   }
 
-  /** What the state holds at the instance once a count that came or went has moved it there, or an import block has taken it over. */
-  private async currentAt(address: Address, block: ResourceBlock, alias: string | undefined, state: State): Promise<Resource | undefined> {
-    tryAt(block.position, spell(block), address, () => this.moveIn(address, state));
+  /** What the state holds at the instance, once an import block has taken it over. */
+  private async currentAt(address: Address, block: ResourceBlock, alias: string | undefined, attributes: Record<string, Value>, state: State): Promise<Resource | undefined> {
     const importing = this.imports?.neededAt(address);
-    if (importing) await this.importIn(importing, alias, state);
+    if (importing) await this.importIn(importing, block, alias, attributes, state);
 
     return state.resources[address.toString()];
   }
 
-  /** The id is read here, after everything it reads; a check reads it as far as it is known, and imports nothing. */
-  private async importIn(target: ImportTarget, alias: string | undefined, state: State): Promise<void> {
+  /**
+   * The id is read here, after everything it reads; a check reads it as far as it is known, and imports nothing. The provider is given
+   * the block's values once it has checked them, as only the plan may know some.
+   */
+  private async importIn(target: ImportTarget, resource: ResourceBlock, alias: string | undefined, attributes: Record<string, Value>, state: State): Promise<void> {
     const { block, item } = target;
     const id = this.reads.readAt(this.walk, block.id, block, item ?? ModuleAddress.root, state, (value) => idFrom(value, item));
-    if (id !== undefined && this.walk === 'plan') await this.imports!.importBy(target, alias, id, state);
+    if (id === undefined || this.walk !== 'plan') return;
+
+    const config = await this.configOf(target.address, resource, attributes);
+    await this.imports!.importBy(target, alias, id, state, config);
+  }
+
+  private async configOf(address: Address, block: ResourceBlock, attributes: Record<string, Value>): Promise<Record<string, unknown>> {
+    try {
+      return await this.resourcePlanner.configOf(block.resourceType, this.schemas.get(block.resourceType), attributes);
+    } catch (error) {
+      throw withPlace(error, writtenAt(error, block), spell(block), address);
+    }
   }
 
   /** Before any instance of the resource is planned, so each finds whether an import goes to it. */

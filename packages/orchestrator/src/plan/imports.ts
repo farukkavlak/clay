@@ -111,17 +111,17 @@ export class Imports {
   }
 
   /** Into `state` as the walk reaches the instance, so it is planned against what was imported; `alias` is the instance that imports. */
-  async importBy(target: ImportTarget, alias: string | undefined, id: string, state: State): Promise<void> {
+  async importBy(target: ImportTarget, alias: string | undefined, id: string, state: State, config: Record<string, unknown>): Promise<void> {
     const key = target.address.toString();
-    state.resources[key] = await this.importOne(target, alias, id);
+    state.resources[key] = await this.importOne(target, alias, id, config);
     this.ids.set(key, id);
   }
 
-  private async importOne({ block, address }: ImportTarget, alias: string | undefined, id: string): Promise<Resource> {
+  private async importOne({ block, address }: ImportTarget, alias: string | undefined, id: string, config: Record<string, unknown>): Promise<Resource> {
     const nothing = () => refuseImport(block, `import to ${address} found no ${address.resourceType} with the id "${id}"`);
     try {
       const provider = this.providers.get({ resourceType: address.resourceType, alias });
-      const given = await this.limit.run(() => provider.importResource!(address.resourceType, id));
+      const given = await this.limit.run(() => provider.importResource!(address.resourceType, id, config));
       if (given === null) throw nothing();
 
       // Read with no marks: they come from the block, which is planned after the import.

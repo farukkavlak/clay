@@ -363,7 +363,7 @@ describe('LocalProvider', () => {
       const filePath = path.join(tmpDir, 'kept.txt');
       await fs.writeFile(filePath, 'made by hand', 'utf8');
 
-      const found = await provider.importResource('local_file', filePath);
+      const found = await provider.importResource('local_file', filePath, {});
 
       expect(found).toEqual({ id: filePath, path: filePath });
       expect(await provider.read('local_file', found!)).toEqual({ id: filePath, path: filePath, content: 'made by hand' });
@@ -372,7 +372,7 @@ describe('LocalProvider', () => {
     it('finds a relative path under the root, and keeps it as written', async () => {
       await fs.writeFile(path.join(tmpDir, 'here.txt'), '', 'utf8');
 
-      expect(await provider.importResource('local_file', 'here.txt')).toEqual({ id: 'here.txt', path: 'here.txt' });
+      expect(await provider.importResource('local_file', 'here.txt', {})).toEqual({ id: 'here.txt', path: 'here.txt' });
     });
 
     it.each([
@@ -381,21 +381,21 @@ describe('LocalProvider', () => {
     ])('finds nothing at %s', async (_, name) => {
       await fs.writeFile(path.join(tmpDir, 'file.txt'), '', 'utf8');
 
-      expect(await provider.importResource('local_file', path.join(tmpDir, name))).toBeNull();
+      expect(await provider.importResource('local_file', path.join(tmpDir, name), {})).toBeNull();
     });
 
     it('still fails as the system says when the path cannot be looked at', async () => {
       const shut = path.join(tmpDir, 'shut');
       await fs.mkdir(shut, { mode: 0o000 });
       try {
-        await expect(provider.importResource('local_file', path.join(shut, 'a.txt'))).rejects.toMatchObject({ code: 'EACCES' });
+        await expect(provider.importResource('local_file', path.join(shut, 'a.txt'), {})).rejects.toMatchObject({ code: 'EACCES' });
       } finally {
         await fs.chmod(shut, 0o700);
       }
     });
 
     it('refuses a directory, which is not a file', async () => {
-      await expect(provider.importResource('local_file', tmpDir)).rejects.toThrow(`${tmpDir} is not a file`);
+      await expect(provider.importResource('local_file', tmpDir, {})).rejects.toThrow(`${tmpDir} is not a file`);
     });
 
     it('lists local_file alone as importable, since the others exist only in state', () => {
@@ -403,7 +403,7 @@ describe('LocalProvider', () => {
     });
 
     it('refuses a type it cannot import', async () => {
-      await expect(provider.importResource('random_string', 'x')).rejects.toThrow('random_string cannot be imported');
+      await expect(provider.importResource('random_string', 'x', {})).rejects.toThrow('random_string cannot be imported');
     });
   });
 

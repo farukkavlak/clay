@@ -123,6 +123,12 @@ export class ResourcePlanner {
     return { ...(await this.create(provider, type, schema, config, sensitive)), replace: true, ...forcedByOf(forced), sensitive };
   }
 
+  /** The configuration as the provider receives it, once the provider has checked it. */
+  async configOf(type: string, schema: Schema, written: Record<string, Value>): Promise<Record<string, unknown>> {
+    const { config } = await this.validated(type, schema, written);
+    return config;
+  }
+
   /** For a check, which configures no provider to ask: a create planned from the schema alone. */
   async check(type: string, schema: Schema, written: Record<string, Value>): Promise<ResourcePlan> {
     const { config, sensitive } = await this.validated(type, schema, written);
