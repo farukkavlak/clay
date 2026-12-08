@@ -117,7 +117,24 @@ describe('rest_object', () => {
   it('reads the object as the server holds it now', async () => {
     server.answers('/things/7', { body: '{"id":7,"name":"b"}' }, 'GET');
 
-    await expect(provider.read('rest_object', prior)).resolves.toEqual({ ...prior, response: { id: ExactNumber.parse('7'), name: 'b' } });
+    await expect(provider.read('rest_object', prior)).resolves.toEqual({ ...prior, data: { name: 'b' }, response: { id: ExactNumber.parse('7'), name: 'b' } });
+  });
+
+  it.each([
+    ['takes a changed value', { name: 'a' }, '{"name":"b"}', { name: 'b' }],
+    ['leaves out a key the server adds', { name: 'a' }, '{"name":"a","created":"today"}', { name: 'a' }],
+    ['keeps a key the server does not give back', { name: 'a', password: 'p' }, '{"name":"a"}', { name: 'a', password: 'p' }],
+    ['keeps a key the server gives as null', { password: 'p' }, '{"password":null}', { password: 'p' }],
+    ['takes a value for a key set to null', { owner: null }, '{"owner":"b"}', { owner: 'b' }],
+    ['goes into an object by its keys', { tags: { a: 'x' } }, '{"tags":{"a":"y","b":"z"}}', { tags: { a: 'y' } }],
+    ['takes an array of another length whole', { list: ['a'] }, '{"list":["a","b"]}', { list: ['a', 'b'] }],
+    ['goes into each item of an array as long', { list: [{ a: 'x' }, 'b'] }, '{"list":[{"a":"y","id":1},"c"]}', { list: [{ a: 'y' }, 'c'] }],
+    ['reads a number as the same value however it is written', { size: ExactNumber.parse('3') }, '{"size":3.0}', { size: ExactNumber.parse('3') }],
+    ['takes a value of another kind', { tags: { a: 'x' } }, '{"tags":"none"}', { tags: 'none' }],
+  ])('compares data with the object the server holds: %s', async (_title, data, body, read) => {
+    server.answers('/things/7', { body }, 'GET');
+
+    await expect(provider.read('rest_object', { ...prior, data })).resolves.toHaveProperty('data', read);
   });
 
   it('reads an object the server answers 404 for as gone', async () => {

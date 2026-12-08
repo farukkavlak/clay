@@ -1244,9 +1244,9 @@ and one with an `alias` a second instance.
       id and sends a PUT to `path/id`, cannot be managed yet
 - [x] `rest_object` replaces the object when `data` changes, so it gets a new `id`. A
       change now sends a PUT to `path/id`
-- [ ] `rest_object` does not see a change made outside Clay: a read updates `response`
-      but not `data`. It should compare the keys `data` sets with what the server holds,
-      and leave out the keys the server adds or does not return
+- [x] `rest_object` does not see a change made outside Clay: a read updates `response`
+      but not `data`. It now compares the keys `data` sets with what the server holds,
+      and leaves out the keys the server adds or does not return
 - [x] A provider cannot hand back an object that a create made before it failed, so the
       state forgets it. A create now gives it to `made` as soon as it exists, and a failure
       after that keeps it tainted, so the next plan replaces it, as in Terraform

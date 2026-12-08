@@ -9,13 +9,17 @@ export interface Asked {
   readonly body: string;
 }
 
-/** `hang` never answers; `cut` promises a longer body than it sends, then closes. */
+/**
+ * `hang` never answers; `cut` promises a longer body than it sends, then closes. `afterwards` runs once it is given, as a write changes
+ * what a server holds.
+ */
 export interface Answer {
   readonly status?: number;
   readonly headers?: Record<string, string | string[]>;
   readonly body?: string;
   readonly hang?: boolean;
   readonly cut?: boolean;
+  readonly afterwards?: () => void;
 }
 
 const bodyOf = async (request: IncomingMessage): Promise<string> => {
@@ -67,6 +71,8 @@ export class AnsweringServer {
   private async reply(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const { method = '', url = '', headers } = request;
     this.asked.push({ method, path: url, headers, body: await bodyOf(request) });
-    send(response, this.byPath.get(`${method} ${url}`) ?? this.byPath.get(url) ?? { status: 404, body: 'not found' });
+    const answer = this.byPath.get(`${method} ${url}`) ?? this.byPath.get(url) ?? { status: 404, body: 'not found' };
+    send(response, answer);
+    answer.afterwards?.();
   }
 }

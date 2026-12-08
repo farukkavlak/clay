@@ -36,6 +36,17 @@ function refused(method: string, url: URL, { status, body }: Reply): Error {
   return new Error(`${method} ${url.href} answered ${status}${reason}`);
 }
 
+/**
+ * The keys `data` set, with what the server holds for each, so a change made outside Clay shows. A key the server adds is left out. A key
+ * it does not give back (a password) or gives as null keeps what was set. An array of another length is the server's whole.
+ */
+function heldFor(set: unknown, held: unknown): unknown {
+  if (Array.isArray(set) && Array.isArray(held) && set.length === held.length) return set.map((item, index) => heldFor(item, held[index]));
+  if (!isRecord(set) || !isRecord(held)) return held;
+
+  return Object.fromEntries(Object.entries(set).map(([key, value]) => [key, Object.hasOwn(held, key) && held[key] !== null ? heldFor(value, held[key]) : value]));
+}
+
 /** What a JSON value is, in a message. */
 function kindOf(value: unknown): string {
   if (value === null) return 'null';
@@ -79,7 +90,7 @@ export class RestObject implements ResourceHandler {
   async read(prior: Record<string, unknown>): Promise<Record<string, unknown> | null> {
     const response = await this.fetch(this.itemAt(prior.path as string, prior.id as string));
 
-    return response && { ...prior, response };
+    return response && { ...prior, data: heldFor(prior.data, response), response };
   }
 
   async create({ planned, made }: CreateRequest): Promise<Record<string, unknown>> {

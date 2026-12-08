@@ -66,18 +66,32 @@ describe('a rest_object, from the package that comes with Clay', () => {
     await clayOutput(dir, 'init');
     await clayOutput(dir, 'apply', '--yes');
     await configure(`provider "http" {\n  url = "${server.url}"\n}\n${THING.replace('"a"', '"b"')}`);
-    server.answers('/things/7', { body: '{}' }, 'PUT');
+    const put = () => server.answers('/things/7', { body: '{"id":7,"name":"b","size":3}' }, 'GET');
+    server.answers('/things/7', { body: '{}', afterwards: put }, 'PUT');
     const seen = server.asked.length;
 
     const planned = await clayOutput(dir, 'plan');
-    // What the server holds once the PUT has been made, here read from the refresh on.
-    server.answers('/things/7', { body: '{"id":7,"name":"b","size":3}' }, 'GET');
     const applied = await clayOutput(dir, 'apply', '--yes');
 
     expect(planned).toContain('rest_object.thing will be updated\n      data: {"name":"a","size":3} -> {"name":"b","size":3}');
     expect(applied).toContain('name = "b"');
     expect(server.asked.slice(seen).map(({ method, path: at }) => `${method} ${at}`)).toEqual(['GET /things/7', 'GET /things/7', 'PUT /things/7', 'GET /things/7']);
     expect(server.asked.find(({ method }) => method === 'PUT')?.body).toBe('{"name":"b","size":3}');
+  });
+
+  it('puts back a value changed outside Clay', async () => {
+    await configure(`provider "http" {\n  url = "${server.url}"\n}\n${THING}`);
+    await clayOutput(dir, 'init');
+    await clayOutput(dir, 'apply', '--yes');
+    server.answers('/things/7', { body: '{"id":7,"name":"x","size":3,"created":"today"}' }, 'GET');
+    server.answers('/things/7', { body: '{}' }, 'PUT');
+
+    const planned = await clayOutput(dir, 'plan');
+    await clayOutput(dir, 'apply', '--yes');
+
+    expect(planned).toContain('rest_object.thing was changed outside Clay\n      data: {"name":"a","size":3} -> {"name":"x","size":3}');
+    expect(planned).toContain('rest_object.thing will be updated\n      data: {"name":"x","size":3} -> {"name":"a","size":3}');
+    expect(server.asked.find(({ method }) => method === 'PUT')?.body).toBe('{"name":"a","size":3}');
   });
 
   it('plans to make it again where the server has lost it', async () => {

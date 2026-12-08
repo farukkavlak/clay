@@ -149,11 +149,19 @@ state names its own files. Only the provider makes `id`, `result`, `stdout` and
 where the API is. A create sends `data` in a POST to `url` and `path`, and takes `id` from
 the answer's `id` key. The object is then at `path/id`, and `response` holds it as the last
 GET read it. A change to `data` sends it in a PUT to `path/id`, so the object keeps its
-`id`. A GET that answers 404 means the object is gone, and so does a DELETE that answers
+`id`.
+
+A refresh compares the keys `data` sets with what the GET reads, so a value changed
+outside Clay shows, and the next apply puts it back. A key the server adds is left out, in
+an object and in each item of an array as long as the one set. A key it does not give
+back, such as a password, or gives as null counts as unchanged. A key set to null takes
+the server's value.
+
+A GET that answers 404 means the object is gone, and so does a DELETE that answers
 404 or 410. Any other answer outside 2xx fails, with the start of what the server said.
 Where the POST made an object but the GET after it fails, the object stays in state,
-tainted, and the next plan replaces it. Where a PUT is done but the GET after it fails,
-the state keeps the old `data`, and the next plan sends the PUT again.
+tainted, and the next plan replaces it. Where the PUT is done but the GET after it fails,
+the next refresh reads what the PUT left.
 
 ## Data sources
 
