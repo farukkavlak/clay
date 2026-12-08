@@ -136,13 +136,21 @@ if the state has changed since, or if another workspace is in use.
 | `random_string` | `length`, `special` (`false` if left out), both replace on change; the string is its `id` and its `result` |
 | `null_resource` | `triggers`, a map; a change replaces it, so it gets a new `id` and its provisioners run again              |
 | `command_exec`  | `command`, `cwd`; runs on create and on every update, and keeps what it printed in `stdout`                |
+| `rest_object`   | `path`, `data`, an object sent as JSON; both replace on change; gives `response`                           |
 
 Each has an `id` the provider makes and keeps until the resource is replaced: the file's
-path as written, the string, or a random UUID. A relative `path` or `cwd` is read from the
-root module's directory, so a copy of the project with its state names its own files.
-Only the provider makes `id`, `result` and `stdout`, so setting one in the configuration
-is refused; `null` sets none. A value made from a sensitive one is sensitive too:
+path as written, the string, a random UUID, or the id the server gave. A relative `path`
+or `cwd` is read from the root module's directory, so a copy of the project with its
+state names its own files. Only the provider makes `id`, `result`, `stdout` and
+`response`, so setting one in the configuration is refused; `null` sets none. A value made from a sensitive one is sensitive too:
 `local_file.id` where `path` is, `stdout` where `command` or `cwd` is.
+
+`rest_object` comes from `@clay/provider-http`, and a `provider "http"` block gives `url`,
+where the API is. A create sends `data` in a POST to `url` and `path`, and takes `id` from
+the answer's `id` key. The object is then at `path/id`, and `response` holds it as the last
+GET read it. A GET that answers 404 means the object is gone, and so does a DELETE that
+answers 404 or 410. Any other answer outside 2xx fails, with the start of what the server
+said.
 
 ## Data sources
 
@@ -234,7 +242,7 @@ the same value.
 | `cli`            | The `clay` command                                             |
 | `provider-aws`   | The `s3` state store                                           |
 | `provider-azure` | The `blob` state store                                         |
-| `provider-http`  | The `http` data source                                         |
+| `provider-http`  | The `http` data source and `rest_object`                       |
 | `provider-local` | `local_file`, `random_string`, `null_resource`, `command_exec` |
 
 Inside `orchestrator/src`, a folder imports only from the folders above it.

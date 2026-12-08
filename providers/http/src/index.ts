@@ -1,18 +1,52 @@
 import type { CreateRequest, DataSourceHandler, PlannedChange, PlanRequest, Provider, ProviderKit, ProviderPackage, ResourceHandler, Schema, UpdateRequest } from '@clay/provider';
 
+import { Client, urlOf } from './Client';
 import { HttpDataSource } from './HttpDataSource';
+import { RestObject } from './RestObject';
+
+const URL_SETTING = 'provider "http" "url"';
+
+/** Paths are joined to it, so it takes no query or fragment. */
+function baseOf(text: string): URL {
+  const url = urlOf(text, URL_SETTING);
+  if (url.search !== '' || url.hash !== '') throw new Error(`${URL_SETTING} is ${JSON.stringify(text)}; it takes an address with no "?" or "#"`);
+
+  return url;
+}
 
 export class HttpProvider implements Provider {
   readonly name = 'http';
   readonly resources: string[];
   readonly dataSources: string[];
-  private readonly handlers = new Map<string, ResourceHandler>();
+  private readonly handlers: Map<string, ResourceHandler>;
   private readonly dataHandlers: Map<string, DataSourceHandler>;
+  /** Unknown while a plan cannot know it; the apply configures again with every value known. */
+  private base: URL | 'unknown' | undefined;
 
-  constructor(kit: ProviderKit) {
-    this.dataHandlers = new Map<string, DataSourceHandler>([['http', new HttpDataSource(kit)]]);
+  constructor(private readonly kit: ProviderKit) {
+    const client = new Client();
+    this.handlers = new Map<string, ResourceHandler>([['rest_object', new RestObject(kit, client, () => this.baseUrl())]]);
+    this.dataHandlers = new Map<string, DataSourceHandler>([['http', new HttpDataSource(kit, client)]]);
     this.resources = [...this.handlers.keys()];
     this.dataSources = [...this.dataHandlers.keys()];
+  }
+
+  async getConfigSchema(): Promise<Schema> {
+    return { url: { type: this.kit.types.string } };
+  }
+
+  // Optional, since the data source needs no provider block.
+  async configure({ url }: Record<string, unknown>): Promise<void> {
+    this.base = undefined;
+    if (this.kit.isUnknown(url)) this.base = 'unknown';
+    else if (typeof url === 'string') this.base = baseOf(url);
+  }
+
+  private baseUrl(): URL {
+    if (this.base === undefined) throw new Error('rest_object needs the address of its API: set "url" in a provider "http" block');
+    if (this.base === 'unknown') throw new Error('provider "http" "url" is not known until apply, so rest_object cannot reach its API yet');
+
+    return this.base;
   }
 
   private handler(type: string): ResourceHandler {

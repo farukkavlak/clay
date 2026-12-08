@@ -32,7 +32,7 @@ function send(response: ServerResponse, { status = 200, headers = {}, body = '',
   else response.end(body);
 }
 
-/** A plain HTTP server that gives each path the answer a test sets, 404 where it sets none, and keeps what it was asked. */
+/** A plain HTTP server that gives each path the answer a test sets for the method or for any, 404 where it sets none, and keeps what it was asked. */
 export class AnsweringServer {
   readonly asked: Asked[] = [];
   private readonly byPath = new Map<string, Answer>();
@@ -54,8 +54,8 @@ export class AnsweringServer {
     return `http://127.0.0.1:${port}`;
   }
 
-  answers(path: string, answer: Answer): void {
-    this.byPath.set(path, answer);
+  answers(path: string, answer: Answer, method?: string): void {
+    this.byPath.set(method === undefined ? path : `${method} ${path}`, answer);
   }
 
   async stop(): Promise<void> {
@@ -67,6 +67,6 @@ export class AnsweringServer {
   private async reply(request: IncomingMessage, response: ServerResponse): Promise<void> {
     const { method = '', url = '', headers } = request;
     this.asked.push({ method, path: url, headers, body: await bodyOf(request) });
-    send(response, this.byPath.get(url) ?? { status: 404, body: 'not found' });
+    send(response, this.byPath.get(`${method} ${url}`) ?? this.byPath.get(url) ?? { status: 404, body: 'not found' });
   }
 }

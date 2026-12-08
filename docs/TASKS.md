@@ -1239,6 +1239,13 @@ and one with an `alias` a second instance.
       A GET or HEAD may follow one, up to a limit it names
 - [ ] The `http` data source reads a body that is no UTF-8 with U+FFFD in place of each
       bad byte, so a binary file cannot be read. Terraform gives `response_body_base64`
+- [ ] `rest_object` takes its `id` only from the `id` key at the top of what a POST
+      answers. An API that puts it deeper, as `data.id`, or one where the client picks the
+      id and sends a PUT to `path/id`, cannot be managed yet
+- [ ] A provider cannot hand back an object that a create made before it failed, so the
+      state forgets it. `rest_object` names its address in the error and asks for a delete
+      by hand. Terraform keeps what the provider returned with the error, tainted, so the
+      next plan replaces it
 - [ ] A GitHub provider, once the HTTP one has proved the shape: a real service, with its
       own limits and errors, which a test server written for Clay cannot stand for
 - [ ] A provider can name what identifies a resource apart from its values, for `import`
