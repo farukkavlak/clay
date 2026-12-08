@@ -365,7 +365,7 @@ describe('a value only the provider knows', () => {
     await apply('resource "stamp" "a" { label = "x" }', stamp);
     await apply('resource "stamp" "a" { label = "y" }', stamp);
 
-    expect(stamp.creates).toEqual([{ config: { label: 'x' }, planned: { label: 'x', id: UNKNOWN, made: 'planned x' } }]);
+    expect(stamp.creates).toEqual([{ config: { label: 'x' }, planned: { label: 'x', id: UNKNOWN, made: 'planned x' }, made: expect.any(Function) }]);
     expect(stamp.updates).toEqual([
       { prior: { id: 'stamp-id', label: 'x', made: 'planned x' }, config: { label: 'y' }, planned: { id: 'stamp-id', label: 'y', made: 'planned y' } },
     ]);
