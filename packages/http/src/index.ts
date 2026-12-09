@@ -1,3 +1,4 @@
+export { clientCertificate, readCertificates } from './certificates';
 export { HandshakeFailed, NoReply, trusted, tryOnce } from './request';
 export type { ClientCertificate, Outgoing, Reply, Roots, Tls } from './request';
 export { RETRY_LIMITS, RETRY_NAMES, tryAgain } from './retry';
