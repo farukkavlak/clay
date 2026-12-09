@@ -1,5 +1,18 @@
 import { AttributePath, isRecord, isType, Schema } from '@clay/provider';
-import { Address, isAddress, isAttributePaths, isDependencies, isInstanceKey, isModulePath, isName, isOutput, isWorkspaceName, parseDataAddress, Resource } from '@clay/core';
+import {
+  Address,
+  isAddress,
+  isAttributePaths,
+  isDependencies,
+  isInstanceKey,
+  isModulePath,
+  isName,
+  isOutput,
+  isSensitivePaths,
+  isWorkspaceName,
+  parseDataAddress,
+  Resource,
+} from '@clay/core';
 
 import { ActionType, Plan, PLAN_FILE_VERSION, PlanFile } from './Plan';
 
@@ -80,7 +93,7 @@ const SENDS_VALUES = new Set<ActionType>(['CREATE', 'UPDATE', 'REPLACE']);
 function carriesValues(action: Record<string, unknown>): boolean {
   const sends = SENDS_VALUES.has(action.type as ActionType);
 
-  const marked = action.sensitive === undefined || isAttributePaths(action.sensitive);
+  const marked = action.sensitive === undefined || isSensitivePaths(action.sensitive);
 
   return marked && [action.planned, action.after].every((values) => (values === undefined ? !sends : sends && isChanges(values)));
 }
@@ -181,7 +194,7 @@ function isDataSources(dataSources: unknown): boolean {
 }
 
 function isDataSensitive(dataSensitive: unknown): boolean {
-  return dataSensitive === undefined || (isRecord(dataSensitive) && Object.values(dataSensitive).every((paths) => isAttributePaths(paths)));
+  return dataSensitive === undefined || (isRecord(dataSensitive) && Object.values(dataSensitive).every((paths) => isSensitivePaths(paths)));
 }
 
 /** Left out where the plan was made with no state written yet. */

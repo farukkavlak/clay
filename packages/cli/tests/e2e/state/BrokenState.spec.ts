@@ -51,6 +51,11 @@ describe('a state file that is not valid state', () => {
       '"local_file.a" is not a resource',
     ],
     [
+      'a resource whose sensitive mark has a marker before its last step, where it would hide nothing',
+      `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a","attributes":{},"sensitive":[[-3,"content"]]}}}`,
+      '"local_file.a" is not a resource',
+    ],
+    [
       'deposed objects that are not a record',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{},"deposed":"oops"}`,
       'its deposed objects are not a record',

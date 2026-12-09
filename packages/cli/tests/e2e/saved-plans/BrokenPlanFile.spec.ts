@@ -83,6 +83,22 @@ describe('a plan file that cannot be read', () => {
     expect(exitCodes).toEqual([1]);
   });
 
+  it.each([
+    ['a sensitive mark with a marker before its last step, where it would hide nothing', { sensitive: [[-3, 'content']] }],
+    ['an ignored path with a place before the first', { type: 'UPDATE', planned: {}, after: {}, ignored: [['content', -1]] }],
+  ])('refuses %s before it shows the plan', async (_, change) => {
+    const action = { type: 'NO_OP' as const, resourceType: 'local_file', name: 'a', modulePath: [] };
+    const plan = { serial: 0, actions: [action], outputs: {}, prevRun: {}, prior: {}, imported: {}, schemas: { local_file: {} }, dataSources: {}, readAtApply: [] };
+    const file = JSON.parse(serializePlan(plan, { 'main.clay': '' }, 'default')) as { actions: Record<string, unknown>[] };
+    Object.assign(file.actions[0], change);
+    await fs.writeFile(path.join(dir, 'tfplan.json'), JSON.stringify(file), 'utf8');
+
+    const output = await applyWith('tfplan.json');
+
+    expect(output).toContain('tfplan.json is not a plan file');
+    expect(exitCodes).toEqual([1]);
+  });
+
   it('says which data source name no configuration can spell', async () => {
     const plan = { serial: 0, actions: [], outputs: {}, prevRun: {}, prior: {}, imported: {}, schemas: {}, dataSources: {}, readAtApply: ['data.local_file.a b'] };
     await fs.writeFile(path.join(dir, 'tfplan.json'), serializePlan(plan, { 'main.clay': '' }, 'default'), 'utf8');

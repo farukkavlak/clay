@@ -2,7 +2,7 @@ import { ExactNumber, isRecord, NumberError } from '@clay/provider';
 
 import { Address, isAddress, isInstanceKey, isModulePath } from './Address';
 import { isName } from './name';
-import { isAttributePaths, readPaths } from './readPaths';
+import { isSensitivePaths, readPaths } from './readPaths';
 import type { DeposedObject, DestroyProvisioner, Resource } from './State';
 
 /** The blocks an object was made after, whose objects its delete must come before. A dependency names no instance of its block. */
@@ -15,7 +15,7 @@ function isDestroyProvisioner(value: unknown): value is DestroyProvisioner {
     isRecord(value) &&
     typeof value.type === 'string' &&
     isRecord(value.config) &&
-    (value.sensitive === undefined || isAttributePaths(value.sensitive)) &&
+    (value.sensitive === undefined || isSensitivePaths(value.sensitive)) &&
     (value.onFailure === undefined || value.onFailure === 'continue')
   );
 }
@@ -30,7 +30,7 @@ const isAlias = (alias: unknown) => alias === undefined || (typeof alias === 'st
 function isKeptBesideValues(value: Record<string, unknown>): boolean {
   return (
     isAlias(value.alias) &&
-    (value.sensitive === undefined || isAttributePaths(value.sensitive)) &&
+    (value.sensitive === undefined || isSensitivePaths(value.sensitive)) &&
     (value.preventDestroy === undefined || value.preventDestroy === true) &&
     (value.tainted === undefined || value.tainted === true) &&
     isDestroyProvisioners(value.destroyProvisioners) &&
@@ -88,7 +88,7 @@ function isDeposedObject(value: unknown): value is DeposedObject {
     isRecord(value) &&
     isAlias(value.alias) &&
     isRecord(value.attributes) &&
-    (value.sensitive === undefined || isAttributePaths(value.sensitive)) &&
+    (value.sensitive === undefined || isSensitivePaths(value.sensitive)) &&
     isDependencies(value.dependencies) &&
     isDestroyProvisioners(value.destroyProvisioners)
   );

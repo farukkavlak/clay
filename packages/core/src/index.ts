@@ -4,7 +4,7 @@ export { covers } from './dependency';
 export { isName, isWorkspaceName, NAME, NAME_RULE, RESERVED_TYPES } from './name';
 export { jsonText } from './jsonText';
 export { memberKey } from './memberKey';
-export { isAttributePaths, readPaths } from './readPaths';
+export { isAttributePaths, isSensitivePaths, readPaths } from './readPaths';
 export { isDependencies, readDeposed, readResources } from './readState';
 export { heldReasons, readable, reasonOf } from './reasonOf';
 export { Marks } from './marks';
