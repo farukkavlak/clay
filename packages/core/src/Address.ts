@@ -90,9 +90,12 @@ function checkNames(module: ModuleAddress, type: string, name: string, refuse: R
   checkName(name, refuse);
 }
 
+/** Thrown where text is not an address, so a check can tell a refusal from a bug. */
+class AddressError extends Error {}
+
 function invalid(input: string): Refuse {
   return (reason) => {
-    throw new Error(`Invalid address "${input}": ${reason}`);
+    throw new AddressError(`Invalid address "${input}": ${reason}`);
   };
 }
 
@@ -274,7 +277,7 @@ export function isAddress(text: string): boolean {
   try {
     return Address.parse(text).toString() === text;
   } catch (error) {
-    if (error instanceof Error) return false;
+    if (error instanceof AddressError) return false;
 
     throw error;
   }
