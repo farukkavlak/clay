@@ -16,6 +16,8 @@ const nested = (levels: number): unknown => (levels === 0 ? 'x' : [nested(levels
 
 const read = (content: unknown) => () => parsePlanFile(typeof content === 'string' ? content : JSON.stringify(content), 'tfplan.json');
 
+const wrong = (field: string, of = 'the file') => `tfplan.json is not a plan file: the field ${field} of ${of} is not what Clay writes`;
+
 describe('reading a plan file', () => {
   // The file, its prior resources, the resource and its attributes are four levels around the value.
   it('reads a file nested 500 levels deep, and refuses one more', () => {
@@ -48,7 +50,7 @@ describe('reading a plan file', () => {
     ['empty', ''],
     ['no workspace name', '../dev'],
   ])('refuses a workspace that is %s', (_, workspace) => {
-    expect(read({ ...fields(), workspace })).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read({ ...fields(), workspace })).toThrow(wrong('workspace'));
   });
 
   it('reads back the lineage of the state it was made against, and leaves it out of a plan made with none', () => {
@@ -60,7 +62,7 @@ describe('reading a plan file', () => {
     ['empty', ''],
     ['a number', 7],
   ])('refuses a lineage that is %s', (_, lineage) => {
-    expect(read({ ...fields(), lineage })).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read({ ...fields(), lineage })).toThrow(wrong('lineage'));
   });
 
   it('refuses a destroy flag that is not true', () => {
@@ -159,7 +161,7 @@ describe('reading a plan file', () => {
     const changes = { tags: { new: { env: null, list: ['a', null] }, unknown } };
     const content = { ...fields(), actions: [{ type: 'UPDATE', resourceType: 'x', name: 'a', planned: {}, after: {}, changes }] };
 
-    expect(read(content)).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read(content)).toThrow(wrong('changes', 'action 1 (x.a)'));
   });
 
   it.each([
@@ -173,7 +175,7 @@ describe('reading a plan file', () => {
     ['a value said to be not known yet twice', { new: { value: { env: null }, type: { kind: 'dynamic' } }, unknown: [['value'], ['value', 'env']] }],
     ['steps to what is not known yet that are no list', { new: { value: { env: null }, type: { kind: 'dynamic' } }, unknown: 'value' }],
   ])('refuses an output change that holds %s', (_, change) => {
-    expect(read({ ...fields(), outputs: { o: change } })).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read({ ...fields(), outputs: { o: change } })).toThrow(wrong('outputs'));
   });
 
   it('keeps a change whose name every object has, rather than setting a prototype', () => {
@@ -255,7 +257,7 @@ describe('reading a plan file', () => {
     ['a bool', true],
     ['a list', [0]],
   ])('refuses an instance key that is %s', (_, key) => {
-    expect(read(keyed(key))).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read(keyed(key))).toThrow(wrong('key', 'action 1'));
   });
 
   it.each([
@@ -266,7 +268,7 @@ describe('reading a plan file', () => {
   ])('refuses a move from %s', (_, movedFrom) => {
     const content = { ...fields(), actions: [{ type: 'NO_OP', resourceType: 'null_resource', name: 'a', modulePath: [{ name: 'm', key: 0 }], key: 0, movedFrom }] };
 
-    expect(read(content)).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read(content)).toThrow(wrong('movedFrom', 'action 1 (module.m[0].null_resource.a[0])'));
   });
 
   it.each([
@@ -277,7 +279,7 @@ describe('reading a plan file', () => {
   ])('refuses an action whose module path is %s', (_, modulePath) => {
     const content = { ...fields(), actions: [{ type: 'DELETE', resourceType: 'null_resource', name: 'a', modulePath }] };
 
-    expect(read(content)).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read(content)).toThrow(wrong('modulePath', 'action 1'));
   });
 
   it('reads a move from any other address of its type back as it was written', () => {
@@ -333,7 +335,7 @@ describe('reading a plan file', () => {
       ['a delete', { type: 'DELETE', importedFrom: 'x' }],
       ['an action that also moves', { type: 'NO_OP', importedFrom: 'x', movedFrom: 'null_resource.b' }],
     ])('refuses %s', (_, action) => {
-      expect(read(importing(action))).toThrow(/^tfplan\.json is not a plan file$/);
+      expect(read(importing(action))).toThrow(wrong('importedFrom', 'action 1 (null_resource.a)'));
     });
 
     it('refuses an import with no object', () => {
@@ -370,7 +372,7 @@ describe('reading a plan file', () => {
   ])('refuses a change in which parts are sensitive that is %s', (_, type, marksChange) => {
     const content = { ...fields(), actions: [{ type, resourceType: 'null_resource', name: 'a', marksChange }] };
 
-    expect(read(content)).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read(content)).toThrow(wrong('marksChange', 'action 1 (null_resource.a)'));
   });
 
   it.each([
@@ -380,7 +382,7 @@ describe('reading a plan file', () => {
   ])('refuses a change in whether a destroy is prevented that is %s', (_, type, protectionChange) => {
     const content = { ...fields(), actions: [{ type, resourceType: 'null_resource', name: 'a', protectionChange }] };
 
-    expect(read(content)).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read(content)).toThrow(wrong('protectionChange', 'action 1 (null_resource.a)'));
   });
 
   it.each([
@@ -390,7 +392,7 @@ describe('reading a plan file', () => {
   ])('refuses a change in what runs before a destroy that is %s', (_, type, provisionersChange) => {
     const content = { ...fields(), actions: [{ type, resourceType: 'null_resource', name: 'a', provisionersChange }] };
 
-    expect(read(content)).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read(content)).toThrow(wrong('provisionersChange', 'action 1 (null_resource.a)'));
   });
 
   it.each([
@@ -399,7 +401,7 @@ describe('reading a plan file', () => {
   ])('refuses prevent_destroy that is %s', (_, type, preventDestroy) => {
     const content = { ...fields(), actions: [{ type, resourceType: 'null_resource', name: 'a', preventDestroy }] };
 
-    expect(read(content)).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read(content)).toThrow(wrong('preventDestroy', 'action 1 (null_resource.a)'));
   });
 
   it.each([
@@ -411,7 +413,7 @@ describe('reading a plan file', () => {
     const withValues = type === 'UPDATE' ? { planned: {}, after: {} } : {};
     const content = { ...fields(), actions: [{ type, resourceType: 'null_resource', name: 'a', ignored, ...withValues }] };
 
-    expect(read(content)).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read(content)).toThrow(wrong('ignored', 'action 1 (null_resource.a)'));
   });
 
   it('names an ignored index that is not whole', () => {
@@ -428,7 +430,7 @@ describe('reading a plan file', () => {
     const withValues = type === 'UPDATE' ? { planned: {}, after: {} } : {};
     const content = { ...fields(), actions: [{ type, resourceType: 'null_resource', name: 'a', alias, ...withValues }] };
 
-    expect(read(content)).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read(content)).toThrow(wrong('alias', 'action 1 (null_resource.a)'));
   });
 
   it.each([
@@ -438,7 +440,7 @@ describe('reading a plan file', () => {
   ])('refuses deposed that is %s', (_, type, deposed) => {
     const content = { ...fields(), actions: [{ type, resourceType: 'null_resource', name: 'a', deposed }] };
 
-    expect(read(content)).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read(content)).toThrow(wrong('deposed', 'action 1 (null_resource.a)'));
   });
 
   it.each([
@@ -450,7 +452,7 @@ describe('reading a plan file', () => {
     const withValues = type === 'REPLACE' || type === 'UPDATE' || type === 'CREATE' ? { planned: {}, after: {} } : {};
     const content = { ...fields(), actions: [{ type, resourceType: 'null_resource', name: 'a', createBeforeDestroy, ...withValues }] };
 
-    expect(read(content)).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read(content)).toThrow(wrong('createBeforeDestroy', 'action 1 (null_resource.a)'));
   });
 
   it.each([
@@ -462,7 +464,7 @@ describe('reading a plan file', () => {
   ])('refuses what forces a replace that is %s', (_, type, forcedBy) => {
     const content = { ...fields(), actions: [{ type, resourceType: 'null_resource', name: 'a', forcedBy, planned: {}, after: {} }] };
 
-    expect(read(content)).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read(content)).toThrow(wrong('forcedBy', 'action 1 (null_resource.a)'));
   });
 
   it('names a sensitive index that is not whole', () => {
@@ -489,7 +491,7 @@ describe('reading a plan file', () => {
       ['paths that are not a list', { [address]: 'path' }],
       ['a path with a step that is no key or index', { [address]: [[true]] }],
     ])('refuses a plan file with %s', (_, dataSensitive) => {
-      expect(read({ ...fields(), dataSources: { [address]: gave }, dataSensitive })).toThrow(/^tfplan\.json is not a plan file$/);
+      expect(read({ ...fields(), dataSources: { [address]: gave }, dataSensitive })).toThrow(wrong('dataSensitive'));
     });
 
     it('names a sensitive index that is not whole', () => {
@@ -523,8 +525,8 @@ describe('reading a plan file', () => {
       'tfplan.json is not a plan file: the key of "x.a": 1.5 is not a whole number',
     ],
     ['an entry filed under another address', { prevRun: { 'x.b': { resourceType: 'x', name: 'a', attributes: {} } } }, 'tfplan.json is not a plan file: "x.b" holds x.a'],
-    ['no list of data sources the apply reads', { readAtApply: undefined }, /^tfplan\.json is not a plan file$/],
-    ['a data source the apply reads that is not an address', { readAtApply: [1] }, /^tfplan\.json is not a plan file$/],
+    ['no list of data sources the apply reads', { readAtApply: undefined }, wrong('readAtApply')],
+    ['a data source the apply reads that is not an address', { readAtApply: [1] }, wrong('readAtApply')],
     [
       'a data source the apply reads under a name that is no address',
       { readAtApply: ['data.local_file'] },
@@ -585,21 +587,21 @@ describe('reading a plan file', () => {
   });
 
   it.each([
-    ['no resource type', { resourceType: undefined }],
-    ['a name that is a number', { name: 5 }],
-    ['an action type that is none', { type: 'MAKE' }],
-    ['a dependency that is a number', { dependencies: [42] }],
-    ['a dependency that is not an address', { dependencies: ['nothing'] }],
-  ])('refuses an action with %s', (_, broken) => {
+    ['no resource type', { resourceType: undefined }, wrong('resourceType', 'action 1')],
+    ['a name that is a number', { name: 5 }, wrong('name', 'action 1')],
+    ['an action type that is none', { type: 'MAKE' }, wrong('type', 'action 1')],
+    ['a dependency that is a number', { dependencies: [42] }, wrong('dependencies', 'action 1 (x.a)')],
+    ['a dependency that is not an address', { dependencies: ['nothing'] }, wrong('dependencies', 'action 1 (x.a)')],
+  ])('refuses an action with %s', (_, broken, problem) => {
     const action = { type: 'DELETE', resourceType: 'x', name: 'a', ...broken };
 
-    expect(read({ ...fields(), actions: [action] })).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read({ ...fields(), actions: [action] })).toThrow(problem);
   });
 
   it('refuses a schema whose sensitive flag is not true or false', () => {
     const schemas = { x: { path: { type: { kind: 'string' }, sensitive: 'yes' } } };
 
-    expect(read({ ...fields(), schemas })).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read({ ...fields(), schemas })).toThrow(wrong('schemas'));
   });
 
   it('names a serial that is not whole', () => {
@@ -653,7 +655,7 @@ describe('reading a plan file', () => {
     ['a tuple with no elements', { x: { a: { type: { kind: 'tuple' } } } }],
     ['a tuple element of no type it knows', { x: { a: { type: { kind: 'tuple', elements: [{ kind: 'tree' }] } } } }],
   ])('refuses %s', (_, schemas) => {
-    expect(read({ ...fields(), schemas })).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read({ ...fields(), schemas })).toThrow(wrong('schemas'));
   });
 
   it('reads back a schema with every kind of type, however deep', () => {
@@ -684,7 +686,7 @@ describe('reading a plan file', () => {
     ['an attribute with no value', { 'local_file.f': { content: { type: { kind: 'string' } } } }],
     ['an attribute of no type it knows', { 'local_file.f': { content: { value: 'x', type: { kind: 'tree' } } } }],
   ])('refuses %s', (_, dataSources) => {
-    expect(read({ ...fields(), dataSources })).toThrow(/^tfplan\.json is not a plan file$/);
+    expect(read({ ...fields(), dataSources })).toThrow(wrong('dataSources'));
   });
 
   it.each([

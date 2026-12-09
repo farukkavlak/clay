@@ -1,5 +1,4 @@
 export { plan } from './actions';
-export { validatePlanFile } from './checkPlanFile';
 export { changedOutside, hasChanges, outputChanges } from './diff';
 export type { Drift } from './diff';
 export { offApply, offFinal, offPlan } from './mismatches';

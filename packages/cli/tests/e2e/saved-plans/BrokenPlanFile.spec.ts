@@ -70,7 +70,7 @@ describe('a plan file that cannot be read', () => {
     expect(exitCodes).toEqual([1]);
   });
 
-  // The plan is otherwise whole, so only the name check in isActionAt refuses it.
+  // The plan is otherwise whole, so only the address check refuses it.
   it('refuses an action at an address no configuration can spell before it shows the plan', async () => {
     const action = { type: 'DELETE' as const, resourceType: 'local_file', name: 'has space', modulePath: [] };
     const plan = { serial: 0, actions: [action], outputs: {}, prevRun: {}, prior: {}, imported: {}, schemas: { local_file: {} }, dataSources: {}, readAtApply: [] };
@@ -78,15 +78,15 @@ describe('a plan file that cannot be read', () => {
 
     const output = await applyWith('tfplan.json');
 
-    expect(output).toContain('tfplan.json is not a plan file');
+    expect(output).toContain('tfplan.json is not a plan file: action 1 is at local_file.has space, which no configuration can spell');
     expect(output).not.toContain('will be destroyed');
     expect(exitCodes).toEqual([1]);
   });
 
   it.each([
-    ['a sensitive mark with a marker before its last step, where it would hide nothing', { sensitive: [[-3, 'content']] }],
-    ['an ignored path with a place before the first', { type: 'UPDATE', planned: {}, after: {}, ignored: [['content', -1]] }],
-  ])('refuses %s before it shows the plan', async (_, change) => {
+    ['a sensitive mark with a marker before its last step, where it would hide nothing', { sensitive: [[-3, 'content']] }, 'sensitive'],
+    ['an ignored path with a place before the first', { type: 'UPDATE', planned: {}, after: {}, ignored: [['content', -1]] }, 'ignored'],
+  ])('refuses %s before it shows the plan', async (_, change, field) => {
     const action = { type: 'NO_OP' as const, resourceType: 'local_file', name: 'a', modulePath: [] };
     const plan = { serial: 0, actions: [action], outputs: {}, prevRun: {}, prior: {}, imported: {}, schemas: { local_file: {} }, dataSources: {}, readAtApply: [] };
     const file = JSON.parse(serializePlan(plan, { 'main.clay': '' }, 'default')) as { actions: Record<string, unknown>[] };
@@ -95,7 +95,7 @@ describe('a plan file that cannot be read', () => {
 
     const output = await applyWith('tfplan.json');
 
-    expect(output).toContain('tfplan.json is not a plan file');
+    expect(output).toContain(`tfplan.json is not a plan file: the field ${field} of action 1 (local_file.a) is not what Clay writes`);
     expect(exitCodes).toEqual([1]);
   });
 

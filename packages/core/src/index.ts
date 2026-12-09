@@ -1,13 +1,13 @@
 export { Address, inAddressOrder, isAddress, isInstanceKey, isModulePath, ModuleAddress, parseDataAddress, parseMovable, spellKey } from './Address';
 export type { InstanceKey, ModuleStep } from './Address';
 export { covers } from './dependency';
-export { wrongField } from './fields';
+export { checkFields, optional } from './fields';
 export type { Fields } from './fields';
 export { isName, isWorkspaceName, NAME, NAME_RULE, RESERVED_TYPES } from './name';
 export { jsonText } from './jsonText';
 export { memberKey } from './memberKey';
 export { isAttributePaths, isSensitivePaths, readPaths } from './readPaths';
-export { isDependencies, readDeposed, readResources } from './readState';
+export { isDependencies, isMarks, readDeposed, readResources } from './readState';
 export { heldReasons, readable, reasonOf } from './reasonOf';
 export { Marks } from './marks';
 export { EVERY_ITEM, EXACT, isExact, isMarker, isMaybe, MAYBE, SOMEWHERE } from './markers';

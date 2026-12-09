@@ -1,7 +1,7 @@
 import { AttributePath, ExactNumber, isRecord, isUnknown, NestingError, NumberError, UNKNOWN, unknownPaths } from '@clay/provider';
 import { readPaths, readResources } from '@clay/core';
 
-import { checkDataAddresses, checkImported, checkSchemasCover, validatePlanFile } from './checkPlanFile';
+import { checkDataAddresses, checkImported, checkPlanFile, checkSchemasCover } from './checkPlanFile';
 import { Changes, Plan, PLAN_FILE_VERSION, PlanAction, PlanFile } from './Plan';
 
 function withoutUnknown(value: unknown): unknown {
@@ -145,11 +145,10 @@ export function parsePlanFile(content: string, source: string): PlanFile {
 
   const version = planVersion(parsed);
   if (version !== undefined && version !== PLAN_FILE_VERSION) throw new Error(`${source} was written by another Clay, plan version ${version}`);
-  if (!validatePlanFile(parsed)) throw new Error(`${source} is not a plan file`);
-
   const say = (problem: string): never => {
     throw new Error(`${source} is not a plan file: ${problem}`);
   };
+  checkPlanFile(parsed, say);
   readResources(parsed.prevRun, 'its prevRun resources', say);
   readResources(parsed.prior, 'its prior resources', say);
   readResources(parsed.imported, 'its imported resources', say);

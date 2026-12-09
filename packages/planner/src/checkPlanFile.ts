@@ -1,15 +1,19 @@
 import { AttributePath, isRecord, isType, Schema } from '@clay/provider';
 import {
   Address,
+  checkFields,
+  Fields,
   isAddress,
   isAttributePaths,
   isDependencies,
   isInstanceKey,
   isModulePath,
+  isMarks,
   isName,
   isOutput,
   isSensitivePaths,
   isWorkspaceName,
+  optional,
   parseDataAddress,
   Resource,
 } from '@clay/core';
@@ -66,111 +70,80 @@ function isConfigFiles(files: unknown): files is Record<string, string> {
   return Object.keys(files).some((file) => !file.includes('/') && file.endsWith('.clay'));
 }
 
-/** Only once `isActionAt` has checked each field it reads. */
+const isString = (value: unknown) => typeof value === 'string';
+
+/** Only once the fields of `ACTION_AT` are checked. */
 function addressOf(action: Record<string, unknown>): Address {
   return Address.of(action as Pick<Resource, 'modulePath' | 'resourceType' | 'name' | 'key'>);
 }
 
 /** A move comes from another address of the same type; which moves the configuration makes is checked when it is applied. */
-function isMovedFrom(action: Record<string, unknown>): boolean {
-  const { movedFrom } = action;
+function isMovedFrom(movedFrom: unknown, action: Record<string, unknown>): boolean {
   if (movedFrom === undefined) return true;
 
   return typeof movedFrom === 'string' && isAddress(movedFrom) && Address.parse(movedFrom).resourceType === action.resourceType && movedFrom !== addressOf(action).toString();
 }
 
 /** Only an object the plan keeps comes in by an import, and one that was moved was already in state. */
-function isImportedFrom(action: Record<string, unknown>): boolean {
-  const { importedFrom } = action;
+function isImportedFrom(importedFrom: unknown, { type, movedFrom }: Record<string, unknown>): boolean {
   if (importedFrom === undefined) return true;
 
-  return typeof importedFrom === 'string' && importedFrom !== '' && action.type !== 'CREATE' && action.type !== 'DELETE' && action.movedFrom === undefined;
+  return typeof importedFrom === 'string' && importedFrom !== '' && type !== 'CREATE' && type !== 'DELETE' && movedFrom === undefined;
 }
 
-const SENDS_VALUES = new Set<ActionType>(['CREATE', 'UPDATE', 'REPLACE']);
+const SENDS_VALUES = new Set<unknown>(['CREATE', 'UPDATE', 'REPLACE'] satisfies ActionType[]);
 
-/** Create, update and replace carry `planned` and `after`; other actions carry neither. Any may carry which parts are sensitive. */
-function carriesValues(action: Record<string, unknown>): boolean {
-  const sends = SENDS_VALUES.has(action.type as ActionType);
-
-  const marked = action.sensitive === undefined || isSensitivePaths(action.sensitive);
-
-  return marked && [action.planned, action.after].every((values) => (values === undefined ? !sends : sends && isChanges(values)));
-}
+/** Create, update and replace carry `planned` and `after`; other actions carry neither. */
+const isCarried = (values: unknown, { type }: Record<string, unknown>) => (values === undefined ? !SENDS_VALUES.has(type) : SENDS_VALUES.has(type) && isChanges(values));
 
 /** Only a no-op carries the mark of a change that is not one of the values. */
-function isNoOpMark(action: Record<string, unknown>, field: 'marksChange' | 'protectionChange' | 'provisionersChange'): boolean {
-  return action[field] === undefined || (action[field] === true && action.type === 'NO_OP');
-}
+const isNoOpMark = (mark: unknown, { type }: Record<string, unknown>) => mark === undefined || (mark === true && type === 'NO_OP');
 
-/** A destroy is prevented by the block a create, update, replace or no-op was planned from; a delete has none. */
-function isProtection(action: Record<string, unknown>): boolean {
-  const prevents = action.preventDestroy === undefined || (action.preventDestroy === true && action.type !== 'DELETE');
-
-  return prevents && isNoOpMark(action, 'protectionChange');
-}
-
-function isCreatedFirst(action: Record<string, unknown>): boolean {
-  return action.createBeforeDestroy === undefined || (action.createBeforeDestroy === true && action.type === 'REPLACE');
-}
-
-function isForcedBy({ forcedBy, type }: Record<string, unknown>): boolean {
-  return forcedBy === undefined || (type === 'REPLACE' && Array.isArray(forcedBy) && forcedBy.length > 0 && forcedBy.every((name) => typeof name === 'string'));
-}
-
-/** A delete asks the instance the state names. */
-function isAlias({ alias, type }: Record<string, unknown>): boolean {
-  return alias === undefined || (typeof alias === 'string' && isName(alias) && type !== 'DELETE');
-}
-
-function isDeposed(action: Record<string, unknown>): boolean {
-  return action.deposed === undefined || (action.deposed === true && action.type === 'DELETE');
-}
-
-/** Only an update or a replace changes an existing resource, so only they hold a path to leave as it is. */
-function isIgnored(action: Record<string, unknown>): boolean {
-  return action.ignored === undefined || ((action.type === 'UPDATE' || action.type === 'REPLACE') && isAttributePaths(action.ignored));
-}
-
-/** What a plan holds beside the values: the marks, the prevented destroy, the paths left as they are and what forces a replace. */
-function isStateOnly(action: Record<string, unknown>): boolean {
-  return (
-    isNoOpMark(action, 'marksChange') &&
-    isNoOpMark(action, 'provisionersChange') &&
-    isProtection(action) &&
-    isIgnored(action) &&
-    isDeposed(action) &&
-    isCreatedFirst(action) &&
-    isForcedBy(action)
-  );
-}
+/** A field that holds true on the actions of `types` only. */
+const trueOn =
+  (...types: ActionType[]) =>
+  (flag: unknown, { type }: Record<string, unknown>) =>
+    flag === undefined || (flag === true && (types as unknown[]).includes(type));
 
 const ACTION_TYPES = new Set<unknown>(['CREATE', 'UPDATE', 'REPLACE', 'DELETE', 'NO_OP'] satisfies ActionType[]);
 
-/** Its kind, the address it runs at and the addresses it was planned after. */
-function isActionAt(action: Record<string, unknown>): boolean {
-  return (
-    ACTION_TYPES.has(action.type) &&
-    typeof action.resourceType === 'string' &&
-    typeof action.name === 'string' &&
-    (action.modulePath === undefined || isModulePath(action.modulePath)) &&
-    (action.key === undefined || isInstanceKey(action.key)) &&
-    isAddress(addressOf(action).toString()) &&
-    isDependencies(action.dependencies)
-  );
-}
+/** Its kind and the address it runs at. */
+const ACTION_AT: Fields = {
+  type: (type) => ACTION_TYPES.has(type),
+  resourceType: isString,
+  name: isString,
+  modulePath: optional(isModulePath),
+  key: optional(isInstanceKey),
+};
 
-function isAction(action: unknown): boolean {
-  return (
-    isRecord(action) &&
-    isActionAt(action) &&
-    isAlias(action) &&
-    isMovedFrom(action) &&
-    isImportedFrom(action) &&
-    isStateOnly(action) &&
-    (action.changes === undefined || isChanges(action.changes)) &&
-    carriesValues(action)
-  );
+const ACTION: Fields = {
+  dependencies: isDependencies,
+  // A delete asks the instance the state names.
+  alias: (alias, { type }) => alias === undefined || (typeof alias === 'string' && isName(alias) && type !== 'DELETE'),
+  movedFrom: isMovedFrom,
+  importedFrom: isImportedFrom,
+  marksChange: isNoOpMark,
+  provisionersChange: isNoOpMark,
+  protectionChange: isNoOpMark,
+  // A destroy is prevented by the block a create, update, replace or no-op was planned from; a delete has none.
+  preventDestroy: trueOn('CREATE', 'UPDATE', 'REPLACE', 'NO_OP'),
+  // Only an update or a replace changes an existing resource, so only they hold a path to leave as it is.
+  ignored: (ignored, { type }) => ignored === undefined || ((type === 'UPDATE' || type === 'REPLACE') && isAttributePaths(ignored)),
+  deposed: trueOn('DELETE'),
+  createBeforeDestroy: trueOn('REPLACE'),
+  forcedBy: (forcedBy, { type }) => forcedBy === undefined || (type === 'REPLACE' && Array.isArray(forcedBy) && forcedBy.length > 0 && forcedBy.every((name) => isString(name))),
+  changes: optional(isChanges),
+  sensitive: isMarks,
+  planned: isCarried,
+  after: isCarried,
+};
+
+function checkAction(action: unknown, of: string, say: (problem: string) => never): void {
+  checkFields<Record<string, unknown>>(action, ACTION_AT, of, say);
+  const address = addressOf(action).toString();
+  if (!isAddress(address)) say(`${of} is at ${address}, which no configuration can spell`);
+
+  checkFields(action, ACTION, `${of} (${address})`, say);
 }
 
 const FLAGS = ['required', 'forceNew', 'computed', 'optional', 'kept', 'sensitive'] as const;
@@ -218,40 +191,33 @@ function isVariableInputs(inputs: unknown): boolean {
   return inputs === undefined || (Array.isArray(inputs) && inputs.every((input) => isVariableInput(input)));
 }
 
-/** Resources are checked separately, the same way state's are. */
-function isPlan(plan: Partial<Plan>): plan is Plan {
-  return (
-    typeof plan.serial === 'number' &&
-    Array.isArray(plan.actions) &&
-    plan.actions.every((action) => isAction(action)) &&
-    isOutputChanges(plan.outputs) &&
-    isSchemas(plan.schemas) &&
-    isDataSources(plan.dataSources) &&
-    isDataSensitive(plan.dataSensitive) &&
-    isAddresses(plan.readAtApply) &&
-    (plan.destroy === undefined || plan.destroy === true)
-  );
-}
-
 /** As `toISOString` writes it, the only form Clay saves. */
 function isTimestamp(timestamp: unknown): boolean {
   return typeof timestamp === 'string' && !Number.isNaN(Date.parse(timestamp)) && new Date(timestamp).toISOString() === timestamp;
 }
 
-export function validatePlanFile(planFile: unknown): planFile is PlanFile {
-  if (!planFile || typeof planFile !== 'object') return false;
+/** Resources are checked separately, the same way state's are, and each action after these. */
+const PLAN_FILE: Fields = {
+  version: (version) => version === PLAN_FILE_VERSION,
+  timestamp: isTimestamp,
+  files: isConfigFiles,
+  workspace: (workspace) => typeof workspace === 'string' && isWorkspaceName(workspace),
+  serial: (serial) => typeof serial === 'number',
+  actions: Array.isArray,
+  outputs: isOutputChanges,
+  schemas: isSchemas,
+  dataSources: isDataSources,
+  dataSensitive: isDataSensitive,
+  readAtApply: isAddresses,
+  destroy: (destroy) => destroy === undefined || destroy === true,
+  lineage: isLineage,
+  variables: isVariableInputs,
+};
 
-  const pf = planFile as Partial<PlanFile>;
-  return (
-    pf.version === PLAN_FILE_VERSION &&
-    isTimestamp(pf.timestamp) &&
-    isConfigFiles(pf.files) &&
-    typeof pf.workspace === 'string' &&
-    isWorkspaceName(pf.workspace) &&
-    isPlan(pf) &&
-    isLineage(pf.lineage) &&
-    isVariableInputs(pf.variables)
-  );
+export function checkPlanFile(planFile: unknown, say: (problem: string) => never): asserts planFile is PlanFile {
+  checkFields<{ actions: unknown[] }>(planFile, PLAN_FILE, 'the file', say);
+
+  for (const [index, action] of planFile.actions.entries()) checkAction(action, `action ${index + 1}`, say);
 }
 
 /** Without its type's schema, a resource's sets could not be shown as sets. */

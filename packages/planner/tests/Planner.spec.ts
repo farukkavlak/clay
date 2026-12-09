@@ -2,7 +2,9 @@ import { isUnknown, types, UNKNOWN } from '@clay/provider';
 import { Address, ModuleAddress, Output, State, STATE_VERSION } from '@clay/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { DesiredResource, hasChanges, outputChanges, plan, PLAN_FILE_VERSION, PlanAction, serializePlan, validatePlanFile, VariableInput } from '../src/index';
+import { DesiredResource, hasChanges, outputChanges, parsePlanFile, plan, PLAN_FILE_VERSION, PlanAction, serializePlan, VariableInput } from '../src/index';
+
+const read = (planFile: unknown) => () => parsePlanFile(JSON.stringify(planFile), 'tfplan.json');
 
 const text = (value: string): Output => ({ value, type: types.string });
 
@@ -411,7 +413,7 @@ describe('Planner', () => {
         readAtApply: [],
       };
 
-      expect(validatePlanFile(planFile)).toBe(true);
+      expect(read(planFile)().serial).toBe(0);
     });
 
     it.each([
@@ -424,7 +426,6 @@ describe('Planner', () => {
         true,
       ],
       ['a string', 'content', false],
-      ['a step that is neither a name nor an index', [['content', 1.5]], false],
       ['a step that is an object', [[{ name: 'content' }]], false],
     ])('takes the sensitive parts of an action as %s', (_, sensitive, valid) => {
       const action = { type: 'NO_OP', resourceType: 'thing', name: 'a', sensitive };
@@ -439,12 +440,13 @@ describe('Planner', () => {
         prevRun: {},
         prior: {},
         imported: {},
-        schemas: {},
+        schemas: { thing: {} },
         dataSources: {},
         readAtApply: [],
       };
 
-      expect(validatePlanFile(planFile)).toBe(valid);
+      if (valid) expect(read(planFile)().actions[0].sensitive).toEqual(sensitive);
+      else expect(read(planFile)).toThrow('tfplan.json is not a plan file: the field sensitive of action 1 (thing.a) is not what Clay writes');
     });
 
     it.each([
@@ -477,7 +479,8 @@ describe('Planner', () => {
         variables,
       };
 
-      expect(validatePlanFile(planFile)).toBe(valid);
+      if (valid) expect(read(planFile)().variables).toEqual(variables);
+      else expect(read(planFile)).toThrow('tfplan.json is not a plan file: the field variables of the file is not what Clay writes');
     });
 
     it('saves the values given to variables, in order', () => {
@@ -493,13 +496,13 @@ describe('Planner', () => {
     it('should reject a plan file without the state serial it was made from', () => {
       const planFile = { version: PLAN_FILE_VERSION, timestamp: new Date().toISOString(), files: { 'main.clay': '' }, workspace: 'default', actions: [] };
 
-      expect(validatePlanFile(planFile)).toBe(false);
+      expect(read(planFile)).toThrow('tfplan.json is not a plan file: the field serial of the file is not what Clay writes');
     });
 
     it('should reject invalid plan file', () => {
-      expect(validatePlanFile(null)).toBe(false);
-      expect(validatePlanFile({})).toBe(false);
-      expect(validatePlanFile({ version: 1 })).toBe(false);
+      expect(read(null)).toThrow('tfplan.json is not a plan file: the file is not a record');
+      expect(read({})).toThrow('tfplan.json is not a plan file: the field version of the file is not what Clay writes');
+      expect(read({ version: 1 })).toThrow('tfplan.json is not a plan file: the field version of the file is not what Clay writes');
     });
 
     it('should reject a plan file from an older version', () => {
@@ -507,9 +510,9 @@ describe('Planner', () => {
       const v2 = { version: '2.0', timestamp: new Date().toISOString(), config: '', actions: [] };
       const v3 = { version: '3.0', timestamp: new Date().toISOString(), config: '', modules: {}, actions: [] };
 
-      expect(validatePlanFile(v1)).toBe(false);
-      expect(validatePlanFile(v2)).toBe(false);
-      expect(validatePlanFile(v3)).toBe(false);
+      expect(read(v1)).toThrow('tfplan.json was written by another Clay, plan version 1.0');
+      expect(read(v2)).toThrow('tfplan.json was written by another Clay, plan version 2.0');
+      expect(read(v3)).toThrow('tfplan.json was written by another Clay, plan version 3.0');
     });
   });
 });

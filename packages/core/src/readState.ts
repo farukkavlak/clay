@@ -1,7 +1,7 @@
 import { ExactNumber, isRecord, NumberError } from '@clay/provider';
 
 import { Address, isAddress, isInstanceKey, isModulePath } from './Address';
-import { Fields, wrongField } from './fields';
+import { checkFields, Fields, optional } from './fields';
 import { isName } from './name';
 import { isSensitivePaths, readPaths } from './readPaths';
 import type { DeposedObject, DestroyProvisioner, Resource } from './State';
@@ -11,7 +11,8 @@ export function isDependencies(value: unknown): value is string[] | undefined {
   return value === undefined || (Array.isArray(value) && value.every((address) => typeof address === 'string' && isAddress(address) && Address.parse(address).key === undefined));
 }
 
-const isMarks = (sensitive: unknown) => sensitive === undefined || isSensitivePaths(sensitive);
+/** The sensitive marks of an object, left out where none of it is. */
+export const isMarks = optional(isSensitivePaths);
 
 function isDestroyProvisioner(value: unknown): value is DestroyProvisioner {
   return (
@@ -23,7 +24,7 @@ function isDestroyProvisioners(value: unknown): value is DestroyProvisioner[] | 
   return value === undefined || (Array.isArray(value) && value.every((provisioner) => isDestroyProvisioner(provisioner)));
 }
 
-const isAlias = (alias: unknown) => alias === undefined || (typeof alias === 'string' && isName(alias));
+const isAlias = optional((alias) => typeof alias === 'string' && isName(alias));
 
 /** What a resource and a deposed object both keep beside their values, each left out where there is none. */
 const KEPT: Fields = {
@@ -38,19 +39,11 @@ const KEPT: Fields = {
 const RESOURCE: Fields = {
   resourceType: (type) => typeof type === 'string',
   name: (name) => typeof name === 'string',
-  modulePath: (path) => path === undefined || isModulePath(path),
+  modulePath: optional(isModulePath),
   ...KEPT,
   preventDestroy: (prevented) => prevented === undefined || prevented === true,
   tainted: (tainted) => tainted === undefined || tainted === true,
 };
-
-/** Names the first field that is wrong, so whoever edited the file by hand knows where to look. */
-function checkFields<T>(value: unknown, fields: Fields, of: string, say: (problem: string) => never): asserts value is T {
-  if (!isRecord(value)) say(`${of} is not a record`);
-
-  const wrong = wrongField(value, fields);
-  if (wrong !== undefined) say(`the field ${wrong} of ${of} is not what Clay writes`);
-}
 
 /** `of` names the object they are kept with. */
 function readProvisionerPaths(provisioners: unknown, of: string): void {
