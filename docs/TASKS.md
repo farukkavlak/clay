@@ -1247,6 +1247,14 @@ and one with an `alias` a second instance.
 - [x] `rest_object` sends each request once, with 30 seconds for it, so a server that is
       busy for a moment fails the apply. The `provider "http"` block now sets the tries and
       the timeout as the `http` backend does. A POST is tried again only after a 429
+- [x] `rest_object` sends no credentials, so an API that asks for them cannot be managed.
+      The `provider "http"` block now sets `headers`, sent with every request, and
+      `username` and `password` for basic auth
+- [ ] A provider cannot say that a reason it gives holds no value, so where a sensitive
+      value is sent every reason is hidden. A `password` set with no `username` is
+      refused with no word of why, though the reason names only settings
+- [ ] `rest_object` cannot send a query, as an API that takes its key there asks: `url`
+      refuses a `?`. Terraform's restapi sets one on each resource, in `query_string`
 - [ ] The `http` data source sends its request once, with 30 seconds for it, and has no
       block to say otherwise. Terraform gives it `retry` and `request_timeout_ms`
 - [ ] The `http` data source follows no redirect, so an address that moved fails the read.

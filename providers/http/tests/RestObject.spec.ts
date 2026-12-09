@@ -390,3 +390,96 @@ describe('provider "http" retry settings', () => {
     await expect(provider.validateConfig!({ retry_wait_min: number('31'), retry_wait_max: UNKNOWN })).resolves.toBeUndefined();
   });
 });
+
+describe('rest_object credentials', () => {
+  let server: AnsweringServer;
+  let provider: Provider;
+
+  const configure = (settings: Record<string, unknown>) => provider.configure!({ url: server.url, retry_max: number('0'), ...settings });
+  const create = () => provider.create('rest_object', { config: {}, planned: planning({}), made: () => {} });
+
+  beforeEach(async () => {
+    server = await AnsweringServer.start();
+    provider = httpProvider(kit, { root: '/' });
+    server.answers('/things', { body: '{"id":7}' }, 'POST');
+    server.answers('/things/7', { body: '{}' }, 'GET');
+  });
+
+  afterEach(async () => {
+    await server.stop();
+  });
+
+  it('sends the headers and basic auth with every request', async () => {
+    await configure({ username: 'ann', password: 'pw', headers: { 'X-Api-Key': 'k1' } });
+
+    await create();
+
+    for (const { headers } of server.asked) expect(headers).toMatchObject({ authorization: 'Basic YW5uOnB3', 'x-api-key': 'k1' });
+    expect(server.asked).toHaveLength(2);
+  });
+
+  it.each([
+    ['a password', { username: 'ann', password: UNKNOWN }],
+    ['a header', { headers: { 'X-Api-Key': UNKNOWN } }],
+    ['the headers', { headers: UNKNOWN }],
+  ])('sends nothing while %s is not known until apply', async (_title, settings) => {
+    await configure(settings);
+
+    await expect(provider.read('rest_object', { path: '/things', data: {}, id: '7', response: {} })).rejects.toThrow(
+      new Error('provider "http" sets credentials not known until apply, so rest_object cannot reach its API yet')
+    );
+    expect(server.asked).toEqual([]);
+  });
+
+  it('leaves out a header set to null', async () => {
+    await configure({ headers: { 'X-Api-Key': null } });
+
+    await create();
+
+    expect(server.asked[0].headers).not.toHaveProperty('x-api-key');
+  });
+
+  it('sends a username alone with an empty password', async () => {
+    await configure({ username: 'ann' });
+
+    await create();
+
+    expect(server.asked[0].headers.authorization).toBe('Basic YW5uOg==');
+  });
+
+  it('sends a header the block sets in place of the one Clay would', async () => {
+    await configure({ headers: { ACCEPT: 'application/vnd.api+json', Authorization: 'Bearer t' } });
+
+    await create();
+
+    expect(server.asked[0].headers).toMatchObject({ accept: 'application/vnd.api+json', authorization: 'Bearer t', 'content-type': 'application/json' });
+  });
+});
+
+describe('provider "http" credential settings', () => {
+  const provider = httpProvider(kit, { root: '/' });
+
+  it.each([
+    ['a password alone', { password: 'pw' }, 'provider "http" "password" is set and "username" is not; basic auth sends a password only with a username'],
+    ['a username with a colon', { username: 'a:b' }, 'provider "http" "username" holds a colon, which basic auth cannot send in a username'],
+    [
+      'a username beside an Authorization header',
+      { username: 'ann', headers: { authorization: 'Bearer t' } },
+      'provider "http" sets "username" and an Authorization header in "headers"; give the credentials one way',
+    ],
+    [
+      'a username beside an Authorization header not known yet',
+      { username: 'ann', headers: { Authorization: UNKNOWN } },
+      'provider "http" sets "username" and an Authorization header in "headers"; give the credentials one way',
+    ],
+    ['Content-Length', { headers: { 'Content-Length': '3' } }, 'provider "http" "headers" sets Content-Length, which Clay works out from the body it sends'],
+    ['a header twice', { headers: { 'X-A': '1', 'x-a': '2' } }, 'provider "http" "headers" sets X-A and x-a, which name the same header'],
+    ['a header name that is no token', { headers: { 'X A': '1' } }, 'provider "http" "headers": Header name must be a valid HTTP token ["X A"]'],
+  ])('refuses %s', async (_title, config, message) => {
+    await expect(provider.validateConfig!(config)).rejects.toThrow(new Error(message));
+  });
+
+  it('leaves values not known yet to the apply', async () => {
+    await expect(provider.validateConfig!({ username: UNKNOWN, password: 'pw', headers: UNKNOWN })).resolves.toBeUndefined();
+  });
+});

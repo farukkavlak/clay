@@ -6,6 +6,7 @@ import type { Retry } from '@clay/http';
 import { Client, urlOf } from './Client';
 import { HttpDataSource } from './HttpDataSource';
 import { RestObject } from './RestObject';
+import { Credentials, credentialsIn } from './credentials';
 import { retryIn } from './retrySettings';
 
 const importableIn = (handlers: Map<string, ResourceHandler>) => [...handlers].flatMap(([type, handler]) => (handler.importResource ? [type] : []));
@@ -30,13 +31,14 @@ export class HttpProvider implements Provider {
   /** Unknown while a plan cannot know it; the apply configures again with every value known. */
   private base: URL | 'unknown' | undefined;
   private retry: Retry;
+  private credentials: Credentials = {};
 
   constructor(
     private readonly kit: ProviderKit,
     client = new Client()
   ) {
     this.retry = retryIn(kit, {});
-    const api = { base: () => this.baseUrl(), retry: () => this.retry };
+    const api = { base: () => this.baseUrl(), retry: () => this.retry, headers: () => this.headersSent() };
     this.handlers = new Map<string, ResourceHandler>([['rest_object', new RestObject(kit, client, api)]]);
     this.dataHandlers = new Map<string, DataSourceHandler>([['http', new HttpDataSource(kit, client)]]);
     this.resources = [...this.handlers.keys()];
@@ -46,18 +48,26 @@ export class HttpProvider implements Provider {
 
   async getConfigSchema(): Promise<Schema> {
     const { types } = this.kit;
-    return { url: { type: types.string }, ...Object.fromEntries(RETRY_NAMES.map((name) => [name, { type: types.number }])) };
+    return {
+      url: { type: types.string },
+      headers: { type: types.map(types.string) },
+      username: { type: types.string },
+      password: { type: types.string, sensitive: true },
+      ...Object.fromEntries(RETRY_NAMES.map((name) => [name, { type: types.number }])),
+    };
   }
 
   async validateConfig(config: Record<string, unknown>): Promise<void> {
     if (typeof config.url === 'string') baseOf(config.url);
     retryIn(this.kit, config);
+    credentialsIn(this.kit, config);
   }
 
   // Optional, since the data source needs no provider block.
   async configure(config: Record<string, unknown>): Promise<void> {
     const { url } = config;
     this.retry = retryIn(this.kit, config);
+    this.credentials = credentialsIn(this.kit, config);
     this.base = undefined;
     if (this.kit.isUnknown(url)) this.base = 'unknown';
     else if (typeof url === 'string') this.base = baseOf(url);
@@ -68,6 +78,12 @@ export class HttpProvider implements Provider {
     if (this.base === 'unknown') throw new Error('provider "http" "url" is not known until apply, so rest_object cannot reach its API yet');
 
     return this.base;
+  }
+
+  private headersSent(): Record<string, string> {
+    if (this.credentials === 'later') throw new Error('provider "http" sets credentials not known until apply, so rest_object cannot reach its API yet');
+
+    return this.credentials;
   }
 
   private handler(type: string): ResourceHandler {

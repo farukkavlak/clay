@@ -169,6 +169,15 @@ seconds, and `timeout` (30) seconds for one try. A GET, PUT or DELETE that gets 
 a 429 or a 5xx other than 501 is tried again. A POST is tried again only after a 429: one
 with no answer, or a 5xx, may have made the object, and another would make a second.
 
+The block sends credentials with every `rest_object` request. `headers` is a map sent as
+it is, such as `Authorization = "Bearer ${var.token}"`, and takes the place of the
+`Accept` or `Content-Type` Clay would send. `username` and `password` send basic auth; a
+username alone goes with an empty password. A password with no username, a username with a
+colon, a username beside an `Authorization` header, a header set twice in two cases, or
+`Content-Length` is refused. `password` is sensitive; mark a token in `headers` sensitive
+where it comes from, such as a `sensitive` variable. While a credential is not known until
+apply, no request is sent, as one without it would be answered as for no one.
+
 An `import` block takes over an object the API already has. Its `id` is the server's id
 for the object, and the block's `path`, which must be known at plan, says where it is. The
 import reads the object as a refresh does, so only the keys `data` sets count. Where `data`

@@ -1,27 +1,11 @@
 import type { DataSourceHandler, ProviderKit, Schema } from '@clay/provider';
-import { validateHeaderName, validateHeaderValue } from 'node:http';
 
 import { Client, isSuccess, urlOf } from './Client';
+import { checkHeader } from './headers';
 
 const METHODS = new Set(['GET', 'HEAD', 'POST']);
 
 const URL_SETTING = 'http "url"';
-
-/** What Node throws for a header name that is no token, and for a value with a character a header cannot hold. */
-const INVALID_HEADER = new Set(['ERR_INVALID_HTTP_TOKEN', 'ERR_INVALID_CHAR']);
-
-const isInvalidHeader = (error: unknown) => error instanceof TypeError && INVALID_HEADER.has((error as NodeJS.ErrnoException).code ?? '');
-
-function checkHeader(name: string, value: unknown): void {
-  try {
-    validateHeaderName(name);
-    if (typeof value === 'string') validateHeaderValue(name, value);
-  } catch (error) {
-    if (isInvalidHeader(error)) throw new Error(`http "request_headers": ${(error as Error).message}`, { cause: error });
-
-    throw error;
-  }
-}
 
 function refused(method: string, url: URL, status: number, location: string | undefined): Error {
   const redirect = status >= 300 && status < 400 ? `${location ? ` to ${location}` : ''}; Clay follows no redirect, so "url" must name where the server answers` : '';
@@ -54,7 +38,8 @@ export class HttpDataSource implements DataSourceHandler {
     const { isUnknown } = this.kit;
     if (typeof url === 'string') urlOf(url, URL_SETTING);
     if (typeof method === 'string' && !METHODS.has(method)) throw new Error(`http "method" is ${JSON.stringify(method)}; it takes GET, HEAD or POST`);
-    if (headers !== null && typeof headers === 'object' && !isUnknown(headers)) for (const [name, value] of Object.entries(headers)) checkHeader(name, value);
+    if (headers !== null && typeof headers === 'object' && !isUnknown(headers))
+      for (const [name, value] of Object.entries(headers)) checkHeader(name, value, 'http "request_headers"');
   }
 
   async read(inputs: Record<string, unknown>): Promise<Record<string, unknown>> {

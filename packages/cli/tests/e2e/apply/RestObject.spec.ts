@@ -225,6 +225,26 @@ describe('a rest_object, from the package that comes with Clay', () => {
     expect(server.asked.map(({ method }) => method)).toEqual(['POST', 'GET', 'GET']);
   });
 
+  it('sends basic auth from a sensitive variable with each request', async () => {
+    const password = 'variable "password" {\n  default   = "pw"\n  sensitive = true\n}\n';
+    await configure(`${password}provider "http" {\n  url      = "${server.url}"\n  username = "ann"\n  password = var.password\n}\n${THING}`);
+    await clayOutput(dir, 'init');
+
+    await clayOutput(dir, 'apply', '--yes');
+
+    expect(server.asked.map(({ headers }) => headers.authorization)).toEqual(['Basic YW5uOnB3', 'Basic YW5uOnB3']);
+  });
+
+  it('refuses in validate a password with no username, with its position', async () => {
+    await configure(`provider "http" {\n  url      = "${server.url}"\n  password = "pw"\n}\n${THING}`);
+    await clayOutput(dir, 'init');
+
+    const refused = await refusal('validate');
+
+    expect(refused).toContain('provider "http" failed on its configuration; a value given to it is sensitive, so the reason is not shown');
+    expect(refused).toContain('on main.clay line 4, in provider "http":');
+  });
+
   it('stops the apply where no provider block says where the API is', async () => {
     await configure(THING);
     await clayOutput(dir, 'init');
