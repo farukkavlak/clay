@@ -39,6 +39,10 @@ export class HttpProvider implements Provider {
     return { url: { type: this.kit.types.string } };
   }
 
+  async validateConfig({ url }: Record<string, unknown>): Promise<void> {
+    if (typeof url === 'string') baseOf(url);
+  }
+
   // Optional, since the data source needs no provider block.
   async configure({ url }: Record<string, unknown>): Promise<void> {
     this.base = undefined;

@@ -14,6 +14,7 @@ describe('ProviderRegistry', () => {
     ['no list of resources', { ...anyProvider(), resources: undefined }, 'A provider has no list of type names in "resources", which is a bug in the provider'],
     ['a data source that is no name', { ...anyProvider(), dataSources: [1] }, 'A provider has no list of type names in "dataSources", which is a bug in the provider'],
     ['an importable that is no list', { ...anyProvider(), importable: 5 }, 'A provider has no list of type names in "importable", which is a bug in the provider'],
+    ['a validateConfig that is no method', { ...anyProvider(), validateConfig: 5 }, 'A provider has no method "validateConfig", which is a bug in the provider'],
     ['a configure that is no method', { ...anyProvider(), configure: 5 }, 'A provider has no method "configure", which is a bug in the provider'],
     ['no delete', { ...anyProvider(), delete: undefined }, 'A provider has no method "delete", which is a bug in the provider'],
   ])('refuses a provider that is or has %s', (_title, given, message) => {

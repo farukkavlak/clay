@@ -194,6 +194,16 @@ describe('a rest_object, from the package that comes with Clay', () => {
     expect(server.asked).toEqual([]);
   });
 
+  it.each([['validate'], ['plan']])('refuses in %s a url that is no http address, with its position', async (command) => {
+    await configure(`provider "http" {\n  url = "ftp://x"\n}\n${THING}`);
+    await clayOutput(dir, 'init');
+
+    const refused = await refusal(command);
+
+    expect(refused).toContain('provider "http" "url" is "ftp://x"; it takes an http or https address');
+    expect(refused).toContain('on main.clay line 4, in provider "http":');
+  });
+
   it('stops the apply where no provider block says where the API is', async () => {
     await configure(THING);
     await clayOutput(dir, 'init');

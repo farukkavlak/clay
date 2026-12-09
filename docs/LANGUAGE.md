@@ -667,8 +667,9 @@ provider "cloud" {
 The block names the provider, as the provider names itself. Its attributes are held to
 the provider's schema for its configuration, as a resource's are to its own: a name the
 schema does not have, a value of the wrong type or a required one left out is refused
-where it is written. A provider with no block is configured with nothing, which a
-provider that requires a value refuses.
+where it is written. The provider then checks the values, in `clay validate` too, and a
+value it refuses is refused at the block. A provider with no block is configured with
+nothing, which a provider that requires a value refuses.
 
 A provider block may read variables, locals, data sources and functions. It may not read
 a resource or a module, even through a local or a data source's `depends_on`: a provider

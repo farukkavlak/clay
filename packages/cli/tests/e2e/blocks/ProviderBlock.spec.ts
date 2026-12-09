@@ -11,7 +11,7 @@ import { start } from '../start';
 const THING: Schema = { label: { type: types.string, required: true } };
 const CONFIG: Schema = { region: { type: types.string, required: true }, token: { type: types.string, sensitive: true } };
 
-/** Notes what each instance is configured with, and refuses a token. */
+/** Notes what each instance is configured with, and refuses a token; its check refuses one region. */
 class Configured implements Provider {
   readonly name = 'cfg';
   readonly resources = ['cfg_thing'];
@@ -26,9 +26,15 @@ class Configured implements Provider {
     return this.config;
   }
 
+  async validateConfig({ region }: Record<string, unknown>): Promise<void> {
+    if (region === 'nowhere') throw new Error('region "nowhere" is no region');
+    if (region === undefined) throw new Error('no region is set');
+  }
+
   async configure(config: Record<string, unknown>): Promise<void> {
     this.log.push(config);
     if (config.token !== undefined) throw new Error(`token ${String(config.token)} expired`);
+    if (config.region === 'closed') throw new Error('region "closed" takes no requests');
   }
 
   async getSchema(): Promise<Schema> {
@@ -187,6 +193,36 @@ describe('a provider block', () => {
     await engine().validate(`variable "r" {}\nprovider "cfg" { region = var.r }\n${THING_A}`);
 
     expect(log).toEqual([]);
+  });
+
+  it.each([
+    ['validate', (config: string) => engine({ region: CONFIG.region }).validate(config)],
+    ['plan', (config: string) => engine({ region: CONFIG.region }).plan(config)],
+  ])("is refused by the provider's check in %s, at the block, and configures nothing", async (_title, run) => {
+    const error = await run(`${THING_A}provider "cfg" {\n  region = "nowhere"\n}\n`).catch((error_: unknown) => error_);
+
+    expect(error).toMatchObject({ message: 'region "nowhere" is no region', block: 'provider "cfg"', position: { line: 2 } });
+    expect(log).toEqual([]);
+  });
+
+  it("places the check's refusal at the aliased block it is about", async () => {
+    const error = await engine({ region: CONFIG.region })
+      .validate(`provider "cfg" {\n  region = "eu"\n}\nprovider "cfg" {\n  alias = "far"\n  region = "nowhere"\n}\n`)
+      .catch((error_: unknown) => error_);
+
+    expect(error).toMatchObject({ message: 'region "nowhere" is no region', block: 'provider "cfg" alias "far"', position: { line: 4 } });
+  });
+
+  it('asks the check of a provider with no block, and names the provider', async () => {
+    await expect(engine({ region: { type: types.string } }).validate(THING_A)).rejects.toThrow(new Error('provider "cfg": no region is set'));
+  });
+
+  it('places a failed configure at the block, naming the provider once', async () => {
+    const error = await engine({ region: CONFIG.region })
+      .plan(`${THING_A}provider "cfg" {\n  region = "closed"\n}\n`)
+      .catch((error_: unknown) => error_);
+
+    expect(error).toMatchObject({ message: 'region "closed" takes no requests', block: 'provider "cfg"', position: { line: 2 } });
   });
 
   it('is held to its schema by validate', async () => {

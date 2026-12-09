@@ -48,24 +48,20 @@ export class ProviderInstances {
   async configure(name: string, written?: Written): Promise<void> {
     const { config, sensitive } = await this.check(name, written);
     const provider = this.registry.create(name);
-    const alias = written?.block.alias?.value;
-    const type = spellProvider(name, alias);
-    try {
-      await hidingReason(type, sensitive, () => this.limit.run(async () => provider.configure?.(config)), 'to configure');
-    } catch (error) {
-      // A hidden reason already names the provider.
-      if (sensitive.length > 0) throw error;
-      throw new Error(`${type}: ${reasonOf(error)}`, { cause: error });
-    }
+    await this.ask(name, written, sensitive, async () => provider.configure?.(config), 'to configure');
 
-    this.configured.set(providerKey(name, alias), provider);
+    this.configured.set(providerKey(name, written?.block.alias?.value), provider);
   }
 
-  /** What the block sets, held to the provider's schema for it; a check goes no further, since a value may not be known yet. */
+  /** What the block sets, held to the provider's schema for it and to its own check; a check configures nothing, since a value may not be known yet. */
   async check(name: string, written?: Written): Promise<Configuration> {
-    if (written === undefined) return this.unwritten(name);
+    const configuration = written === undefined ? await this.unwritten(name) : this.conform(name, written);
+    await this.ask(name, written, configuration.sensitive, () => this.registry.validateConfig(name, configuration.config));
 
-    const { block, read } = written;
+    return configuration;
+  }
+
+  private conform(name: string, { block, read }: Written): Configuration {
     const declaration = spell(block);
     const schema = this.configSchemas.get(name);
     const values = Object.fromEntries(
@@ -76,6 +72,18 @@ export class ProviderInstances {
       return { config: plainOf(given), sensitive: marksOf(schema, given) };
     } catch (error) {
       throw withPlace(error, writtenAt(error, block), declaration, ModuleAddress.root);
+    }
+  }
+
+  /** A refusal is placed at the block; with no block, it names the provider. */
+  private async ask(name: string, written: Written | undefined, sensitive: AttributePath[], asked: () => Promise<void>, doing?: string): Promise<void> {
+    const type = spellProvider(name, written?.block.alias?.value);
+    try {
+      await hidingReason(type, sensitive, () => this.limit.run(asked), doing);
+    } catch (error) {
+      if (written) throw withPlace(error, written.block.position, spell(written.block), ModuleAddress.root);
+
+      throw new Error(`${type}: ${reasonOf(error)}`, { cause: error });
     }
   }
 

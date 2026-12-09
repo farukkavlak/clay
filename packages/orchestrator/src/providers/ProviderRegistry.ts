@@ -6,7 +6,7 @@ import { FROM_PACKAGE } from '../fromPackage';
 import { checkConfigSchema, checkDataSourceSchema, checkSchema } from './providerResult';
 
 const METHODS = ['getSchema', 'validate', 'plan', 'read', 'getDataSourceSchema', 'validateDataSource', 'readDataSource', 'create', 'update', 'delete'] as const;
-const OPTIONAL_METHODS = ['getConfigSchema', 'configure', 'identify', 'importResource'] as const;
+const OPTIONAL_METHODS = ['getConfigSchema', 'validateConfig', 'configure', 'identify', 'importResource'] as const;
 
 const isTypes = (value: unknown) => Array.isArray(value) && value.every((type) => typeof type === 'string');
 
@@ -113,10 +113,18 @@ export class ProviderRegistry {
 
   /** What a `provider` block for it may set. */
   async configSchema(name: string): Promise<Schema> {
+    return checkConfigSchema(name, (await this.byName(name).getConfigSchema?.()) ?? {});
+  }
+
+  async validateConfig(name: string, config: Record<string, unknown>): Promise<void> {
+    await this.byName(name).validateConfig?.(config);
+  }
+
+  private byName(name: string): Provider {
     const provider = this.named.get(name);
     if (!provider) throw new Error(`No provider is named "${name}". ${FROM_PACKAGE}`);
 
-    return checkConfigSchema(name, (await provider.getConfigSchema?.()) ?? {});
+    return provider;
   }
 
   async dataSourceSchema(type: string): Promise<Schema> {

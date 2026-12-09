@@ -67,6 +67,9 @@ export interface Provider {
   /** What a `provider` block may set; left out where it takes nothing. */
   getConfigSchema?(): Promise<Schema>;
 
+  /** Throws on values its `provider` block sets that it would refuse. Asked of an instance never configured. A value may be UNKNOWN until apply, and is checked then by `configure`. */
+  validateConfig?(config: Record<string, unknown>): Promise<void>;
+
   /** Called on each instance a run makes, before the run asks it anything else, with what its `provider` block sets; left out where there is nothing to set. */
   configure?(config: Record<string, unknown>): Promise<void>;
 

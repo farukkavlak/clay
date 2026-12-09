@@ -526,6 +526,13 @@ change each.
       where it held nothing, and Clay failed where that was no list or held itself. An error
       with no message left a blank, as in `Apply failed: cloud_disk.a: `. Each says its message
       and what it holds now, or its name
+- [x] A value a provider refuses in its `provider` block passed `clay validate`, and `plan`
+      refused it with no position and the provider named twice:
+      `provider "http": provider "http" "url" is "ftp://x"`. A provider now checks its block
+      in `validateConfig`, and a refusal, its `configure`'s too, is placed at the block
+- [ ] A provider's reason is hidden whenever its schema marks an attribute sensitive, even
+      one the block does not set: a `provider` block that sets no `token` is still told
+      "a value given to it is sensitive, so the reason is not shown"
 
 ## 1. Language
 
