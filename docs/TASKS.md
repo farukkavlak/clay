@@ -1259,6 +1259,13 @@ and one with an `alias` a second instance.
       Terraform's restapi does in `oauth_client_credentials`
 - [x] `rest_object` updates with PUT alone, so an API that takes only a PATCH cannot be
       changed in place. `update_method` now takes `PATCH`, which sends the whole of `data`
+- [x] `rest_object` trusts only the CAs Node and the system trust, and shows no client
+      certificate, so an API behind a company CA or one that asks who the client is cannot
+      be reached. The `provider "http"` block now names `ca_certificate`, and
+      `client_certificate` and `client_key`, as files
+- [ ] The `provider "http"` block takes certificates only as files, as Clay has no
+      `file()` to read one into a value. Terraform's restapi also takes the PEM text, in
+      `cert_string`, `key_string` and `root_ca_string`, which a CI run can pass in a variable
 - [ ] A provider cannot say that a reason it gives holds no value, so where a sensitive
       value is sent every reason is hidden. A `password` set with no `username` is
       refused with no word of why, though the reason names only settings
@@ -1268,6 +1275,9 @@ and one with an `alias` a second instance.
       request and named in no message
 - [ ] The `http` data source sends its request once, with 30 seconds for it, and has no
       block to say otherwise. Terraform gives it `retry` and `request_timeout_ms`
+- [ ] The `http` data source trusts only the CAs Node and the system trust, and those
+      named in NODE_EXTRA_CA_CERTS, and shows no client certificate. Terraform gives it
+      `ca_cert_pem`, and `client_cert_pem` with `client_key_pem`
 - [ ] The `http` data source follows no redirect, so an address that moved fails the read.
       A GET or HEAD may follow one, up to a limit it names
 - [ ] The `http` data source reads a body that is no UTF-8 with U+FFFD in place of each

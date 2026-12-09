@@ -1,4 +1,4 @@
-import type { Retry } from '@clay/http';
+import type { Retry, Tls } from '@clay/http';
 import { isRecord } from '@clay/provider';
 import type { ProviderKit } from '@clay/provider';
 
@@ -123,9 +123,9 @@ export class Tokens {
     private readonly now: () => number = Date.now
   ) {}
 
-  async bearer(oauth: OAuth, retry: Retry): Promise<string> {
+  async bearer(oauth: OAuth, retry: Retry, tls: Tls): Promise<string> {
     if (this.held === undefined || this.now() >= this.held.until - LEEWAY_MS) {
-      this.asking ??= this.ask(oauth, retry).finally(() => {
+      this.asking ??= this.ask(oauth, retry, tls).finally(() => {
         this.asking = undefined;
       });
       this.held = await this.asking;
@@ -134,21 +134,21 @@ export class Tokens {
     return `Bearer ${this.held.token}`;
   }
 
-  private async ask(oauth: OAuth, retry: Retry): Promise<Held> {
-    let answer = await this.post(oauth, retry);
+  private async ask(oauth: OAuth, retry: Retry, tls: Tls): Promise<Held> {
+    let answer = await this.post(oauth, retry, tls);
     if (!this.inBody && (answer.status === 400 || answer.status === 401)) {
       this.inBody = true;
-      answer = await this.post(oauth, retry);
+      answer = await this.post(oauth, retry, tls);
     }
     if (!isSuccess(answer.status)) throw new Error(`POST ${shown(oauth.tokenUrl)} answered ${answer.status}${triedOf(answer.tries)}${errorIn(answer.body)}`);
 
     return this.heldIn(oauth, answer.body);
   }
 
-  private async post(oauth: OAuth, retry: Retry) {
+  private async post(oauth: OAuth, retry: Retry, tls: Tls) {
     const headers = { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded', ...(this.inBody ? {} : { authorization: basicOf(oauth) }) };
 
-    return await this.client.send(oauth.tokenUrl, { method: 'POST', headers, body: formOf(oauth, this.inBody) }, { retry, repeatable: true });
+    return await this.client.send(oauth.tokenUrl, { method: 'POST', headers, body: formOf(oauth, this.inBody) }, { retry, repeatable: true, tls });
   }
 
   private heldIn({ tokenUrl }: OAuth, body: string): Held {

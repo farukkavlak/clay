@@ -1,3 +1,4 @@
+import { trusted } from '@clay/http';
 import { ExactNumber, kit, UNKNOWN } from '@clay/provider';
 import type { Provider } from '@clay/provider';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -8,6 +9,8 @@ import { Client } from '../src/Client';
 import { OAuth, Tokens } from '../src/oauth';
 
 const ONCE = { max: 0, waitMin: 0, waitMax: 0, timeout: 5 };
+
+const PLAIN = { ca: trusted(), untrusted: '' };
 const TOKEN = '{"access_token":"t1","token_type":"Bearer","expires_in":3600}';
 const prior = { path: '/things', data: {}, id: '7', response: {} };
 
@@ -135,7 +138,7 @@ describe('a token', () => {
     server.answers('/token', { body: '{"access_token":"t1"}' });
     const tokens = new Tokens(new Client(), () => now);
 
-    const bearers = await Promise.all([1, 2, 3].map(async () => await tokens.bearer(oauthAt(), ONCE)));
+    const bearers = await Promise.all([1, 2, 3].map(async () => await tokens.bearer(oauthAt(), ONCE, PLAIN)));
 
     expect(bearers).toEqual(['Bearer t1', 'Bearer t1', 'Bearer t1']);
     expect(server.asked).toHaveLength(1);
@@ -145,10 +148,10 @@ describe('a token', () => {
     server.answers('/token', { body: '{"access_token":"t1","expires_in":"100"}', afterwards: () => server.answers('/token', { body: '{"access_token":"t2"}' }) });
     const tokens = new Tokens(new Client(), () => now);
 
-    await tokens.bearer(oauthAt(), ONCE);
+    await tokens.bearer(oauthAt(), ONCE, PLAIN);
     now = 70_000;
 
-    expect(await tokens.bearer(oauthAt(), ONCE)).toBe('Bearer t2');
+    expect(await tokens.bearer(oauthAt(), ONCE, PLAIN)).toBe('Bearer t2');
   });
 
   it('is asked for again a while before it ends, and not before', async () => {
@@ -156,11 +159,11 @@ describe('a token', () => {
     const oauth: OAuth = { tokenUrl: new URL(`${server.url}/token`), clientId: 'app', clientSecret: 's', scopes: [], params: {} };
     const tokens = new Tokens(new Client(), () => now);
 
-    const first = await tokens.bearer(oauth, ONCE);
+    const first = await tokens.bearer(oauth, ONCE, PLAIN);
     now = 69_000;
-    const kept = await tokens.bearer(oauth, ONCE);
+    const kept = await tokens.bearer(oauth, ONCE, PLAIN);
     now = 70_000;
-    const renewed = await tokens.bearer(oauth, ONCE);
+    const renewed = await tokens.bearer(oauth, ONCE, PLAIN);
 
     expect([first, kept, renewed]).toEqual(['Bearer t1', 'Bearer t1', 'Bearer t2']);
   });

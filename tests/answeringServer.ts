@@ -1,6 +1,9 @@
 import { once } from 'node:events';
+import { readFileSync } from 'node:fs';
 import { createServer, IncomingMessage, Server, ServerResponse } from 'node:http';
+import { createServer as createTlsServer } from 'node:https';
 import { AddressInfo } from 'node:net';
+import path from 'node:path';
 
 export interface Asked {
   readonly method: string;
@@ -22,6 +25,14 @@ export interface Answer {
   readonly afterwards?: () => void;
 }
 
+const certificate = (file: string) => readFileSync(path.join(__dirname, 'tls', file));
+
+/** Over TLS, the server shows the certificate the test CA signed for 127.0.0.1; `askClient` refuses a client the test CA did not sign. */
+export interface Serving {
+  readonly tls?: boolean;
+  readonly askClient?: boolean;
+}
+
 const bodyOf = async (request: IncomingMessage): Promise<string> => {
   const chunks: Buffer[] = [];
   for await (const chunk of request) chunks.push(chunk as Buffer);
@@ -36,18 +47,23 @@ function send(response: ServerResponse, { status = 200, headers = {}, body = '',
   else response.end(body);
 }
 
-/** A plain HTTP server that gives each path the answer a test sets for the method or for any, 404 where it sets none, and keeps what it was asked. */
+/** An HTTP server that gives each path the answer a test sets for the method or for any, 404 where it sets none, and keeps what it was asked. */
 export class AnsweringServer {
   readonly asked: Asked[] = [];
   private readonly byPath = new Map<string, Answer>();
   private readonly server: Server;
 
-  private constructor() {
-    this.server = createServer((request, response) => void this.reply(request, response));
+  private constructor(
+    private readonly tls: boolean,
+    askClient: boolean
+  ) {
+    const listener = this.reply.bind(this);
+    const asks = askClient && { requestCert: true, rejectUnauthorized: true, ca: certificate('ca.pem') };
+    this.server = tls ? createTlsServer({ key: certificate('server.key'), cert: certificate('server.pem'), ...asks }, listener) : createServer(listener);
   }
 
-  static async start(): Promise<AnsweringServer> {
-    const started = new AnsweringServer();
+  static async start({ tls = false, askClient = false }: Serving = {}): Promise<AnsweringServer> {
+    const started = new AnsweringServer(tls, askClient);
     started.server.listen(0, '127.0.0.1');
     await once(started.server, 'listening');
     return started;
@@ -55,7 +71,7 @@ export class AnsweringServer {
 
   get url(): string {
     const { port } = this.server.address() as AddressInfo;
-    return `http://127.0.0.1:${port}`;
+    return `${this.tls ? 'https' : 'http'}://127.0.0.1:${port}`;
   }
 
   answers(path: string, answer: Answer, method?: string): void {

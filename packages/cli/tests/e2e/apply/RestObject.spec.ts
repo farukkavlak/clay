@@ -15,6 +15,17 @@ const THING = `resource "rest_object" "thing" {\n  path = "/things"\n  data = { 
 /** THING with another name, updated with PATCH. */
 const patched = (name: string) => THING.replace('"a"', `"${name}"`).replace('size = 3 }', 'size = 3 }\n  update_method = "PATCH"');
 
+const failureIn = async (dir: string, ...args: string[]): Promise<{ stdout: string; stderr: string }> => {
+  try {
+    await promisify(execFile)('node', [clay, ...args], { cwd: dir });
+  } catch (error) {
+    const { stdout, stderr } = error as { stdout: string; stderr: string };
+    return { stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
+  }
+
+  throw new Error('Expected the command to fail');
+};
+
 describe('a rest_object, from the package that comes with Clay', () => {
   let dir: string;
   let server: AnsweringServer;
@@ -23,16 +34,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
 
   const importing = (id: string) => configure(`provider "http" {\n  url = "${server.url}"\n}\n${THING}import {\n  to = rest_object.thing\n  id = "${id}"\n}\n`);
 
-  const failure = async (...args: string[]): Promise<{ stdout: string; stderr: string }> => {
-    try {
-      await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-    } catch (error) {
-      const { stdout, stderr } = error as { stdout: string; stderr: string };
-      return { stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    }
-
-    throw new Error('Expected the command to fail');
-  };
+  const failure = (...args: string[]) => failureIn(dir, ...args);
 
   const refusal = async (...args: string[]): Promise<string> => {
     const { stderr } = await failure(...args);
@@ -298,6 +300,51 @@ describe('a rest_object, from the package that comes with Clay', () => {
     const refused = await refusal('apply', '--yes');
 
     expect(refused).toContain('rest_object needs the address of its API: set "url" in a provider "http" block');
+    expect(server.asked).toEqual([]);
+  });
+});
+
+const fixture = (name: string) => path.join(__dirname, '../../../../../tests/tls', name);
+
+describe('a rest_object over TLS', () => {
+  let dir: string;
+  let server: AnsweringServer;
+
+  const configure = (lines: string[]) => fs.writeFile(path.join(dir, 'main.clay'), `${USE}provider "http" {\n  url = "${server.url}"\n${lines.join('\n')}\n}\n${THING}`);
+
+  beforeEach(async () => {
+    // The path a refusal prints is the real one, as the run's own directory is.
+    dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'clay-rest-object-tls-')));
+    await fs.mkdir(path.join(dir, 'certs'));
+    for (const name of ['ca.pem', 'client.pem', 'client.key']) await fs.copyFile(fixture(name), path.join(dir, 'certs', name));
+    server = await AnsweringServer.start({ tls: true, askClient: true });
+    server.answers('/things', { status: 201, body: '{"id":7}' }, 'POST');
+    server.answers('/things/7', { body: '{"id":7,"name":"a","size":3}' }, 'GET');
+  });
+
+  afterEach(async () => {
+    await server.stop();
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it('trusts the CA and shows the client certificate the provider block names', async () => {
+    await configure(['  ca_certificate     = "certs/ca.pem"', '  client_certificate = "certs/client.pem"', '  client_key         = "certs/client.key"']);
+    await clayOutput(dir, 'init');
+
+    const applied = await clayOutput(dir, 'apply', '--yes');
+
+    expect(applied).toContain('name = "a"');
+    expect(server.asked.map(({ method }) => method)).toEqual(['POST', 'GET']);
+  });
+
+  it('refuses a CA file that cannot be read, with the position of the provider block', async () => {
+    await configure(['  ca_certificate = "certs/gone.pem"']);
+    await clayOutput(dir, 'init');
+
+    const { stderr } = await failureIn(dir, 'plan');
+
+    expect(stderr).toContain(`provider "http" "ca_certificate" (${path.join(dir, 'certs', 'gone.pem')}) cannot be read (ENOENT)`);
+    expect(stderr).toContain('on main.clay line 4, in provider "http":');
     expect(server.asked).toEqual([]);
   });
 });

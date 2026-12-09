@@ -1,7 +1,19 @@
-import type { CreateRequest, DataSourceHandler, PlannedChange, PlanRequest, Provider, ProviderKit, ProviderPackage, ResourceHandler, Schema, UpdateRequest } from '@clay/provider';
+import type {
+  CreateRequest,
+  DataSourceHandler,
+  PlannedChange,
+  PlanRequest,
+  Provider,
+  ProviderKit,
+  ProviderPackage,
+  ResourceHandler,
+  RunPlace,
+  Schema,
+  UpdateRequest,
+} from '@clay/provider';
 
 import { RETRY_NAMES } from '@clay/http';
-import type { Retry } from '@clay/http';
+import type { Retry, Tls } from '@clay/http';
 
 import { Client, urlOf } from './Client';
 import { HttpDataSource } from './HttpDataSource';
@@ -9,6 +21,7 @@ import { RestObject } from './RestObject';
 import { Credentials, credentialsIn } from './credentials';
 import { OAuth, oauthIn, Tokens } from './oauth';
 import { retryIn } from './retrySettings';
+import { checkTls, tlsIn, TlsSettings } from './tls';
 
 const importableIn = (handlers: Map<string, ResourceHandler>) => [...handlers].flatMap(([type, handler]) => (handler.importResource ? [type] : []));
 
@@ -36,14 +49,17 @@ export class HttpProvider implements Provider {
   private credentials: Credentials = { headers: {}, query: {} };
   private oauth: OAuth | 'later' | undefined;
   private tokens: Tokens;
+  private tls: TlsSettings;
 
   constructor(
     private readonly kit: ProviderKit,
+    private readonly place: RunPlace,
     private readonly client = new Client()
   ) {
     this.tokens = new Tokens(client);
     this.retry = retryIn(kit, {});
-    const api = { base: () => this.baseUrl(), retry: () => this.retry, credentials: () => this.credentialsSent() };
+    this.tls = tlsIn(kit, place, {});
+    const api = { base: () => this.baseUrl(), retry: () => this.retry, tls: () => this.tlsSent(), credentials: () => this.credentialsSent() };
     this.handlers = new Map<string, ResourceHandler>([['rest_object', new RestObject(kit, client, api)]]);
     this.dataHandlers = new Map<string, DataSourceHandler>([['http', new HttpDataSource(kit, client)]]);
     this.resources = [...this.handlers.keys()];
@@ -64,6 +80,9 @@ export class HttpProvider implements Provider {
       oauth_client_secret: { type: types.string, sensitive: true },
       oauth_scopes: { type: types.list(types.string) },
       oauth_params: { type: types.map(types.string) },
+      ca_certificate: { type: types.string },
+      client_certificate: { type: types.string },
+      client_key: { type: types.string },
       ...Object.fromEntries(RETRY_NAMES.map((name) => [name, { type: types.number }])),
     };
   }
@@ -73,6 +92,7 @@ export class HttpProvider implements Provider {
     retryIn(this.kit, config);
     credentialsIn(this.kit, config);
     oauthIn(this.kit, config);
+    checkTls(this.kit, config);
   }
 
   // Optional, since the data source needs no provider block.
@@ -81,6 +101,7 @@ export class HttpProvider implements Provider {
     this.retry = retryIn(this.kit, config);
     this.credentials = credentialsIn(this.kit, config);
     this.oauth = oauthIn(this.kit, config);
+    this.tls = tlsIn(this.kit, this.place, config);
     this.tokens = new Tokens(this.client);
     this.base = undefined;
     if (this.kit.isUnknown(url)) this.base = 'unknown';
@@ -94,12 +115,18 @@ export class HttpProvider implements Provider {
     return this.base;
   }
 
+  private tlsSent(): Tls {
+    if (this.tls === 'later') throw new Error('provider "http" names certificate files not known until apply, so rest_object cannot reach its API yet');
+
+    return this.tls;
+  }
+
   private async credentialsSent(): Promise<Exclude<Credentials, 'later'>> {
     const { credentials, oauth } = this;
     if (credentials === 'later' || oauth === 'later') throw new Error('provider "http" sets credentials not known until apply, so rest_object cannot reach its API yet');
     if (oauth === undefined) return credentials;
 
-    return { ...credentials, headers: { ...credentials.headers, authorization: await this.tokens.bearer(oauth, this.retry) } };
+    return { ...credentials, headers: { ...credentials.headers, authorization: await this.tokens.bearer(oauth, this.retry, this.tlsSent()) } };
   }
 
   private handler(type: string): ResourceHandler {
@@ -164,6 +191,6 @@ export class HttpProvider implements Provider {
   }
 }
 
-const httpProvider: ProviderPackage = (kit) => new HttpProvider(kit);
+const httpProvider: ProviderPackage = (kit, place) => new HttpProvider(kit, place);
 
 export default httpProvider;

@@ -7,10 +7,11 @@ export interface Answer extends Reply {
   readonly tries: number;
 }
 
-/** How a request is tried. `repeatable` where sending it twice does what sending it once does. */
+/** How a request is tried. `repeatable` where sending it twice does what sending it once does; `tls` in place of the client's own. */
 export interface Tries {
   readonly retry: Retry;
   readonly repeatable: boolean;
+  readonly tls?: Tls;
 }
 
 /** One try, with the default time for it. */
@@ -24,8 +25,8 @@ export class Client {
 
   constructor(private readonly sleep: Sleep = delay) {}
 
-  async send(url: URL, request: Outgoing, { retry, repeatable }: Tries = ONCE): Promise<Answer> {
-    const { reply, tries } = await tryAgain(url, request, { retry, repeatable, tls: this.tls, sleep: this.sleep });
+  async send(url: URL, request: Outgoing, { retry, repeatable, tls = this.tls }: Tries = ONCE): Promise<Answer> {
+    const { reply, tries } = await tryAgain(url, request, { retry, repeatable, tls, sleep: this.sleep });
     if (reply instanceof NoReply) throw new NoReply(`${reply.message}${triedOf(tries)}`, reply.cause);
 
     return { ...reply, tries };

@@ -40,8 +40,8 @@ function certificates(text: string, refuse: Refuse): string[] {
   });
 }
 
-/** The certificates a file holds, each one checked. */
-export function readCertificates(file: string, refuse: Refuse): string[] {
+/** What a file holds, as UTF-8. */
+export function readText(file: string, refuse: Refuse): string {
   let text: string;
   try {
     text = readFileSync(file, 'utf8');
@@ -49,8 +49,11 @@ export function readCertificates(file: string, refuse: Refuse): string[] {
     refuse(`cannot be read (${codeOf(error)})`);
   }
 
-  return certificates(text, refuse);
+  return text;
 }
+
+/** The certificates a file holds, each one checked. */
+export const readCertificates = (file: string, refuse: Refuse): string[] => certificates(readText(file, refuse), refuse);
 
 /** Clay asks for no passphrase, which a run in CI could not give. */
 function keyOf(text: string, named: string): KeyObject {
