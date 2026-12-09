@@ -1,5 +1,5 @@
 import { emptyState, reasonOf, State, WrittenState } from '@clay/core';
-import { ClientCertificate, NoReply, Outgoing, Reply, Roots, Tls, trusted, tryOnce } from '@clay/http';
+import { ClientCertificate, NoReply, Outgoing, Reply, Retry, Roots, Sleep, Tls, trusted, tryAgain } from '@clay/http';
 import { NoAnswer } from '@clay/provider';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -8,7 +8,6 @@ import { forceUnlockWith, LockInfo, lockInfoFrom, newLockInfo, noLockAt, otherLo
 import { BackendChoice, StateBackend } from '../StateBackend';
 import { parseState, serializeState } from '../stateFile';
 import { authorization, Credentials, PASSWORD, USERNAME } from './httpCredentials';
-import { askedWait, backoff, passing, Retry } from './httpRetry';
 import { CaFile } from './httpTls';
 
 export interface HttpSettings {
@@ -30,25 +29,12 @@ interface Answer extends Reply {
   readonly tries: number;
 }
 
-export type Sleep = (ms: number) => Promise<void>;
-
 const GET: Outgoing = { method: 'GET', headers: {} };
 
 /** The body goes with a digest, so a server can refuse one cut short on the way. */
 function withBody(method: string, body: string): Outgoing {
   const digest = createHash('md5').update(body, 'utf8').digest('base64');
   return { method, body, headers: { 'Content-Type': 'application/json', 'Content-MD5': digest } };
-}
-
-/** Undefined where the request is not tried again: the tries are used up, another would be answered the same, or the server asks for a longer wait than the longest. */
-function waitAfter(retry: Retry, tried: number, reply: Reply | NoReply, now: number): number | undefined {
-  if (tried > retry.max) return undefined;
-  if (reply instanceof NoReply) return backoff(retry, tried);
-  if (!passing(reply.status)) return undefined;
-
-  const asked = askedWait(reply.headers['retry-after'] ?? null, now);
-  if (asked === undefined) return backoff(retry, tried);
-  return asked <= retry.waitMax ? asked : undefined;
 }
 
 const triedOf = (tries: number) => (tries > 1 ? ` after ${tries} tries` : '');
@@ -259,16 +245,10 @@ export class HttpBackend implements StateBackend {
 
   /** A try with no answer is taken again too: a write sent twice writes the same, and a lock a lost try took is known by its id. */
   private async send(url: URL, request: Outgoing): Promise<Answer> {
-    const { retry } = this.settings;
     const outgoing = this.authorization === undefined ? request : { ...request, headers: { ...request.headers, Authorization: this.authorization } };
 
-    for (let tried = 1; ; tried += 1) {
-      const reply = await tryOnce(url, outgoing, retry.timeout, this.tls);
-      const wait = waitAfter(retry, tried, reply, Date.now());
-      if (wait === undefined) return settled(reply, tried);
-
-      await this.sleep(wait * 1000);
-    }
+    const { reply, tries } = await tryAgain(url, outgoing, this.settings.retry, this.tls, this.sleep);
+    return settled(reply, tries);
   }
 
   private unexpected(method: string, url: URL, answer: Answer): Error {

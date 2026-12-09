@@ -1,11 +1,12 @@
 import { emptyState } from '@clay/core';
+import { Retry } from '@clay/http';
 import { BackendBlock, parseModule } from '@clay/parser';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { HttpStateServer } from '../../../tests/httpStateServer';
-import { backendFrom, HttpBackend, newLockInfo, Retry, serializeState, StateBackend, StateLocked, StateManager } from '../src';
+import { backendFrom, HttpBackend, newLockInfo, serializeState, StateBackend, StateLocked, StateManager } from '../src';
 import { backendAt, Methods, ONCE } from './backendAt';
 
 const resource = { resourceType: 'local_file', name: 'a', attributes: { path: 'a.txt' } };

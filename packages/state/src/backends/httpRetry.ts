@@ -1,16 +1,7 @@
+import { Retry } from '@clay/http';
 import { NumberError } from '@clay/provider';
 
 import { Settings } from './settings';
-
-/** How the HTTP backend takes a request again: the waits and the timeout in seconds, as the block gives them. */
-export interface Retry {
-  /** Tries after the first. */
-  readonly max: number;
-  readonly waitMin: number;
-  readonly waitMax: number;
-  /** How long one try may take, its body read whole. */
-  readonly timeout: number;
-}
 
 export const RETRY_NAMES = ['retry_max', 'retry_wait_min', 'retry_wait_max', 'timeout'];
 
@@ -50,22 +41,4 @@ export function retryFrom(settings: Settings): Retry {
   if (waitMin > waitMax) settings.refuse(`retry_wait_min of backend "http" is ${waitMin}, longer than retry_wait_max, ${waitMax}`, 'retry_wait_min');
 
   return { max, waitMin, waitMax, timeout };
-}
-
-/** A 501 says the server has no such method, which another try does not change. */
-export const passing = (status: number) => status === 429 || (status >= 500 && status !== 501);
-
-/** The shortest wait, doubled after each try, up to the longest. */
-export const backoff = ({ waitMin, waitMax }: Retry, tried: number) => Math.min(waitMin * 2 ** (tried - 1), waitMax);
-
-/** What `Retry-After` asks for, in seconds or as an HTTP date; undefined where it says neither. */
-export function askedWait(header: string | null, now: number): number | undefined {
-  if (header === null) return undefined;
-
-  const text = header.trim();
-  if (/^\d+$/.test(text)) return Number(text);
-
-  // Date.parse takes "1.5" and "-1" as dates too; an HTTP date is the one form it prints back.
-  const at = Date.parse(text);
-  return !Number.isNaN(at) && new Date(at).toUTCString() === text ? Math.max(at - now, 0) / 1000 : undefined;
 }
