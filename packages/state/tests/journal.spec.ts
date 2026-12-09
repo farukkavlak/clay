@@ -279,7 +279,7 @@ describe('the journal', () => {
         `{"serial":2,"key":"rt.b","resource":${'['.repeat(600)}${']'.repeat(600)},"deposed":null}`,
         'line 1: it is nested more than 500 levels deep',
       ],
-      ['holds no resource', JSON.stringify({ serial: 2, key: 'rt.b', resource: { name: 'b' }, deposed: null }), 'line 1: "rt.b" is not a resource'],
+      ['holds no resource', JSON.stringify({ serial: 2, key: 'rt.b', resource: { name: 'b' }, deposed: null }), 'line 1: the field resourceType of "rt.b" is not what Clay writes'],
       ['holds the resource of another address', JSON.stringify({ serial: 2, key: 'rt.b', resource: resource('c'), deposed: null }), 'line 1: "rt.b" holds rt.c'],
       [
         'holds an empty list of deposed objects',

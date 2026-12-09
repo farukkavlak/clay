@@ -40,20 +40,26 @@ describe('a state file that is not valid state', () => {
   it.each([
     ['resources that are not a record', `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":"oops"}`, 'its resources are not a record'],
     ['outputs that are not a record', `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","outputs":"oops","resources":{}}`, 'its outputs are not a record'],
+    ['a resource that is not a record', `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":5}}`, '"local_file.a" is not a record'],
+    [
+      'a deposed object that is not a record',
+      `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{},"deposed":{"local_file.a":[5]}}`,
+      'a deposed object of "local_file.a" is not a record',
+    ],
     [
       'a resource with no attributes',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a"}}}`,
-      '"local_file.a" is not a resource',
+      'the field attributes of "local_file.a" is not what Clay writes',
     ],
     [
       'a resource whose sensitive parts are not steps',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a","attributes":{},"sensitive":"content"}}}`,
-      '"local_file.a" is not a resource',
+      'the field sensitive of "local_file.a" is not what Clay writes',
     ],
     [
       'a resource whose sensitive mark has a marker before its last step, where it would hide nothing',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a","attributes":{},"sensitive":[[-3,"content"]]}}}`,
-      '"local_file.a" is not a resource',
+      'the field sensitive of "local_file.a" is not what Clay writes',
     ],
     [
       'deposed objects that are not a record',
@@ -73,32 +79,32 @@ describe('a state file that is not valid state', () => {
     [
       'a deposed object with no attributes',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{},"deposed":{"local_file.a":[{}]}}`,
-      'a deposed object of "local_file.a" has no attributes',
+      'the field attributes of a deposed object of "local_file.a" is not what Clay writes',
     ],
     [
       'a deposed object whose dependencies are not a list',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{},"deposed":{"local_file.a":[{"attributes":{},"dependencies":"x"}]}}`,
-      'a deposed object of "local_file.a" has no attributes, or its alias, sensitive, dependencies or destroy provisioners',
+      'the field dependencies of a deposed object of "local_file.a" is not what Clay writes',
     ],
     [
       'a deposed object with a dependency that is not an address',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{},"deposed":{"local_file.a":[{"attributes":{},"dependencies":[42]}]}}`,
-      'a deposed object of "local_file.a" has no attributes, or its alias, sensitive, dependencies or destroy provisioners',
+      'the field dependencies of a deposed object of "local_file.a" is not what Clay writes',
     ],
     [
       'a resource with a dependency that is a number',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a","attributes":{},"dependencies":[42]}}}`,
-      '"local_file.a" is not a resource',
+      'the field dependencies of "local_file.a" is not what Clay writes',
     ],
     [
       'a resource with a dependency that is not an address',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a","attributes":{},"dependencies":["nothing"]}}}`,
-      '"local_file.a" is not a resource',
+      'the field dependencies of "local_file.a" is not what Clay writes',
     ],
     [
       'a deposed object whose sensitive parts are not steps',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{},"deposed":{"local_file.a":[{"attributes":{},"sensitive":"content"}]}}`,
-      'a deposed object of "local_file.a" has no attributes, or its alias, sensitive, dependencies or destroy provisioners',
+      'the field sensitive of a deposed object of "local_file.a" is not what Clay writes',
     ],
     [
       'a deposed object with a sensitive index that is not whole',
@@ -108,7 +114,7 @@ describe('a state file that is not valid state', () => {
     [
       'a deposed object whose destroy provisioners are not a list',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{},"deposed":{"local_file.a":[{"attributes":{},"destroyProvisioners":{}}]}}`,
-      'a deposed object of "local_file.a" has no attributes, or its alias, sensitive, dependencies or destroy provisioners are not what they should be',
+      'the field destroyProvisioners of a deposed object of "local_file.a" is not what Clay writes',
     ],
     [
       'a destroy provisioner of a deposed object with a sensitive index that is not whole',
@@ -118,42 +124,42 @@ describe('a state file that is not valid state', () => {
     [
       'a resource whose prevent_destroy is not true',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a","attributes":{},"preventDestroy":false}}}`,
-      '"local_file.a" is not a resource',
+      'the field preventDestroy of "local_file.a" is not what Clay writes',
     ],
     [
       'a resource whose tainted is not true',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a","attributes":{},"tainted":false}}}`,
-      '"local_file.a" is not a resource',
+      'the field tainted of "local_file.a" is not what Clay writes',
     ],
     [
       'a resource whose destroy provisioners are not a list',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a","attributes":{},"destroyProvisioners":{}}}}`,
-      '"local_file.a" is not a resource',
+      'the field destroyProvisioners of "local_file.a" is not what Clay writes',
     ],
     [
       'a destroy provisioner whose type is not a string',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a","attributes":{},"destroyProvisioners":[{"type":1,"config":{}}]}}}`,
-      '"local_file.a" is not a resource',
+      'the field destroyProvisioners of "local_file.a" is not what Clay writes',
     ],
     [
       'a destroy provisioner whose config is not a record',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a","attributes":{},"destroyProvisioners":[{"type":"local-exec","config":"echo"}]}}}`,
-      '"local_file.a" is not a resource',
+      'the field destroyProvisioners of "local_file.a" is not what Clay writes',
     ],
     [
       'a destroy provisioner whose sensitive is not a list of paths',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a","attributes":{},"destroyProvisioners":[{"type":"local-exec","config":{},"sensitive":"command"}]}}}`,
-      '"local_file.a" is not a resource',
+      'the field destroyProvisioners of "local_file.a" is not what Clay writes',
     ],
     [
       'a destroy provisioner with no config',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a","attributes":{},"destroyProvisioners":[{"type":"local-exec"}]}}}`,
-      '"local_file.a" is not a resource',
+      'the field destroyProvisioners of "local_file.a" is not what Clay writes',
     ],
     [
       'a destroy provisioner whose on_failure is not continue',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a","attributes":{},"destroyProvisioners":[{"type":"local-exec","config":{},"onFailure":"fail"}]}}}`,
-      '"local_file.a" is not a resource',
+      'the field destroyProvisioners of "local_file.a" is not what Clay writes',
     ],
     [
       'a destroy provisioner with a sensitive index that is not whole',
@@ -188,17 +194,17 @@ describe('a state file that is not valid state', () => {
     [
       'a resource with a dependency on one instance, where a dependency names a block',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a","attributes":{},"dependencies":["local_file.b[0]"]}}}`,
-      '"local_file.a" is not a resource',
+      'the field dependencies of "local_file.a" is not what Clay writes',
     ],
     [
       'a deposed object with a dependency on one instance',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{},"deposed":{"local_file.a":[{"attributes":{},"dependencies":["local_file.b[\\"x\\"]"]}]}}`,
-      'a deposed object of "local_file.a" has no attributes, or its alias, sensitive, dependencies or destroy provisioners',
+      'the field dependencies of a deposed object of "local_file.a" is not what Clay writes',
     ],
     [
       'a dependency no configuration can spell',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a","attributes":{},"dependencies":["var.x"]}}}`,
-      '"local_file.a" is not a resource',
+      'the field dependencies of "local_file.a" is not what Clay writes',
     ],
     [
       'an output no configuration can declare',

@@ -1,6 +1,7 @@
 import { ExactNumber, isRecord, NumberError } from '@clay/provider';
 
 import { Address, isAddress, isInstanceKey, isModulePath } from './Address';
+import { Fields, wrongField } from './fields';
 import { isName } from './name';
 import { isSensitivePaths, readPaths } from './readPaths';
 import type { DeposedObject, DestroyProvisioner, Resource } from './State';
@@ -10,13 +11,11 @@ export function isDependencies(value: unknown): value is string[] | undefined {
   return value === undefined || (Array.isArray(value) && value.every((address) => typeof address === 'string' && isAddress(address) && Address.parse(address).key === undefined));
 }
 
+const isMarks = (sensitive: unknown) => sensitive === undefined || isSensitivePaths(sensitive);
+
 function isDestroyProvisioner(value: unknown): value is DestroyProvisioner {
   return (
-    isRecord(value) &&
-    typeof value.type === 'string' &&
-    isRecord(value.config) &&
-    (value.sensitive === undefined || isSensitivePaths(value.sensitive)) &&
-    (value.onFailure === undefined || value.onFailure === 'continue')
+    isRecord(value) && typeof value.type === 'string' && isRecord(value.config) && isMarks(value.sensitive) && (value.onFailure === undefined || value.onFailure === 'continue')
   );
 }
 
@@ -26,28 +25,31 @@ function isDestroyProvisioners(value: unknown): value is DestroyProvisioner[] | 
 
 const isAlias = (alias: unknown) => alias === undefined || (typeof alias === 'string' && isName(alias));
 
-/** What a resource keeps beside its values, each left out where there is none. */
-function isKeptBesideValues(value: Record<string, unknown>): boolean {
-  return (
-    isAlias(value.alias) &&
-    (value.sensitive === undefined || isSensitivePaths(value.sensitive)) &&
-    (value.preventDestroy === undefined || value.preventDestroy === true) &&
-    (value.tainted === undefined || value.tainted === true) &&
-    isDestroyProvisioners(value.destroyProvisioners) &&
-    isDependencies(value.dependencies)
-  );
-}
+/** What a resource and a deposed object both keep beside their values, each left out where there is none. */
+const KEPT: Fields = {
+  attributes: isRecord,
+  alias: isAlias,
+  sensitive: isMarks,
+  dependencies: isDependencies,
+  destroyProvisioners: isDestroyProvisioners,
+};
 
-/** Checks what the engine reads without asking: the address fields, `alias`, `attributes`, `sensitive`, `preventDestroy`, `tainted`, `destroyProvisioners` and `dependencies`. */
-function isResource(value: unknown): value is Resource {
-  return (
-    isRecord(value) &&
-    typeof value.resourceType === 'string' &&
-    typeof value.name === 'string' &&
-    (value.modulePath === undefined || isModulePath(value.modulePath)) &&
-    isRecord(value.attributes) &&
-    isKeptBesideValues(value)
-  );
+/** What the engine reads of a resource without asking. */
+const RESOURCE: Fields = {
+  resourceType: (type) => typeof type === 'string',
+  name: (name) => typeof name === 'string',
+  modulePath: (path) => path === undefined || isModulePath(path),
+  ...KEPT,
+  preventDestroy: (prevented) => prevented === undefined || prevented === true,
+  tainted: (tainted) => tainted === undefined || tainted === true,
+};
+
+/** Names the first field that is wrong, so whoever edited the file by hand knows where to look. */
+function checkFields<T>(value: unknown, fields: Fields, of: string, say: (problem: string) => never): asserts value is T {
+  if (!isRecord(value)) say(`${of} is not a record`);
+
+  const wrong = wrongField(value, fields);
+  if (wrong !== undefined) say(`the field ${wrong} of ${of} is not what Clay writes`);
 }
 
 /** `of` names the object they are kept with. */
@@ -73,7 +75,7 @@ function readKeys(resources: Record<string, unknown>): void {
 
 function checkResources(resources: Record<string, unknown>, say: (problem: string) => never): asserts resources is Record<string, Resource> {
   for (const [address, resource] of Object.entries(resources)) {
-    if (!isResource(resource)) say(`"${address}" is not a resource`);
+    checkFields<Resource>(resource, RESOURCE, `"${address}"`, say);
     if (resource.key !== undefined && !isInstanceKey(resource.key)) say(`the key of "${address}" is not a key: a key is a whole number or a string`);
     Address.parse(address, (reason) => say(`"${address}" is not the address of a resource: ${reason}`));
 
@@ -81,17 +83,6 @@ function checkResources(resources: Record<string, unknown>, say: (problem: strin
     const held = Address.of(resource).toString();
     if (held !== address) say(`"${address}" holds ${held}`);
   }
-}
-
-function isDeposedObject(value: unknown): value is DeposedObject {
-  return (
-    isRecord(value) &&
-    isAlias(value.alias) &&
-    isRecord(value.attributes) &&
-    (value.sensitive === undefined || isSensitivePaths(value.sensitive)) &&
-    isDependencies(value.dependencies) &&
-    isDestroyProvisioners(value.destroyProvisioners)
-  );
 }
 
 function readDeposedPaths(object: unknown, address: string, say: (problem: string) => never): void {
@@ -118,8 +109,7 @@ export function readDeposed(deposed: unknown, say: (problem: string) => never): 
 
     for (const object of objects as unknown[]) {
       readDeposedPaths(object, address, say);
-      if (!isDeposedObject(object))
-        say(`a deposed object of "${address}" has no attributes, or its alias, sensitive, dependencies or destroy provisioners are not what they should be`);
+      checkFields<DeposedObject>(object, KEPT, `a deposed object of "${address}"`, say);
     }
   }
 }

@@ -346,7 +346,7 @@ describe('reading a plan file', () => {
 
     it('refuses imported objects that are not resources', () => {
       expect(read(importing({ type: 'NO_OP', importedFrom: 'x' }, { 'null_resource.a': { name: 'a' } }))).toThrow(
-        'tfplan.json is not a plan file: "null_resource.a" is not a resource'
+        'tfplan.json is not a plan file: the field resourceType of "null_resource.a" is not what Clay writes'
       );
       expect(read({ ...fields(), imported: undefined })).toThrow('tfplan.json is not a plan file: its imported resources are not a record');
     });
@@ -516,7 +516,7 @@ describe('reading a plan file', () => {
 
   it.each([
     ['no resources read back', { prior: undefined }, 'tfplan.json is not a plan file: its prior resources are not a record'],
-    ['an entry that is not a resource', { prior: { 'x.a': { name: 'a' } } }, 'tfplan.json is not a plan file: "x.a" is not a resource'],
+    ['an entry that is not a resource', { prior: { 'x.a': { name: 'a' } } }, 'tfplan.json is not a plan file: the field resourceType of "x.a" is not what Clay writes'],
     [
       'an instance key that is not whole',
       { prior: { 'x.a': { resourceType: 'x', name: 'a', key: 1.5, attributes: {} } } },

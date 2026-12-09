@@ -191,8 +191,8 @@ describe('reading a state file', () => {
     const held = { version: STATE_VERSION, serial: 0, lineage: 'lineage', resources: { 'local_file.a': object } };
     const deposed = { version: STATE_VERSION, serial: 0, lineage: 'lineage', resources: {}, deposed: { 'local_file.a': [{ alias, attributes: {} }] } };
 
-    expect(read(held)).toThrow('clay.state.json is not valid state: "local_file.a" is not a resource');
-    expect(read(deposed)).toThrow('clay.state.json is not valid state: a deposed object of "local_file.a" has no attributes, or its alias,');
+    expect(read(held)).toThrow('clay.state.json is not valid state: the field alias of "local_file.a" is not what Clay writes');
+    expect(read(deposed)).toThrow('clay.state.json is not valid state: the field alias of a deposed object of "local_file.a" is not what Clay writes');
   });
 
   it('reads an alias on an object and on a deposed one', () => {
@@ -218,7 +218,7 @@ describe('reading a state file', () => {
   ])('refuses a module path that is %s', (_, address, modulePath) => {
     const content = { version: STATE_VERSION, serial: 0, lineage: 'lineage', resources: { [address]: { resourceType: 'local_file', name: 'a', modulePath, attributes: {} } } };
 
-    expect(read(content)).toThrow(`clay.state.json is not valid state: "${address}" is not a resource`);
+    expect(read(content)).toThrow(`clay.state.json is not valid state: the field modulePath of "${address}" is not what Clay writes`);
   });
 
   it.each([
