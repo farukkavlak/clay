@@ -1,4 +1,4 @@
-import { CreateRequest, Identity, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UpdateRequest } from '@clay/provider';
+import { CreateRequest, Identity, isUnknown, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UpdateRequest } from '@clay/provider';
 import { STATE_VERSION, WrittenState } from '@clay/core';
 import { LocalProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
@@ -117,6 +117,7 @@ class Shouting extends Base {
   override readonly resources = ['shouting'];
 
   override async validate(_type: string, config: Record<string, unknown>): Promise<void> {
+    if (isUnknown(config.label)) return;
     throw `label "${String(config.label)}" is shouted`;
   }
 }
@@ -127,6 +128,7 @@ class Refusing extends Base {
   override readonly resources = ['refusing'];
 
   override async validate(_type: string, config: Record<string, unknown>): Promise<void> {
+    if (isUnknown(config.label)) return;
     throw new Error(`label "${String(config.label)}" is refused`);
   }
 }
@@ -137,6 +139,7 @@ class Reader extends Base {
   override readonly dataSources = ['reader'];
 
   override async validateDataSource(_type: string, config: Record<string, unknown>): Promise<void> {
+    if (isUnknown(config.content)) return;
     throw new Error(`content "${String(config.content)}" is refused`);
   }
 }
@@ -166,6 +169,25 @@ class Throwing extends Base {
 
   override async readDataSource(_type: string, config: Record<string, unknown>): Promise<Record<string, unknown>> {
     throw new Error(`content "${String(config.content)}" cannot be read`);
+  }
+}
+
+/** Throws as `throwing` does, and refuses a label "bad"; its schema marks a key it makes, which no configuration gives. */
+class Keyed extends Throwing {
+  override readonly name: string = 'keyed';
+  override readonly resources = ['keyed'];
+  override readonly dataSources = ['keyed'];
+
+  override async getSchema(): Promise<Schema> {
+    return { label: { type: types.string, required: true }, key: { type: types.string, computed: true, sensitive: true } };
+  }
+
+  override async validate(_type: string, config: Record<string, unknown>): Promise<void> {
+    if (config.label === 'bad') throw new Error('label "bad" is refused');
+  }
+
+  override async getDataSourceSchema(): Promise<Schema> {
+    return { content: { type: types.string, optional: true }, key: { type: types.string, computed: true, sensitive: true } };
   }
 }
 
@@ -214,6 +236,7 @@ describe('an error about a resource, given a sensitive value', () => {
       new Reader(),
       new Altering(),
       new Throwing(),
+      new Keyed(),
       holding,
     ])
       engine.registerProvider(provider);
@@ -278,6 +301,12 @@ describe('an error about a resource, given a sensitive value', () => {
       const failures = await failureOf('resource "throwing" "a" { label = "hunter2" }');
 
       expect(failures.join('\n')).toContain('label "hunter2" cannot be created');
+    });
+
+    it('shows the reason of a create where the attribute the schema marks has no value yet', async () => {
+      const failures = await failureOf('resource "keyed" "a" { label = "plain" }');
+
+      expect(failures.join('\n')).toContain('label "plain" cannot be created');
     });
 
     it('hides the reason of an update', async () => {
@@ -419,6 +448,19 @@ describe('an error about a resource, given a sensitive value', () => {
       expect(message).not.toContain('hunter2');
     });
 
+    it('shows the reason of a data source read where the attribute the schema marks has no value yet', async () => {
+      const message = await planFails((engine) => engine.plan('data "keyed" "r" { content = "plain" }'));
+
+      expect(message).toContain('content "plain" cannot be read');
+    });
+
+    it.each([
+      ['plan', (engine: TestEngine) => engine.plan('resource "keyed" "a" { label = "bad" }')],
+      ['validate', (engine: TestEngine) => engine.validate('resource "keyed" "a" { label = "bad" }')],
+    ])('shows the reason of a check in %s where the attribute the schema marks has no value', async (_title, run) => {
+      expect(await planFails(run)).toContain('label "bad" is refused');
+    });
+
     it('hides the command of a command_exec that fails', async () => {
       const failures = await failureOf(`${MODULE}resource "command_exec" "c" { command = "false \${module.db.secret}" }`);
 
@@ -506,13 +548,11 @@ describe('an error about a resource, given a sensitive value', () => {
       expect(message).toContain('random_string "length": 424242.5 is not a whole number');
     });
 
-    it('hides the reason of a data source, when it is read and when it is checked', async () => {
-      const config = `${MODULE}data "reader" "r" { content = module.db.secret }`;
-      const sentence = 'reader failed on its configuration; a value given to it is sensitive, so the reason is not shown';
+    it('hides the reason of a data source check', async () => {
+      const message = await planFails((engine) => engine.plan(`${MODULE}data "reader" "r" { content = module.db.secret }`));
 
-      expect(await planFails((engine) => engine.plan(config))).toContain(sentence);
-      expect(await planFails((engine) => engine.validate(config))).toContain(sentence);
-      expect(await planFails((engine) => engine.plan(config))).not.toContain('hunter2');
+      expect(message).toContain('reader failed on its configuration; a value given to it is sensitive, so the reason is not shown');
+      expect(message).not.toContain('hunter2');
     });
 
     it('shows the reason of a data source where nothing given is sensitive', async () => {

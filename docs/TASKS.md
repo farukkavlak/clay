@@ -530,9 +530,11 @@ change each.
       refused it with no position and the provider named twice:
       `provider "http": provider "http" "url" is "ftp://x"`. A provider now checks its block
       in `validateConfig`, and a refusal, its `configure`'s too, is placed at the block
-- [ ] A provider's reason is hidden whenever its schema marks an attribute sensitive, even
+- [x] A provider's reason is hidden whenever its schema marks an attribute sensitive, even
       one the block does not set: a `provider` block that sets no `token` is still told
-      "a value given to it is sensitive, so the reason is not shown"
+      "a value given to it is sensitive, so the reason is not shown". A create was told so
+      for a sensitive attribute the provider computes, still unknown. Only a value sent
+      hides the reason now, matched with the marks of the object it is in
 
 ## 1. Language
 

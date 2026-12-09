@@ -48,7 +48,7 @@ export class ProviderInstances {
   async configure(name: string, written?: Written): Promise<void> {
     const { config, sensitive } = await this.check(name, written);
     const provider = this.registry.create(name);
-    await this.ask(name, written, sensitive, async () => provider.configure?.(config), 'to configure');
+    await this.ask(name, written, { config, sensitive }, async () => provider.configure?.(config), 'to configure');
 
     this.configured.set(providerKey(name, written?.block.alias?.value), provider);
   }
@@ -56,7 +56,7 @@ export class ProviderInstances {
   /** What the block sets, held to the provider's schema for it and to its own check; a check configures nothing, since a value may not be known yet. */
   async check(name: string, written?: Written): Promise<Configuration> {
     const configuration = written === undefined ? await this.unwritten(name) : this.conform(name, written);
-    await this.ask(name, written, configuration.sensitive, () => this.registry.validateConfig(name, configuration.config));
+    await this.ask(name, written, configuration, () => this.registry.validateConfig(name, configuration.config));
 
     return configuration;
   }
@@ -76,10 +76,10 @@ export class ProviderInstances {
   }
 
   /** A refusal is placed at the block; with no block, it names the provider. */
-  private async ask(name: string, written: Written | undefined, sensitive: AttributePath[], asked: () => Promise<void>, doing?: string): Promise<void> {
+  private async ask(name: string, written: Written | undefined, { config, sensitive }: Configuration, asked: () => Promise<void>, doing?: string): Promise<void> {
     const type = spellProvider(name, written?.block.alias?.value);
     try {
-      await hidingReason(type, sensitive, () => this.limit.run(asked), doing);
+      await hidingReason(type, [{ sensitive, values: [config] }], () => this.limit.run(asked), doing);
     } catch (error) {
       if (written) throw withPlace(error, written.block.position, spell(written.block), ModuleAddress.root);
 

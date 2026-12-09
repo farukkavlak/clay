@@ -141,7 +141,7 @@ export class WrittenCheck {
     context: Context
   ): Promise<void> {
     try {
-      await this.limit.run(() => hidingReason(type, marksOf(schema, given), validate));
+      await this.limit.run(() => hidingReason(type, [{ sensitive: marksOf(schema, given), values: [plainOf(given)] }], validate));
     } catch (error) {
       throw withPlace(error, at, spell(block), context);
     }

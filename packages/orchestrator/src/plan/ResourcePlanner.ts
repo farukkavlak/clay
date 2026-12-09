@@ -111,7 +111,7 @@ export class ResourcePlanner {
     // A tainted object is replaced whatever the configuration says.
     if (!current.tainted) {
       const request = { prior: current.attributes, proposed: proposed(current.attributes, config, schema), config };
-      const change = await this.ask(provider, type, schema, request, sensitive, [...sensitive, ...(current.sensitive ?? [])]);
+      const change = await this.ask(provider, type, schema, request, sensitive, current.sensitive);
       forced = forcing(change.replace, current.attributes, change.after);
       if (forced.length === 0) {
         checkKept(type, schema, current.attributes, change.after);
@@ -143,7 +143,7 @@ export class ResourcePlanner {
     // After keepPrior, so an attribute made from an ignored one follows the mark it keeps.
     const { config } = kept;
     const sensitive = marksOf(schema, valuesOf(schema, kept));
-    await hidingReason(type, sensitive, () => this.limit.run(() => this.providers.validate(type, config)));
+    await hidingReason(type, [{ sensitive, values: [config] }], () => this.limit.run(() => this.providers.validate(type, config)));
 
     return { config, sensitive };
   }
@@ -154,9 +154,20 @@ export class ResourcePlanner {
     return { after, replace: false, config };
   }
 
-  /** `hidden` adds what the prior holds sensitive, which the provider is sent too. */
-  private async ask(provider: Provider, type: string, schema: Schema, request: PlanRequest, sensitive: AttributePath[], hidden = sensitive): Promise<PlannedChange> {
-    const change = await hidingReason(type, hidden, () => this.limit.run(() => provider.plan(type, request)));
+  /** `priorSensitive` is what the prior holds sensitive, which the provider is sent too. */
+  private async ask(
+    provider: Provider,
+    type: string,
+    schema: Schema,
+    request: PlanRequest,
+    sensitive: AttributePath[],
+    priorSensitive: AttributePath[] = []
+  ): Promise<PlannedChange> {
+    const sent = [
+      { sensitive, values: [request.proposed, request.config] },
+      { sensitive: priorSensitive, values: [request.prior ?? {}] },
+    ];
+    const change = await hidingReason(type, sent, () => this.limit.run(() => provider.plan(type, request)));
     const after = plainOf(heldBy(type, 'planned', schema, change.after));
     checkPlanned(type, schema, request.config, after, sensitive);
 

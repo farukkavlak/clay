@@ -4,7 +4,7 @@ import { ProvisionerBlock } from '@clay/parser';
 
 import { conformed, SchemaMismatch } from '../values/conformValues';
 import { Context } from '../keys';
-import { hidingReason } from './providerResult';
+import { hidingReason, sendsSensitive } from './providerResult';
 import { Limit } from './Limit';
 import { marksOf } from '../values/schemaMarks';
 import { plainOf, Value } from '../values/Value';
@@ -49,7 +49,7 @@ export class Provisioning {
       const values = conformed(type, schema, given);
       const config = plainOf(values);
       const sensitive = marksOf(schema, values);
-      await this.limit.run(() => hidingReason(type, sensitive, () => this.provisioners.get(type).validate(config)));
+      await this.limit.run(() => hidingReason(type, [{ sensitive, values: [config] }], () => this.provisioners.get(type).validate(config)));
       return { config, sensitive };
     } catch (error) {
       const written = error instanceof SchemaMismatch && error.attribute !== undefined ? attributes[error.attribute].position : position;
@@ -60,12 +60,13 @@ export class Provisioning {
   /** What it prints and why it failed are hidden where a value given is sensitive, since either may hold it. */
   async run(type: string, { config, sensitive }: ProvisionerConfig, print: (line: string) => void): Promise<void> {
     const provisioner = this.provisioners.get(type);
-    const hidden = sensitive.length > 0;
+    const sent = [{ sensitive, values: [config] }];
+    const hidden = sendsSensitive(sent);
 
     try {
       await hidingReason(
         type,
-        sensitive,
+        sent,
         () =>
           this.limit.run(async () => {
             if (hidden) print('a value given to it is sensitive, so what it prints is not shown');

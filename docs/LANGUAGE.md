@@ -336,7 +336,8 @@ provider says when a call fails is not shown where a value given to it is sensit
 that it failed: `command_exec failed to create; a value given to it is sensitive, so the
 reason is not shown`. That holds for every call, from validate and plan to create, update,
 destroy, read and identify, since a provider may quote what it was given, as `exec` quotes
-the whole command.
+the whole command. Only a value the provider is sent counts: an attribute its schema marks
+sensitive hides nothing while it is unset, null or not known yet.
 
 A data source given a sensitive value gives it back sensitive at the same parts,
 `data.local_file.f.path` for a sensitive `path`. A value a provider works out from a

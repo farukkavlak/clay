@@ -251,7 +251,12 @@ export class ActionExecutor {
 
     let created: Record<string, unknown>;
     try {
-      created = await hidingReason(action.resourceType, sending.hidden, () => this.limit.run(() => provider.create(action.resourceType, request)), 'to create');
+      created = await hidingReason(
+        action.resourceType,
+        [{ sensitive: sending.hidden, values: [request.config, request.planned] }],
+        () => this.limit.run(() => provider.create(action.resourceType, request)),
+        'to create'
+      );
     } catch (error) {
       // Whatever the failure, what the provider made exists, so the state keeps it for the next plan to replace.
       if (made) this.keep(action, currentState, sending, this.returned(sending, known(made)), replacing).tainted = true;
@@ -289,8 +294,11 @@ export class ActionExecutor {
     const currentResource = held(action, currentState);
     const request = { prior: currentResource.attributes, config: sending.inputs, planned: sending.after };
 
-    const hidden = [...sending.hidden, ...(currentResource.sensitive ?? [])];
-    const updated = await hidingReason(action.resourceType, hidden, () => this.limit.run(() => provider.update(action.resourceType, request)), 'to update');
+    const sent = [
+      { sensitive: sending.hidden, values: [request.config, request.planned] },
+      { sensitive: currentResource.sensitive ?? [], values: [request.prior] },
+    ];
+    const updated = await hidingReason(action.resourceType, sent, () => this.limit.run(() => provider.update(action.resourceType, request)), 'to update');
     currentResource.attributes = this.returned(sending, updated);
     currentResource.dependencies = action.dependencies ?? [];
     mark(currentResource, sending.sensitive);
@@ -322,7 +330,12 @@ export class ActionExecutor {
       const [object] = objects;
       await this.provisioners.runBeforeDestroy(object, print);
       const provider = this.providers.get({ resourceType: action.resourceType, alias: object.alias });
-      await hidingReason(action.resourceType, object.sensitive ?? [], () => this.limit.run(() => provider.delete(action.resourceType, object.attributes)), 'to destroy');
+      await hidingReason(
+        action.resourceType,
+        [{ sensitive: object.sensitive ?? [], values: [object.attributes] }],
+        () => this.limit.run(() => provider.delete(action.resourceType, object.attributes)),
+        'to destroy'
+      );
       objects.shift();
     }
 
@@ -341,7 +354,7 @@ export class ActionExecutor {
     const provider = this.providers.get(object);
     await this.provisioners.runBeforeDestroy(object, print);
     const { attributes, sensitive = [] } = object;
-    await hidingReason(action.resourceType, sensitive, () => this.limit.run(() => provider.delete(action.resourceType, attributes)), 'to destroy');
+    await hidingReason(action.resourceType, [{ sensitive, values: [attributes] }], () => this.limit.run(() => provider.delete(action.resourceType, attributes)), 'to destroy');
     delete currentState.resources[Address.of(action).toString()];
     this.wrote(action);
   }

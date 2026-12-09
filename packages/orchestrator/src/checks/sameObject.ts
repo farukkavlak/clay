@@ -35,7 +35,7 @@ const identifyWith =
   (providers: ProviderInstances, limit: Limit): Identify =>
   async (of, values, sensitive) => {
     const type = of.resourceType;
-    return await limit.run(async () => await hidingReason(type, sensitive, async () => await providers.get(of).identify?.(type, values), 'to identify'));
+    return await limit.run(async () => await hidingReason(type, [{ sensitive, values: [values] }], async () => await providers.get(of).identify?.(type, values), 'to identify'));
   };
 
 /** A failure names what was asked about. */

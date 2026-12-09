@@ -217,6 +217,22 @@ describe('a provider block', () => {
     await expect(engine({ region: { type: types.string } }).validate(THING_A)).rejects.toThrow(new Error('provider "cfg": no region is set'));
   });
 
+  it('shows the reason of a refusal where the attribute the schema marks is not set', async () => {
+    const error = await engine()
+      .validate(`provider "cfg" {\n  region = "nowhere"\n}\n`)
+      .catch((error_: unknown) => error_);
+
+    expect(error).toMatchObject({ message: 'region "nowhere" is no region', position: { line: 1 } });
+  });
+
+  it('hides the reason of a refusal where a sensitive value is set, and places it at the block', async () => {
+    const error = await engine()
+      .validate(`provider "cfg" {\n  region = "nowhere"\n  token = "s3cret"\n}\n`)
+      .catch((error_: unknown) => error_);
+
+    expect(error).toMatchObject({ message: 'provider "cfg" failed on its configuration; a value given to it is sensitive, so the reason is not shown', position: { line: 1 } });
+  });
+
   it('places a failed configure at the block, naming the provider once', async () => {
     const error = await engine({ region: CONFIG.region })
       .plan(`${THING_A}provider "cfg" {\n  region = "closed"\n}\n`)
