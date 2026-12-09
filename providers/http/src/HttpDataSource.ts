@@ -48,7 +48,7 @@ export class HttpDataSource implements DataSourceHandler {
     const headers = (inputs.request_headers as Record<string, string> | null | undefined) ?? {};
     const body = (inputs.request_body as string | null | undefined) ?? undefined;
 
-    const reply = await this.client.send(method, url, headers, body);
+    const reply = await this.client.send(url, { method, headers, body });
     if (!isSuccess(reply.status)) throw refused(method, url, reply.status, reply.headers.location);
 
     return { status_code: this.kit.ExactNumber.parse(String(reply.status)), response_body: reply.body, response_headers: reply.headers };

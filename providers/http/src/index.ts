@@ -16,7 +16,8 @@ const URL_SETTING = 'provider "http" "url"';
 /** Paths are joined to it, so it takes no query or fragment. */
 function baseOf(text: string): URL {
   const url = urlOf(text, URL_SETTING);
-  if (url.search !== '' || url.hash !== '') throw new Error(`${URL_SETTING} is ${JSON.stringify(text)}; it takes an address with no "?" or "#"`);
+  if (url.search !== '') throw new Error(`${URL_SETTING} is ${JSON.stringify(text)}; it takes an address with no "?", and a query in "query"`);
+  if (url.hash !== '') throw new Error(`${URL_SETTING} is ${JSON.stringify(text)}; it takes an address with no "#"`);
 
   return url;
 }
@@ -31,14 +32,14 @@ export class HttpProvider implements Provider {
   /** Unknown while a plan cannot know it; the apply configures again with every value known. */
   private base: URL | 'unknown' | undefined;
   private retry: Retry;
-  private credentials: Credentials = {};
+  private credentials: Credentials = { headers: {}, query: {} };
 
   constructor(
     private readonly kit: ProviderKit,
     client = new Client()
   ) {
     this.retry = retryIn(kit, {});
-    const api = { base: () => this.baseUrl(), retry: () => this.retry, headers: () => this.headersSent() };
+    const api = { base: () => this.baseUrl(), retry: () => this.retry, credentials: () => this.credentialsSent() };
     this.handlers = new Map<string, ResourceHandler>([['rest_object', new RestObject(kit, client, api)]]);
     this.dataHandlers = new Map<string, DataSourceHandler>([['http', new HttpDataSource(kit, client)]]);
     this.resources = [...this.handlers.keys()];
@@ -51,6 +52,7 @@ export class HttpProvider implements Provider {
     return {
       url: { type: types.string },
       headers: { type: types.map(types.string) },
+      query: { type: types.map(types.string) },
       username: { type: types.string },
       password: { type: types.string, sensitive: true },
       ...Object.fromEntries(RETRY_NAMES.map((name) => [name, { type: types.number }])),
@@ -80,7 +82,7 @@ export class HttpProvider implements Provider {
     return this.base;
   }
 
-  private headersSent(): Record<string, string> {
+  private credentialsSent(): Exclude<Credentials, 'later'> {
     if (this.credentials === 'later') throw new Error('provider "http" sets credentials not known until apply, so rest_object cannot reach its API yet');
 
     return this.credentials;

@@ -5,7 +5,14 @@ import { checkHeader } from './headers';
 const HEADERS = 'provider "http" "headers"';
 
 /** What every request to the API carries, or `later` where a value of it is not known until apply. */
-export type Credentials = Record<string, string> | 'later';
+export type Credentials = { readonly headers: Record<string, string>; readonly query: Record<string, string> } | 'later';
+
+const mapOf = (value: unknown, isUnknown: (value: unknown) => boolean): Record<string, unknown> =>
+  value !== null && typeof value === 'object' && !isUnknown(value) ? (value as Record<string, unknown>) : {};
+
+/** A value set to null is left out. */
+const stringsOf = (set: Record<string, unknown>): Record<string, string> =>
+  Object.fromEntries(Object.entries(set).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
 
 /** Each name once in any case; gives the names in lower case. */
 function checkHeaders(set: Record<string, unknown>): Set<string> {
@@ -23,6 +30,12 @@ function checkHeaders(set: Record<string, unknown>): Set<string> {
   return new Set(seen.keys());
 }
 
+function checkQuery(asked: Record<string, unknown>): Record<string, unknown> {
+  if (Object.hasOwn(asked, '')) throw new Error('provider "http" "query" names a parameter ""; each takes a name');
+
+  return asked;
+}
+
 /** Basic auth cannot send a colon in a username, and sends a password only with one. */
 function basicOf(username: unknown, password: unknown, hasAuthorization: boolean): string | undefined {
   if (typeof username !== 'string') {
@@ -37,12 +50,13 @@ function basicOf(username: unknown, password: unknown, hasAuthorization: boolean
 }
 
 /** Each value known is checked; a request waits for the rest, since one sent without them would be answered as for no one. */
-export function credentialsIn({ isUnknown }: ProviderKit, { headers, username, password }: Record<string, unknown>): Credentials {
-  const set = headers !== null && typeof headers === 'object' && !isUnknown(headers) ? (headers as Record<string, unknown>) : {};
+export function credentialsIn({ isUnknown }: ProviderKit, { headers, username, password, query }: Record<string, unknown>): Credentials {
+  const set = mapOf(headers, isUnknown);
   const names = checkHeaders(set);
   const basic = isUnknown(username) || isUnknown(password) ? undefined : basicOf(username, password, names.has('authorization'));
-  if ([headers, username, password, ...Object.values(set)].some((value) => isUnknown(value))) return 'later';
+  const asked = checkQuery(mapOf(query, isUnknown));
+  if ([headers, username, password, query, ...Object.values(set), ...Object.values(asked)].some((value) => isUnknown(value))) return 'later';
 
-  const sent = Object.fromEntries(Object.entries(set).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
-  return basic === undefined ? sent : { ...sent, Authorization: basic };
+  const sent = stringsOf(set);
+  return { headers: basic === undefined ? sent : { ...sent, Authorization: basic }, query: stringsOf(asked) };
 }

@@ -175,8 +175,10 @@ it is, such as `Authorization = "Bearer ${var.token}"`, and takes the place of t
 username alone goes with an empty password. A password with no username, a username with a
 colon, a username beside an `Authorization` header, a header set twice in two cases, or
 `Content-Length` is refused. `password` is sensitive; mark a token in `headers` sensitive
-where it comes from, such as a `sensitive` variable. While a credential is not known until
-apply, no request is sent, as one without it would be answered as for no one.
+where it comes from, such as a `sensitive` variable. `query` is a map added to the address
+of every request, for an API that takes its key there; `url` takes no `?`. No message names
+the query, so a key in it is printed nowhere. While a credential or a query value is not
+known until apply, no request is sent, as one without it would be answered as for no one.
 
 An `import` block takes over an object the API already has. Its `id` is the server's id
 for the object, and the block's `path`, which must be known at plan, says where it is. The

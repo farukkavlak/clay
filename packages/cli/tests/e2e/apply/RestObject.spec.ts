@@ -235,6 +235,20 @@ describe('a rest_object, from the package that comes with Clay', () => {
     expect(server.asked.map(({ headers }) => headers.authorization)).toEqual(['Basic YW5uOnB3', 'Basic YW5uOnB3']);
   });
 
+  it('adds the query from a sensitive variable to each request, and prints it nowhere', async () => {
+    const key = 'variable "key" {\n  default   = "s3cret"\n  sensitive = true\n}\n';
+    server.answers('/things?api_key=s3cret', { status: 201, body: '{"id":7}' }, 'POST');
+    server.answers('/things/7?api_key=s3cret', { status: 503 }, 'GET');
+    await configure(`${key}provider "http" {\n  url       = "${server.url}"\n  query     = { api_key = var.key }\n  retry_max = 0\n}\n${THING}`);
+    await clayOutput(dir, 'init');
+
+    const { stdout, stderr } = await failure('apply', '--yes');
+
+    expect(server.asked.map(({ path: at }) => at)).toEqual(['/things?api_key=s3cret', '/things/7?api_key=s3cret']);
+    expect(stderr).toContain(`GET ${server.url}/things/7 answered 503`);
+    expect(`${stdout}${stderr}`).not.toContain('s3cret');
+  });
+
   it('refuses in validate a password with no username, with its position', async () => {
     await configure(`provider "http" {\n  url      = "${server.url}"\n  password = "pw"\n}\n${THING}`);
     await clayOutput(dir, 'init');

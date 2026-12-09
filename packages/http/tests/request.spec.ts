@@ -51,6 +51,16 @@ describe('one try of a request', () => {
     expect(server.asked).toMatchObject([{ method: 'POST', path: '/a', headers: { 'x-kind': 'note', 'content-length': '5' }, body: 'hello' }]);
   });
 
+  it('adds the query to the address, beside one it has, and names it in no message', async () => {
+    server.answers('/a?v=1&v=2&key=k+1', { cut: true });
+
+    const reply = await tryOnce(new URL(`${server.url}/a?v=1`), { ...GET, query: { v: '2', key: 'k 1' } }, 5, TLS);
+
+    expect(server.asked[0].path).toBe('/a?v=1&v=2&key=k+1');
+    expect(reply).toBeInstanceOf(NoReply);
+    expect((reply as NoReply).message).not.toContain('key');
+  });
+
   it('is no reply where the server does not answer in time', async () => {
     server.answers('/a', { hang: true });
 
@@ -74,7 +84,7 @@ describe('one try of a request', () => {
     const url = new URL(`${gone.url}/a`);
     await gone.stop();
 
-    const reply = await tryOnce(url, GET, 5, TLS);
+    const reply = await tryOnce(url, { ...GET, query: { key: 's3cret' } }, 5, TLS);
 
     expect(reply).toMatchObject({ name: 'NoReply', message: `GET ${url.href} got no answer (ECONNREFUSED)` });
   });

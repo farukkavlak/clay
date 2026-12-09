@@ -1,5 +1,5 @@
 import { NoReply, RETRY_LIMITS, trusted, tryAgain } from '@clay/http';
-import type { Reply, Retry, Sleep, Tls } from '@clay/http';
+import type { Outgoing, Reply, Retry, Sleep, Tls } from '@clay/http';
 import { setTimeout as delay } from 'node:timers/promises';
 
 /** What a request was answered, after how many tries. */
@@ -24,8 +24,8 @@ export class Client {
 
   constructor(private readonly sleep: Sleep = delay) {}
 
-  async send(method: string, url: URL, headers: Record<string, string>, body?: string, { retry, repeatable }: Tries = ONCE): Promise<Answer> {
-    const { reply, tries } = await tryAgain(url, { method, headers, body }, { retry, repeatable, tls: this.tls, sleep: this.sleep });
+  async send(url: URL, request: Outgoing, { retry, repeatable }: Tries = ONCE): Promise<Answer> {
+    const { reply, tries } = await tryAgain(url, request, { retry, repeatable, tls: this.tls, sleep: this.sleep });
     if (reply instanceof NoReply) throw new NoReply(`${reply.message}${triedOf(tries)}`, reply.cause);
 
     return { ...reply, tries };

@@ -1257,8 +1257,10 @@ and one with an `alias` a second instance.
 - [ ] A provider cannot say that a reason it gives holds no value, so where a sensitive
       value is sent every reason is hidden. A `password` set with no `username` is
       refused with no word of why, though the reason names only settings
-- [ ] `rest_object` cannot send a query, as an API that takes its key there asks: `url`
-      refuses a `?`. Terraform's restapi sets one on each resource, in `query_string`
+- [x] `rest_object` cannot send a query, as an API that takes its key there asks: `url`
+      refuses a `?`. Terraform's restapi sets one on each resource, in `query_string`,
+      which a state keeps. The `provider "http"` block now sets `query`, added to every
+      request and named in no message
 - [ ] The `http` data source sends its request once, with 30 seconds for it, and has no
       block to say otherwise. Terraform gives it `retry` and `request_timeout_ms`
 - [ ] The `http` data source follows no redirect, so an address that moved fails the read.

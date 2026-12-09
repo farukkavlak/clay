@@ -6,6 +6,15 @@ export interface Outgoing {
   readonly method: string;
   readonly body?: string;
   readonly headers: Readonly<Record<string, string>>;
+  /** Added to the address as it is sent, and named in no message, since it may hold a key. */
+  readonly query?: Readonly<Record<string, string>>;
+}
+
+function withQuery(url: URL, query: Readonly<Record<string, string>>): URL {
+  const sent = new URL(url);
+  for (const [name, value] of Object.entries(query)) sent.searchParams.append(name, value);
+
+  return sent;
 }
 
 /** What one try was answered. */
@@ -93,10 +102,11 @@ function noReply(error: unknown, what: string, signal: AbortSignal, timeout: num
  * The client is named, as a proxy may refuse a request that names none.
  * A wrong header throws here, outside the promise: that is a mistake in Clay, not the server giving no answer.
  */
-function sent(url: URL, { method, body, headers }: Outgoing, signal: AbortSignal, { ca, untrusted, client }: Tls): Promise<IncomingMessage> {
+function sent(url: URL, { method, body, headers, query = {} }: Outgoing, signal: AbortSignal, { ca, untrusted, client }: Tls): Promise<IncomingMessage> {
   const length = body === undefined ? {} : { 'Content-Length': String(Buffer.byteLength(body, 'utf8')) };
   const options = { method, headers: { 'User-Agent': 'clay', ...headers, ...length }, signal };
-  const request: ClientRequest = url.protocol === 'https:' ? tlsRequest(url, { ...options, ca: ca(), ...client }) : plainRequest(url, options);
+  const target = withQuery(url, query);
+  const request: ClientRequest = url.protocol === 'https:' ? tlsRequest(target, { ...options, ca: ca(), ...client }) : plainRequest(target, options);
 
   const answered = new Promise<IncomingMessage>((resolve, reject) => {
     request.once('response', resolve);

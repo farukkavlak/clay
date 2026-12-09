@@ -266,8 +266,8 @@ describe('rest_object without its address', () => {
     ['no address', 'nope', 'provider "http" "url" is "nope", which is no address'],
     ['another scheme', 'ftp://example.com', 'provider "http" "url" is "ftp://example.com"; it takes an http or https address'],
     ['credentials', 'https://ann:pw@example.com', 'provider "http" "url" holds credentials, which would be printed wherever the address is'],
-    ['a query', 'https://example.com/?a=1', 'provider "http" "url" is "https://example.com/?a=1"; it takes an address with no "?" or "#"'],
-    ['a fragment', 'https://example.com/#a', 'provider "http" "url" is "https://example.com/#a"; it takes an address with no "?" or "#"'],
+    ['a query', 'https://example.com/?a=1', 'provider "http" "url" is "https://example.com/?a=1"; it takes an address with no "?", and a query in "query"'],
+    ['a fragment', 'https://example.com/#a', 'provider "http" "url" is "https://example.com/#a"; it takes an address with no "#"'],
   ])('refuses a url with %s', async (_title, url, message) => {
     await expect(httpProvider(kit, { root: '/' }).configure!({ url })).rejects.toThrow(message);
   });
@@ -423,6 +423,8 @@ describe('rest_object credentials', () => {
     ['a password', { username: 'ann', password: UNKNOWN }],
     ['a header', { headers: { 'X-Api-Key': UNKNOWN } }],
     ['the headers', { headers: UNKNOWN }],
+    ['the query', { query: UNKNOWN }],
+    ['a query value', { query: { api_key: UNKNOWN } }],
   ])('sends nothing while %s is not known until apply', async (_title, settings) => {
     await configure(settings);
 
@@ -430,6 +432,18 @@ describe('rest_object credentials', () => {
       new Error('provider "http" sets credentials not known until apply, so rest_object cannot reach its API yet')
     );
     expect(server.asked).toEqual([]);
+  });
+
+  it('adds the query to every request, and names it in no message', async () => {
+    await configure({ query: { api_key: 's3cret', empty: null } });
+    server.answers('/things?api_key=s3cret', { body: '{"id":7}' }, 'POST');
+    server.answers('/things/7?api_key=s3cret', { status: 500, body: 'down' }, 'GET');
+
+    const error = await create().catch((error_: unknown) => error_ as Error);
+
+    expect(server.asked.map(({ path }) => path)).toEqual(['/things?api_key=s3cret', '/things/7?api_key=s3cret']);
+    expect(error.message).toBe(`GET ${server.url}/things/7 answered 500: down`);
+    expect(error.message).not.toContain('s3cret');
   });
 
   it('leaves out a header set to null', async () => {
@@ -473,6 +487,7 @@ describe('provider "http" credential settings', () => {
       { username: 'ann', headers: { Authorization: UNKNOWN } },
       'provider "http" sets "username" and an Authorization header in "headers"; give the credentials one way',
     ],
+    ['a query parameter with no name', { query: { '': 'x' } }, 'provider "http" "query" names a parameter ""; each takes a name'],
     ['Content-Length', { headers: { 'Content-Length': '3' } }, 'provider "http" "headers" sets Content-Length, which Clay works out from the body it sends'],
     ['a header twice', { headers: { 'X-A': '1', 'x-a': '2' } }, 'provider "http" "headers" sets X-A and x-a, which name the same header'],
     ['a header name that is no token', { headers: { 'X A': '1' } }, 'provider "http" "headers": Header name must be a valid HTTP token ["X A"]'],
