@@ -535,6 +535,10 @@ change each.
       "a value given to it is sensitive, so the reason is not shown". A create was told so
       for a sensitive attribute the provider computes, still unknown. Only a value sent
       hides the reason now, matched with the marks of the object it is in
+- [x] The `http` data source's `url` and the `provider "http"` block's `url` took an
+      address with a username and password in it. Node sent them as basic auth, and every
+      message that named the address printed them. Both are refused now, as a backend's
+      address is
 
 ## 1. Language
 

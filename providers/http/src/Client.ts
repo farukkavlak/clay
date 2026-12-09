@@ -40,6 +40,8 @@ export function urlOf(text: string, named: string): URL {
 
   const url = new URL(text);
   if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`${named} is ${JSON.stringify(text)}; it takes an http or https address`);
+  // Node would send the username and password as basic auth, and every message that names the address would print them.
+  if (url.username !== '' || url.password !== '') throw new Error(`${named} holds credentials, which would be printed wherever the address is`);
 
   return url;
 }

@@ -68,6 +68,9 @@ describe('the http data source checks', () => {
   it.each([
     ['no address', 'nope', 'http "url" is "nope", which is no address'],
     ['another scheme', 'ftp://example.com', 'http "url" is "ftp://example.com"; it takes an http or https address'],
+    ['a username and password', 'https://ann:pw@example.com', 'http "url" holds credentials, which would be printed wherever the address is'],
+    ['a username', 'https://ann@example.com', 'http "url" holds credentials, which would be printed wherever the address is'],
+    ['a password', 'https://:pw@example.com', 'http "url" holds credentials, which would be printed wherever the address is'],
   ])('refuses a url with %s', async (_title, url, message) => {
     await expect(validate({ url })).rejects.toThrow(message);
   });

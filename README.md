@@ -194,7 +194,9 @@ holds a value not known until apply, the import takes the server's value.
 `clay { providers = { http = "@clay/provider-http" } }` and install nothing. `method` is
 `GET`, `HEAD` or `POST`, and `GET` where it is left out. An answer outside 2xx fails the
 read, so an error page never stands for the value. Clay follows no redirect, and gives up
-on a request after 30 seconds. A header sent more than once is joined with `, `.
+on a request after 30 seconds. A header sent more than once is joined with `, `. A `url`
+with a username or password in it is refused, here and in `provider "http"`, since every
+message that names the address would print them.
 
 ## How a run goes
 
