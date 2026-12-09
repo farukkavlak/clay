@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { EVERY_ITEM, EXACT, MAYBE, touchesSensitive } from '../src';
+import { EVERY_ITEM, EXACT, MAYBE, SOMEWHERE, touchesSensitive } from '../src';
 
 describe('touchesSensitive', () => {
   const marks = [
@@ -51,6 +51,13 @@ describe('touchesSensitive', () => {
     ['any part of a value that may be sensitive as a whole', [[MAYBE]], ['anything', 2]],
   ])('takes %s', (_, marks, at) => {
     expect(touchesSensitive(marks, at)).toBe(true);
+  });
+
+  it.each([
+    ['reaches the value itself', ['token'], true],
+    ['leaves out a part of it the plan names, since what is sensitive lies in a part not known yet', ['token', 'deeper'], false],
+  ])('%s', (_, at, touched) => {
+    expect(touchesSensitive([['token', SOMEWHERE]], at)).toBe(touched);
   });
 
   it.each([

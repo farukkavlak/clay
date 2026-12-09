@@ -3,7 +3,7 @@ import type { AttributePath } from '@clay/provider';
 /** The step to every item of a collection not known yet, which has no items to name. No list has an item -1. */
 export const EVERY_ITEM = -1;
 
-/** The last step of a path to a value sensitive in some part the plan cannot name yet. No list has an item -2. */
+/** The last step of a path to a value sensitive in a part the plan cannot name yet, so no part it can name is reached by it. No list has an item -2. */
 export const SOMEWHERE = -2;
 
 /** The last step of a path to a part sensitive in some outcome, which the plan does not know to be so in every one. No list has an item -3. */
