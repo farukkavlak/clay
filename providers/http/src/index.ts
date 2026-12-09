@@ -1,8 +1,12 @@
 import type { CreateRequest, DataSourceHandler, PlannedChange, PlanRequest, Provider, ProviderKit, ProviderPackage, ResourceHandler, Schema, UpdateRequest } from '@clay/provider';
 
+import { RETRY_NAMES } from '@clay/http';
+import type { Retry } from '@clay/http';
+
 import { Client, urlOf } from './Client';
 import { HttpDataSource } from './HttpDataSource';
 import { RestObject } from './RestObject';
+import { retryIn } from './retrySettings';
 
 const importableIn = (handlers: Map<string, ResourceHandler>) => [...handlers].flatMap(([type, handler]) => (handler.importResource ? [type] : []));
 
@@ -25,10 +29,15 @@ export class HttpProvider implements Provider {
   private readonly dataHandlers: Map<string, DataSourceHandler>;
   /** Unknown while a plan cannot know it; the apply configures again with every value known. */
   private base: URL | 'unknown' | undefined;
+  private retry: Retry;
 
-  constructor(private readonly kit: ProviderKit) {
-    const client = new Client();
-    this.handlers = new Map<string, ResourceHandler>([['rest_object', new RestObject(kit, client, () => this.baseUrl())]]);
+  constructor(
+    private readonly kit: ProviderKit,
+    client = new Client()
+  ) {
+    this.retry = retryIn(kit, {});
+    const api = { base: () => this.baseUrl(), retry: () => this.retry };
+    this.handlers = new Map<string, ResourceHandler>([['rest_object', new RestObject(kit, client, api)]]);
     this.dataHandlers = new Map<string, DataSourceHandler>([['http', new HttpDataSource(kit, client)]]);
     this.resources = [...this.handlers.keys()];
     this.dataSources = [...this.dataHandlers.keys()];
@@ -36,15 +45,19 @@ export class HttpProvider implements Provider {
   }
 
   async getConfigSchema(): Promise<Schema> {
-    return { url: { type: this.kit.types.string } };
+    const { types } = this.kit;
+    return { url: { type: types.string }, ...Object.fromEntries(RETRY_NAMES.map((name) => [name, { type: types.number }])) };
   }
 
-  async validateConfig({ url }: Record<string, unknown>): Promise<void> {
-    if (typeof url === 'string') baseOf(url);
+  async validateConfig(config: Record<string, unknown>): Promise<void> {
+    if (typeof config.url === 'string') baseOf(config.url);
+    retryIn(this.kit, config);
   }
 
   // Optional, since the data source needs no provider block.
-  async configure({ url }: Record<string, unknown>): Promise<void> {
+  async configure(config: Record<string, unknown>): Promise<void> {
+    const { url } = config;
+    this.retry = retryIn(this.kit, config);
     this.base = undefined;
     if (this.kit.isUnknown(url)) this.base = 'unknown';
     else if (typeof url === 'string') this.base = baseOf(url);

@@ -163,6 +163,12 @@ Where the POST made an object but the GET after it fails, the object stays in st
 tainted, and the next plan replaces it. Where the PUT is done but the GET after it fails,
 the next refresh reads what the PUT left.
 
+The `provider "http"` block also says how a `rest_object` request is tried, with the names and defaults
+of the `http` backend: `retry_max` (2), `retry_wait_min` (1) and `retry_wait_max` (30)
+seconds, and `timeout` (30) seconds for one try. A GET, PUT or DELETE that gets no answer,
+a 429 or a 5xx other than 501 is tried again. A POST is tried again only after a 429: one
+with no answer, or a 5xx, may have made the object, and another would make a second.
+
 An `import` block takes over an object the API already has. Its `id` is the server's id
 for the object, and the block's `path`, which must be known at plan, says where it is. The
 import reads the object as a refresh does, so only the keys `data` sets count. Where `data`

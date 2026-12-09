@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AnsweringServer } from '../../../tests/answeringServer';
 import httpProvider from '../src';
 
+const number = (text: string) => ExactNumber.parse(text);
+
 const planning = (planned: Record<string, unknown>) => ({ path: '/things', data: { name: 'a' }, id: UNKNOWN, response: UNKNOWN, ...planned });
 
 describe('rest_object', () => {
@@ -23,7 +25,8 @@ describe('rest_object', () => {
     given = [];
     server = await AnsweringServer.start();
     provider = httpProvider(kit, { root: '/' });
-    await provider.configure!({ url: server.url });
+    // One try, so a failure is the answer to it; tries again have their own tests.
+    await provider.configure!({ url: server.url, retry_max: ExactNumber.parse('0') });
   });
 
   afterEach(async () => {
@@ -289,5 +292,101 @@ describe('rest_object checks', () => {
   it('takes values not known yet', async () => {
     await expect(validate({ path: UNKNOWN, data: UNKNOWN })).resolves.toBeUndefined();
     await expect(validate({ data: { name: UNKNOWN } })).resolves.toBeUndefined();
+  });
+});
+
+describe('rest_object requests tried again', () => {
+  let server: AnsweringServer;
+  let provider: Provider;
+  const NO_WAIT = { retry_wait_min: number('0'), retry_wait_max: number('0') };
+
+  const configure = (settings: Record<string, unknown> = {}) => provider.configure!({ url: server.url, ...NO_WAIT, ...settings });
+  const create = () => provider.create('rest_object', { config: {}, planned: planning({}), made: () => {} });
+  const destroy = () => provider.delete('rest_object', { path: '/things', data: {}, id: '7', response: {} });
+
+  beforeEach(async () => {
+    server = await AnsweringServer.start();
+    provider = httpProvider(kit, { root: '/' });
+  });
+
+  afterEach(async () => {
+    await server.stop();
+  });
+
+  it('tries a GET again after a 5xx, as many times as retry_max says', async () => {
+    await configure({ retry_max: number('1') });
+    server.answers('/things', { body: '{"id":7}' }, 'POST');
+    server.answers('/things/7', { status: 503, afterwards: () => server.answers('/things/7', { body: '{"id":7}' }, 'GET') }, 'GET');
+
+    const object = await create();
+
+    expect(object.response).toEqual({ id: ExactNumber.parse('7') });
+    expect(server.asked.map(({ method }) => method)).toEqual(['POST', 'GET', 'GET']);
+  });
+
+  it('names the tries of a request it gave up on', async () => {
+    await configure({ retry_max: number('2') });
+    server.answers('/things/7', { status: 502, body: 'down' }, 'DELETE');
+
+    await expect(destroy()).rejects.toThrow(`DELETE ${server.url}/things/7 answered 502 after 3 tries: down`);
+  });
+
+  it('names the tries of a request that got no answer', async () => {
+    await configure({ retry_max: number('1') });
+    server.answers('/things/7', { cut: true }, 'DELETE');
+
+    await expect(destroy()).rejects.toThrow(/but the body was cut off \(\w+\) after 2 tries$/);
+  });
+
+  it.each([
+    ['a 5xx', { status: 503 }, 'answered 503'],
+    ['no answer', { cut: true }, 'answered 200, but the body was cut off'],
+  ])('does not try a POST again after %s, since the server may have made the object', async (_title, answer, said) => {
+    await configure();
+    server.answers('/things', answer, 'POST');
+
+    await expect(create()).rejects.toThrow(said);
+    expect(server.asked).toHaveLength(1);
+  });
+
+  it('tries a POST again after a 429, which says the server made nothing', async () => {
+    await configure();
+    server.answers('/things', { status: 429, afterwards: () => server.answers('/things', { body: '{"id":7}' }, 'POST') }, 'POST');
+    server.answers('/things/7', { body: '{}' }, 'GET');
+
+    await create();
+
+    expect(server.asked.map(({ method }) => method)).toEqual(['POST', 'POST', 'GET']);
+  });
+
+  it('gives up a try that takes longer than timeout', async () => {
+    await configure({ retry_max: number('0'), timeout: number('1') });
+    server.answers('/things/7', { hang: true }, 'DELETE');
+
+    await expect(destroy()).rejects.toThrow(`DELETE ${server.url}/things/7 got no answer (timed out after 1s)`);
+  });
+});
+
+describe('provider "http" retry settings', () => {
+  const provider = httpProvider(kit, { root: '/' });
+
+  it.each([
+    ['retry_max', '101', 'provider "http" "retry_max" is 101; it takes 0 to 100 tries'],
+    ['retry_wait_min', '-1', 'provider "http" "retry_wait_min" is -1; it takes 0 to 3600 seconds'],
+    ['timeout', '0', 'provider "http" "timeout" is 0; it takes 1 to 3600 seconds'],
+    ['timeout', '1.5', 'provider "http" "timeout" is 1.5, which is not a whole number'],
+  ])('refuses %s = %s', async (name, value, message) => {
+    await expect(provider.validateConfig!({ [name]: number(value) })).rejects.toThrow(new Error(message));
+  });
+
+  it('refuses a shortest wait longer than the longest, the default one too', async () => {
+    await expect(provider.validateConfig!({ retry_wait_min: number('5'), retry_wait_max: number('2') })).rejects.toThrow(
+      new Error('provider "http" "retry_wait_min" is 5, longer than retry_wait_max, 2')
+    );
+    await expect(provider.validateConfig!({ retry_wait_min: number('31') })).rejects.toThrow('longer than retry_wait_max, 30');
+  });
+
+  it('leaves a wait not known yet to the apply', async () => {
+    await expect(provider.validateConfig!({ retry_wait_min: number('31'), retry_wait_max: UNKNOWN })).resolves.toBeUndefined();
   });
 });

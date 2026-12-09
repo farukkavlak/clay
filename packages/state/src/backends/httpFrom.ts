@@ -1,6 +1,8 @@
+import { RETRY_NAMES } from '@clay/http';
+
 import { HttpBackend } from './HttpBackend';
 import { credentialsFrom, PASSWORD, USERNAME } from './httpCredentials';
-import { RETRY_NAMES, retryFrom } from './httpRetry';
+import { retryFrom } from './httpRetry';
 import { caFrom, CLIENT_CERTIFICATE, CLIENT_KEY, clientFrom } from './httpTls';
 import { checkNames, checkNoSecrets, Environment, requiredText, Settings, urlOf } from './settings';
 

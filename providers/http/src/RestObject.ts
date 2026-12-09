@@ -1,8 +1,14 @@
-import type { Reply } from '@clay/http';
+import type { Retry } from '@clay/http';
 import { isRecord, MAX_NESTING, nestingOf } from '@clay/provider';
 import type { CreateRequest, PlannedChange, PlanRequest, ProviderKit, ResourceHandler, Schema, UpdateRequest } from '@clay/provider';
 
-import { Client, isSuccess } from './Client';
+import { Answer, Client, isSuccess, triedOf } from './Client';
+
+/** The API, from the provider's configuration; asked only when a request is sent. */
+export interface Api {
+  readonly base: () => URL;
+  readonly retry: () => Retry;
+}
 
 const SENT = { accept: 'application/json', 'content-type': 'application/json' };
 
@@ -30,10 +36,10 @@ function checkPath(path: string): void {
     throw new Error(`rest_object "path" is ${JSON.stringify(path)}; it takes a path such as "/things", which starts with "/" and has no empty, "." or ".." part and no "?" or "#"`);
 }
 
-function refused(method: string, url: URL, { status, body }: Reply): Error {
+function refused(method: string, url: URL, { status, body, tries }: Answer): Error {
   const reason = body.trim() === '' ? '' : `: ${body.length > REASON_LENGTH ? `${body.slice(0, REASON_LENGTH)}…` : body}`;
 
-  return new Error(`${method} ${url.href} answered ${status}${reason}`);
+  return new Error(`${method} ${url.href} answered ${status}${triedOf(tries)}${reason}`);
 }
 
 /**
@@ -68,8 +74,7 @@ export class RestObject implements ResourceHandler {
   constructor(
     private readonly kit: ProviderKit,
     private readonly client: Client,
-    /** Where the API is, from the provider's configuration; asked only when a request is sent. */
-    private readonly base: () => URL
+    private readonly api: Api
   ) {}
 
   async getSchema(): Promise<Schema> {
@@ -111,7 +116,7 @@ export class RestObject implements ResourceHandler {
 
   async create({ planned, made }: CreateRequest): Promise<Record<string, unknown>> {
     const collection = this.collectionAt(planned.path as string);
-    const answer = await this.client.send('POST', collection, SENT, JSON.stringify(planned.data));
+    const answer = await this.send('POST', collection, SENT, JSON.stringify(planned.data));
     if (!isSuccess(answer.status)) throw refused('POST', collection, answer);
 
     const id = this.idIn(this.objectIn('POST', collection, answer), collection);
@@ -124,7 +129,7 @@ export class RestObject implements ResourceHandler {
   // A new path replaces the object, so only its data changes here.
   async update({ prior, planned }: UpdateRequest): Promise<Record<string, unknown>> {
     const item = this.itemAt(prior.path as string, prior.id as string);
-    const answer = await this.client.send('PUT', item, SENT, JSON.stringify(planned.data));
+    const answer = await this.send('PUT', item, SENT, JSON.stringify(planned.data));
     if (!isSuccess(answer.status)) throw refused('PUT', item, answer);
 
     return { ...planned, response: await this.readAfter(item, `PUT ${item.href} changed it`) };
@@ -132,7 +137,7 @@ export class RestObject implements ResourceHandler {
 
   async delete(prior: Record<string, unknown>): Promise<void> {
     const item = this.itemAt(prior.path as string, prior.id as string);
-    const reply = await this.client.send('DELETE', item, ASKED);
+    const reply = await this.send('DELETE', item, ASKED);
     if (!isSuccess(reply.status) && !GONE.has(reply.status)) throw refused('DELETE', item, reply);
   }
 
@@ -146,15 +151,20 @@ export class RestObject implements ResourceHandler {
 
   /** The object as the server holds it, or `null` where it answers 404. */
   private async fetch(item: URL): Promise<Record<string, unknown> | null> {
-    const reply = await this.client.send('GET', item, ASKED);
+    const reply = await this.send('GET', item, ASKED);
     if (reply.status === 404) return null;
     if (!isSuccess(reply.status)) throw refused('GET', item, reply);
 
     return this.objectIn('GET', item, reply);
   }
 
+  /** A POST that got no answer may have made the object, and another would make a second; a 429 says it was not taken. */
+  private async send(method: string, url: URL, headers: Record<string, string>, body?: string): Promise<Answer> {
+    return await this.client.send(method, url, headers, body, { retry: this.api.retry(), repeatable: method !== 'POST' });
+  }
+
   private collectionAt(path: string): URL {
-    return new URL(`${this.base().href.replace(/\/$/, '')}${path}`);
+    return new URL(`${this.api.base().href.replace(/\/$/, '')}${path}`);
   }
 
   private itemAt(path: string, id: string): URL {
@@ -162,7 +172,7 @@ export class RestObject implements ResourceHandler {
   }
 
   /** Numbers stay exact, as a configuration's do. */
-  private objectIn(method: string, url: URL, { body }: Reply): Record<string, unknown> {
+  private objectIn(method: string, url: URL, { body }: Answer): Record<string, unknown> {
     const said = `${method} ${url.href} answered`;
     let plain: unknown;
     try {

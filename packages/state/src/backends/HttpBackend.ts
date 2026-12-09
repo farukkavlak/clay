@@ -247,7 +247,7 @@ export class HttpBackend implements StateBackend {
   private async send(url: URL, request: Outgoing): Promise<Answer> {
     const outgoing = this.authorization === undefined ? request : { ...request, headers: { ...request.headers, Authorization: this.authorization } };
 
-    const { reply, tries } = await tryAgain(url, outgoing, this.settings.retry, this.tls, this.sleep);
+    const { reply, tries } = await tryAgain(url, outgoing, { retry: this.settings.retry, repeatable: true, tls: this.tls, sleep: this.sleep });
     return settled(reply, tries);
   }
 

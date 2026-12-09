@@ -108,7 +108,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
   });
 
   it('keeps an object whose read after the create failed, tainted, and replaces it on the next apply', async () => {
-    await configure(`provider "http" {\n  url = "${server.url}"\n}\n${THING}`);
+    await configure(`provider "http" {\n  url       = "${server.url}"\n  retry_max = 0\n}\n${THING}`);
     await clayOutput(dir, 'init');
     server.answers('/things/7', { status: 500, body: 'down' }, 'GET');
 
@@ -202,6 +202,27 @@ describe('a rest_object, from the package that comes with Clay', () => {
 
     expect(refused).toContain('provider "http" "url" is "ftp://x"; it takes an http or https address');
     expect(refused).toContain('on main.clay line 4, in provider "http":');
+  });
+
+  it('refuses in validate a retry setting out of its range, with its position', async () => {
+    await configure(`provider "http" {\n  url       = "${server.url}"\n  retry_max = -1\n}\n${THING}`);
+    await clayOutput(dir, 'init');
+
+    const refused = await refusal('validate');
+
+    expect(refused).toContain('provider "http" "retry_max" is -1; it takes 0 to 100 tries');
+    expect(refused).toContain('on main.clay line 4, in provider "http":');
+  });
+
+  it('tries a read again after a 5xx, as the provider block says', async () => {
+    server.answers('/things/7', { status: 503, afterwards: () => server.answers('/things/7', { body: '{"id":7,"name":"a","size":3}' }, 'GET') }, 'GET');
+    await configure(`provider "http" {\n  url            = "${server.url}"\n  retry_wait_min = 0\n  retry_wait_max = 0\n}\n${THING}`);
+    await clayOutput(dir, 'init');
+
+    const applied = await clayOutput(dir, 'apply', '--yes');
+
+    expect(applied).toContain('name = "a"');
+    expect(server.asked.map(({ method }) => method)).toEqual(['POST', 'GET', 'GET']);
   });
 
   it('stops the apply where no provider block says where the API is', async () => {

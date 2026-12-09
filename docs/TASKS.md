@@ -1244,6 +1244,11 @@ and one with an `alias` a second instance.
       provisioners run again, as in Terraform
 - [ ] A first remote provider to prove the shape, small enough to keep tests real: an
       HTTP or GitHub provider before an AWS one
+- [x] `rest_object` sends each request once, with 30 seconds for it, so a server that is
+      busy for a moment fails the apply. The `provider "http"` block now sets the tries and
+      the timeout as the `http` backend does. A POST is tried again only after a 429
+- [ ] The `http` data source sends its request once, with 30 seconds for it, and has no
+      block to say otherwise. Terraform gives it `retry` and `request_timeout_ms`
 - [ ] The `http` data source follows no redirect, so an address that moved fails the read.
       A GET or HEAD may follow one, up to a limit it names
 - [ ] The `http` data source reads a body that is no UTF-8 with U+FFFD in place of each

@@ -1,18 +1,34 @@
-import { NoReply, trusted, tryOnce } from '@clay/http';
-import type { Reply, Tls } from '@clay/http';
+import { NoReply, RETRY_LIMITS, trusted, tryAgain } from '@clay/http';
+import type { Reply, Retry, Sleep, Tls } from '@clay/http';
+import { setTimeout as delay } from 'node:timers/promises';
 
-/** Seconds one request may take, its body read whole. */
-const TIMEOUT = 30;
+/** What a request was answered, after how many tries. */
+export interface Answer extends Reply {
+  readonly tries: number;
+}
 
-/** Sends one request; a request with no answer fails, and the status is the caller's to judge. */
+/** How a request is tried. `repeatable` where sending it twice does what sending it once does. */
+export interface Tries {
+  readonly retry: Retry;
+  readonly repeatable: boolean;
+}
+
+/** One try, with the default time for it. */
+export const ONCE: Tries = { retry: { max: 0, waitMin: 0, waitMax: 0, timeout: RETRY_LIMITS.timeout.fallback }, repeatable: false };
+
+export const triedOf = (tries: number) => (tries > 1 ? ` after ${tries} tries` : '');
+
+/** Sends a request; one with no answer fails, and the status is the caller's to judge. */
 export class Client {
   private readonly tls: Tls = { ca: trusted(), untrusted: '; name the CA that signed its certificate in NODE_EXTRA_CA_CERTS' };
 
-  async send(method: string, url: URL, headers: Record<string, string>, body?: string): Promise<Reply> {
-    const reply = await tryOnce(url, { method, headers, body }, TIMEOUT, this.tls);
-    if (reply instanceof NoReply) throw reply;
+  constructor(private readonly sleep: Sleep = delay) {}
 
-    return reply;
+  async send(method: string, url: URL, headers: Record<string, string>, body?: string, { retry, repeatable }: Tries = ONCE): Promise<Answer> {
+    const { reply, tries } = await tryAgain(url, { method, headers, body }, { retry, repeatable, tls: this.tls, sleep: this.sleep });
+    if (reply instanceof NoReply) throw new NoReply(`${reply.message}${triedOf(tries)}`, reply.cause);
+
+    return { ...reply, tries };
   }
 }
 
