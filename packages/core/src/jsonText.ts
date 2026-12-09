@@ -1,7 +1,11 @@
-// What JSON.stringify leaves raw: DEL, C1, and the direction marks and controls that make a line show other than it is.
-const CONTROL = /[\u007F-\u009F\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
+/**
+ * Every character that shows nothing of its own or drives a terminal: controls, format characters such as direction marks, line and
+ * paragraph separators, and the letters that are blank, the Hangul fillers and the blank Braille pattern. Tab and line feed lay text out,
+ * and JSON text writes them inside a string escaped.
+ */
+export const UNSEEN = /(?![\t\n])[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u115F\u1160\u2800\u3164\uFFA0]/gu;
 
-/** A JSON value as JSON text with every control character escaped, so it reads back as the same value and cannot drive a terminal. */
+/** A JSON value as JSON text with every unseen character escaped, so it reads back as the same value and looks like no other. */
 export function jsonText(value: unknown, indent?: number): string {
-  return JSON.stringify(value, undefined, indent).replaceAll(CONTROL, (control) => `\\u${control.codePointAt(0)!.toString(16).padStart(4, '0')}`);
+  return JSON.stringify(value, undefined, indent).replaceAll(UNSEEN, (unseen) => `\\u${unseen.codePointAt(0)!.toString(16).padStart(4, '0')}`);
 }

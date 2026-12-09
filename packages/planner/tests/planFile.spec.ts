@@ -28,6 +28,14 @@ describe('reading a plan file', () => {
   });
 
   // Built once: `serializePlan` stamps the time, so two calls can differ.
+  it('writes a value with a character that shows nothing escaped, and reads it back as it was', () => {
+    const action = { type: 'CREATE' as const, resourceType: 'x', name: 'a', planned: { tag: 'web\u200B' }, after: { tag: 'web\u200B' } };
+    const file = aPlanFile({ ...emptyPlan, actions: [action] });
+
+    expect(file).toContain(String.raw`"web\u200b"`);
+    expect(parsePlanFile(file, 'tfplan.json').actions[0].after).toEqual({ tag: 'web\u200B' });
+  });
+
   it('reads back what it wrote', () => {
     const written = aPlanFile();
 

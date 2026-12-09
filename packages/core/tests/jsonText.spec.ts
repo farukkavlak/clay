@@ -15,8 +15,22 @@ describe('jsonText', () => {
     expect(JSON.parse(jsonText(value))).toEqual(value);
   });
 
+  it.each([
+    ['a zero-width space', '\u200B', String.raw`\u200b`],
+    ['a soft hyphen', '\u00AD', String.raw`\u00ad`],
+    ['a byte order mark', '\uFEFF', String.raw`\ufeff`],
+    ['a word joiner', '\u2060', String.raw`\u2060`],
+    ['a joiner between emoji', '\u200D', String.raw`\u200d`],
+    ['a line separator', '\u2028', String.raw`\u2028`],
+    ['a paragraph separator', '\u2029', String.raw`\u2029`],
+    ['a Hangul filler, a letter that is blank', '\u3164', String.raw`\u3164`],
+    ['the blank Braille pattern', '\u2800', String.raw`\u2800`],
+  ])('escapes %s, which shows nothing, so text with it looks like text without', (_, raw, escaped) => {
+    expect(jsonText(`x${raw}`)).toBe(`"x${escaped}"`);
+  });
+
   it('leaves the characters that are not controls as they are', () => {
-    expect(jsonText('a\u00A0ü\u202Fb')).toBe('"a\u00A0ü\u202Fb"');
+    expect(jsonText('a\u00A0ü\u202Fb ş \u{1F44D}')).toBe('"a\u00A0ü\u202Fb ş \u{1F44D}"');
   });
 
   it('indents as asked', () => {

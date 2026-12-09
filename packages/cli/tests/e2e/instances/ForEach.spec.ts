@@ -373,6 +373,16 @@ describe('how the CLI shows a resource with for_each', () => {
     expect(printed.join('\n')).toContain('+ local_file.f["web"] will be created');
   });
 
+  // The second key ends in a zero-width space, which shows nothing.
+  it('names two keys that differ only in a character that shows nothing apart', async () => {
+    await write(`resource "local_file" "f" { for_each = ["web", "web\u200B"] path = "${path.join(dir, '${each.key}.txt')}" content = "x" }`);
+
+    await createPlanCommand().parseAsync(['node', 'clay']);
+
+    expect(printed.join('\n')).toContain('+ local_file.f["web"] will be created');
+    expect(printed.join('\n')).toContain(String.raw`+ local_file.f["web\u200b"] will be created`);
+  });
+
   it('keeps a resource that gains for_each once state mv moves it to a key', async () => {
     const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }));
     for await (const event of start(engine, file(''))) if (event.type === 'failed') throw event.error;

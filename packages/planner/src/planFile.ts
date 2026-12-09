@@ -1,5 +1,5 @@
 import { AttributePath, ExactNumber, isRecord, isUnknown, NestingError, NumberError, UNKNOWN, unknownPaths } from '@clay/provider';
-import { readPaths, readResources } from '@clay/core';
+import { jsonText, readPaths, readResources } from '@clay/core';
 
 import { checkDataAddresses, checkImported, checkPlanFile, checkSchemasCover } from './checkPlanFile';
 import { Changes, Plan, PLAN_FILE_VERSION, PlanAction, PlanFile } from './Plan';
@@ -77,7 +77,7 @@ export function serializePlan(plan: Plan, files: Record<string, string>, workspa
     variables: plan.variables,
   };
 
-  return JSON.stringify(file, undefined, 2);
+  return jsonText(file, 2);
 }
 
 /** Plan files are machine-written, so a broken one only needs "plan again", not the reason. */

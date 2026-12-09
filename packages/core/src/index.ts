@@ -4,7 +4,7 @@ export { covers } from './dependency';
 export { checkFields, optional } from './fields';
 export type { Fields } from './fields';
 export { isName, isWorkspaceName, NAME, NAME_RULE, RESERVED_TYPES } from './name';
-export { jsonText } from './jsonText';
+export { jsonText, UNSEEN } from './jsonText';
 export { memberKey } from './memberKey';
 export { isAttributePaths, isSensitivePaths, readPaths } from './readPaths';
 export { isDependencies, isMarks, readDeposed, readResources } from './readState';

@@ -68,7 +68,7 @@ describe('describeError', () => {
     ['an escape in a comment', 'x = y # \u001B[2J', 'x = y # \u241B[2J', 4],
     ['a direction override', 'x = "\u202Eab" y', 'x = "\uFFFDab" y', 10],
     ['a control joined by a combining accent', 'x = "a\u0007\u0301" y', 'x = "a\u2407\u0301" y', 9],
-    ['a control joined by a zero width joiner', 'x = "a\u0007\u200D" y', 'x = "a\u2407\u200D" y', 9],
+    ['a control and a zero width joiner, which joins no emoji', 'x = "a\u0007\u200D" y', 'x = "a\u2407\uFFFD" y', 10],
   ])('shows %s in the line as a character of its own, with the caret under the same column', (_, line, shown, before) => {
     const files = new InMemoryFiles({ 'main.clay': line });
     const atY = new ConfigError('Unknown name "y"', { file: 'main.clay', line: 1, column: [...line].indexOf('y') + 1 });
