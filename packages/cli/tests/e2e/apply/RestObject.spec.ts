@@ -12,6 +12,9 @@ const USE = 'clay {\n  providers = { http = "@clay/provider-http" }\n}\n';
 
 const THING = `resource "rest_object" "thing" {\n  path = "/things"\n  data = { name = "a", size = 3 }\n}\noutput "name" {\n  value = rest_object.thing.response.name\n}\n`;
 
+/** THING with another name, updated with PATCH. */
+const patched = (name: string) => THING.replace('"a"', `"${name}"`).replace('size = 3 }', 'size = 3 }\n  update_method = "PATCH"');
+
 describe('a rest_object, from the package that comes with Clay', () => {
   let dir: string;
   let server: AnsweringServer;
@@ -61,6 +64,19 @@ describe('a rest_object, from the package that comes with Clay', () => {
     expect(planned).toContain('No changes');
     expect(server.asked.map(({ method, path: at }) => `${method} ${at}`)).toEqual(['POST /things', 'GET /things/7', 'GET /things/7', 'GET /things/7', 'DELETE /things/7']);
     expect(server.asked[0].body).toBe('{"name":"a","size":3}');
+  });
+
+  it('sends new data in a PATCH where update_method says so', async () => {
+    await configure(`provider "http" {\n  url = "${server.url}"\n}\n${patched('a')}`);
+    await clayOutput(dir, 'init');
+    await clayOutput(dir, 'apply', '--yes');
+    await configure(`provider "http" {\n  url = "${server.url}"\n}\n${patched('b')}`);
+    server.answers('/things/7', { status: 204, afterwards: () => server.answers('/things/7', { body: '{"id":7,"name":"b","size":3}' }, 'GET') }, 'PATCH');
+    const seen = server.asked.length;
+
+    await clayOutput(dir, 'apply', '--yes');
+
+    expect(server.asked.slice(seen).map(({ method }) => method)).toEqual(['GET', 'PATCH', 'GET']);
   });
 
   it('puts new data at the object it made, which keeps its id', async () => {

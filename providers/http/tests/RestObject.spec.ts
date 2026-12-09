@@ -15,10 +15,14 @@ describe('rest_object', () => {
 
   let given: Record<string, unknown>[];
   const create = (planned: Record<string, unknown> = {}) => provider.create('rest_object', { config: {}, planned: planning(planned), made: (object) => given.push(object) });
-  const prior = { path: '/things', data: { name: 'a' }, id: '7', response: { id: ExactNumber.parse('7'), name: 'a' } };
+  const prior = { path: '/things', data: { name: 'a' }, update_method: 'PUT', id: '7', response: { id: ExactNumber.parse('7'), name: 'a' } };
   const plan = (proposed: Record<string, unknown>) => provider.plan('rest_object', { prior, proposed: { ...prior, ...proposed }, config: proposed });
-  const update = () =>
-    provider.update('rest_object', { prior, config: {}, planned: { ...prior, data: { name: 'b', size: ExactNumber.parse('12345678901234567890.5') }, response: UNKNOWN } });
+  const update = (method = 'PUT') =>
+    provider.update('rest_object', {
+      prior,
+      config: {},
+      planned: { ...prior, data: { name: 'b', size: ExactNumber.parse('12345678901234567890.5') }, update_method: method, response: UNKNOWN },
+    });
   const importing = (id: string, config: Record<string, unknown>) => provider.importResource!('rest_object', id, { path: '/things', data: { name: 'a' }, ...config });
 
   beforeEach(async () => {
@@ -200,6 +204,25 @@ describe('rest_object', () => {
       await expect(update()).rejects.toThrow(`PUT ${server.url}/things/7 answered 422: name is taken`);
     });
 
+    it('sends the whole data in a PATCH where update_method says so', async () => {
+      server.answers('/things/7', { status: 204 }, 'PATCH');
+      server.answers('/things/7', { body: '{}' }, 'GET');
+
+      await update('PATCH');
+
+      expect(server.asked).toMatchObject([{ method: 'PATCH', path: '/things/7', body: '{"name":"b","size":12345678901234567890.5}' }, { method: 'GET' }]);
+    });
+
+    it('tries a PATCH again after a 5xx, as one sent twice leaves what one leaves', async () => {
+      await provider.configure!({ url: server.url, retry_max: number('1'), retry_wait_min: number('0'), retry_wait_max: number('0') });
+      server.answers('/things/7', { status: 503, afterwards: () => server.answers('/things/7', { status: 204 }, 'PATCH') }, 'PATCH');
+      server.answers('/things/7', { body: '{}' }, 'GET');
+
+      await update('PATCH');
+
+      expect(server.asked.map(({ method }) => method)).toEqual(['PATCH', 'PATCH', 'GET']);
+    });
+
     it('fails where the object is gone after the PUT', async () => {
       server.answers('/things/7', { status: 204 }, 'PUT');
 
@@ -208,6 +231,10 @@ describe('rest_object', () => {
   });
 
   describe('an import', () => {
+    it('takes update_method from the block', async () => {
+      await expect(importing('7', { update_method: 'PATCH' })).resolves.toMatchObject({ update_method: 'PATCH' });
+    });
+
     it('lists rest_object as importable', () => {
       expect(provider.importable).toEqual(['rest_object']);
     });
@@ -217,12 +244,13 @@ describe('rest_object', () => {
 
       const given = await importing('7', {});
 
-      expect(given).toEqual({ path: '/things', id: '7', data: { name: 'a' } });
+      expect(given).toEqual({ path: '/things', id: '7', data: { name: 'a' }, update_method: 'PUT' });
       if (given === null) throw new Error('the import found nothing');
       await expect(provider.read('rest_object', given)).resolves.toEqual({
         path: '/things',
         id: '7',
         data: { name: 'b' },
+        update_method: 'PUT',
         response: { id: ExactNumber.parse('7'), name: 'b', created: 'today' },
       });
     });
@@ -288,6 +316,10 @@ describe('rest_object checks', () => {
     ['a boolean', true],
   ])('refuses data that is %s', async (kind, data) => {
     await expect(validate({ data })).rejects.toThrow(`rest_object "data" is ${kind}; it takes an object, sent as JSON`);
+  });
+
+  it.each(['POST', 'put', 'DELETE'])('refuses the update_method %s', async (method) => {
+    await expect(validate({ update_method: method })).rejects.toThrow(new Error(`rest_object "update_method" is "${method}"; it takes PUT or PATCH`));
   });
 
   it('takes values not known yet', async () => {

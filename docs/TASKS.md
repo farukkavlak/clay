@@ -1257,6 +1257,8 @@ and one with an `alias` a second instance.
 - [x] `rest_object` cannot sign in to an API that takes an OAuth2 token. The
       `provider "http"` block now asks for one with the client credentials grant, as
       Terraform's restapi does in `oauth_client_credentials`
+- [x] `rest_object` updates with PUT alone, so an API that takes only a PATCH cannot be
+      changed in place. `update_method` now takes `PATCH`, which sends the whole of `data`
 - [ ] A provider cannot say that a reason it gives holds no value, so where a sensitive
       value is sent every reason is hidden. A `password` set with no `username` is
       refused with no word of why, though the reason names only settings

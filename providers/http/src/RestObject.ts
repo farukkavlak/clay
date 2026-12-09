@@ -22,6 +22,11 @@ const GONE = new Set([404, 410]);
 /** What an answer says, cut short; an API gives its reason for a refusal in the body. */
 const REASON_LENGTH = 200;
 
+/** Both send the whole of `data`, so a repeat leaves the same object. */
+const UPDATE_METHODS = new Set(['PUT', 'PATCH']);
+
+const DEFAULT_UPDATE_METHOD = 'PUT';
+
 /** An address drops `.` and `..`, which would lead out of the API's path. */
 const DOTS = new Set(['.', '..']);
 
@@ -85,13 +90,15 @@ export class RestObject implements ResourceHandler {
     return {
       path: { type: types.string, required: true, forceNew: true },
       data: { type: types.dynamic, required: true },
+      update_method: { type: types.string, default: DEFAULT_UPDATE_METHOD },
       id: { type: types.string, computed: true, kept: true },
       response: { type: types.dynamic, computed: true },
     };
   }
 
-  async validate({ path, data }: Record<string, unknown>): Promise<void> {
+  async validate({ path, data, update_method: method }: Record<string, unknown>): Promise<void> {
     if (typeof path === 'string') checkPath(path);
+    if (typeof method === 'string' && !UPDATE_METHODS.has(method)) throw new Error(`rest_object "update_method" is ${JSON.stringify(method)}; it takes PUT or PATCH`);
     if (data === null || this.kit.isUnknown(data) || isRecord(data)) return;
 
     const kind = data instanceof this.kit.ExactNumber ? 'a number' : kindOf(data);
@@ -109,11 +116,11 @@ export class RestObject implements ResourceHandler {
   }
 
   /** The id is the one the server gave the object; the block's path says which collection holds it. */
-  async importResource(id: string, { path, data }: Record<string, unknown>): Promise<Record<string, unknown>> {
+  async importResource(id: string, { path, data, update_method: method }: Record<string, unknown>): Promise<Record<string, unknown>> {
     if (typeof path !== 'string') throw new Error('rest_object "path" is not known until apply, so Clay cannot find the object to import yet');
     if (DOTS.has(id)) throw new Error(`rest_object cannot import the id ${JSON.stringify(id)}, which names no single object in ${path}`);
 
-    return { path, id, data: known(data, this.kit.isUnknown) };
+    return { path, id, data: known(data, this.kit.isUnknown), update_method: typeof method === 'string' ? method : DEFAULT_UPDATE_METHOD };
   }
 
   async create({ planned, made }: CreateRequest): Promise<Record<string, unknown>> {
@@ -131,10 +138,11 @@ export class RestObject implements ResourceHandler {
   // A new path replaces the object, so only its data changes here.
   async update({ prior, planned }: UpdateRequest): Promise<Record<string, unknown>> {
     const item = this.itemAt(prior.path as string, prior.id as string);
-    const answer = await this.send('PUT', item, SENT, JSON.stringify(planned.data));
-    if (!isSuccess(answer.status)) throw refused('PUT', item, answer);
+    const method = planned.update_method as string;
+    const answer = await this.send(method, item, SENT, JSON.stringify(planned.data));
+    if (!isSuccess(answer.status)) throw refused(method, item, answer);
 
-    return { ...planned, response: await this.readAfter(item, `PUT ${item.href} changed it`) };
+    return { ...planned, response: await this.readAfter(item, `${method} ${item.href} changed it`) };
   }
 
   async delete(prior: Record<string, unknown>): Promise<void> {

@@ -130,13 +130,13 @@ if the state has changed since, or if another workspace is in use.
 
 ## Resources
 
-| Type            | Attributes                                                                                                 |
-| --------------- | ---------------------------------------------------------------------------------------------------------- |
-| `local_file`    | `path` (replaces when it names another file), `content`                                                    |
-| `random_string` | `length`, `special` (`false` if left out), both replace on change; the string is its `id` and its `result` |
-| `null_resource` | `triggers`, a map; a change replaces it, so it gets a new `id` and its provisioners run again              |
-| `command_exec`  | `command`, `cwd`; runs on create and on every update, and keeps what it printed in `stdout`                |
-| `rest_object`   | `path`, which replaces on change; `data`, an object sent as JSON; gives `response`                         |
+| Type            | Attributes                                                                                                            |
+| --------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `local_file`    | `path` (replaces when it names another file), `content`                                                               |
+| `random_string` | `length`, `special` (`false` if left out), both replace on change; the string is its `id` and its `result`            |
+| `null_resource` | `triggers`, a map; a change replaces it, so it gets a new `id` and its provisioners run again                         |
+| `command_exec`  | `command`, `cwd`; runs on create and on every update, and keeps what it printed in `stdout`                           |
+| `rest_object`   | `path`, which replaces on change; `data`, an object sent as JSON; `update_method`, `PUT` or `PATCH`; gives `response` |
 
 Each has an `id` the provider makes and keeps until the resource is replaced: the file's
 path as written, the string, a random UUID, or the id the server gave. A relative `path`
@@ -149,7 +149,7 @@ state names its own files. Only the provider makes `id`, `result`, `stdout` and
 where the API is. A create sends `data` in a POST to `url` and `path`, and takes `id` from
 the answer's `id` key. The object is then at `path/id`, and `response` holds it as the last
 GET read it. A change to `data` sends it in a PUT to `path/id`, so the object keeps its
-`id`.
+`id`; `update_method = "PATCH"` sends it in a PATCH, whole, for an API that takes no PUT.
 
 A refresh compares the keys `data` sets with what the GET reads, so a value changed
 outside Clay shows, and the next apply puts it back. A key the server adds is left out, in
