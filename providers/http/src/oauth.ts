@@ -1,0 +1,169 @@
+import type { Retry } from '@clay/http';
+import { isRecord } from '@clay/provider';
+import type { ProviderKit } from '@clay/provider';
+
+import { Client, isSuccess, triedOf, urlOf } from './Client';
+
+/** What the client credentials grant of OAuth2 asks for a token with. */
+export interface OAuth {
+  readonly tokenUrl: URL;
+  readonly clientId: string;
+  readonly clientSecret: string;
+  readonly scopes: readonly string[];
+  readonly params: Readonly<Record<string, string>>;
+}
+
+const NAMES = ['oauth_token_url', 'oauth_client_id', 'oauth_client_secret', 'oauth_scopes', 'oauth_params'];
+const REQUIRED = ['oauth_token_url', 'oauth_client_id', 'oauth_client_secret'];
+
+/** Set by Clay in each token request. */
+const OWN_PARAMS = new Set(['grant_type', 'scope', 'client_id', 'client_secret']);
+
+const named = (name: string) => `provider "http" "${name}"`;
+
+function checkParams(params: Record<string, unknown>): void {
+  const taken = Object.keys(params).find((name) => OWN_PARAMS.has(name));
+  if (taken !== undefined) throw new Error(`${named('oauth_params')} sets "${taken}", which Clay sends itself`);
+}
+
+/** One way of signing in: a username, or an Authorization header, would be sent beside the token. */
+function checkAlone({ username, headers }: Record<string, unknown>): void {
+  if (typeof username === 'string') throw new Error('provider "http" sets "username" and OAuth2; give the credentials one way');
+  if (isRecord(headers) && Object.keys(headers).some((name) => name.toLowerCase() === 'authorization'))
+    throw new Error('provider "http" sets an Authorization header in "headers" and OAuth2; give the credentials one way');
+}
+
+/** A scope is sent in one string, each apart from the next by a space. */
+function checkScopes(scopes: unknown[]): void {
+  const odd = scopes.find((scope) => typeof scope === 'string' && (scope === '' || /\s/.test(scope)));
+  if (odd !== undefined) throw new Error(`${named('oauth_scopes')} holds ${JSON.stringify(odd)}; a scope is a word with no space`);
+}
+
+const stringsIn = (values: unknown): string[] => (Array.isArray(values) ? values.filter((value): value is string => typeof value === 'string') : []);
+
+/** Undefined where the block sets none of it; `later` where a value is not known until apply. Each value known is checked first. */
+export function oauthIn({ isUnknown }: ProviderKit, config: Record<string, unknown>): OAuth | 'later' | undefined {
+  const set = NAMES.filter((name) => config[name] !== null && config[name] !== undefined);
+  if (set.length === 0) return undefined;
+
+  const missing = REQUIRED.filter((name) => !set.includes(name));
+  if (missing.length > 0) throw new Error(`provider "http" sets ${set.map((name) => `"${name}"`).join(', ')}; OAuth2 also needs ${missing.map((name) => `"${name}"`).join(', ')}`);
+  checkAlone(config);
+  const { oauth_token_url: url, oauth_client_id: clientId, oauth_client_secret: clientSecret, oauth_scopes: scopes, oauth_params: params } = config;
+  if (typeof url === 'string') urlOf(url, named('oauth_token_url'));
+  if (Array.isArray(scopes)) checkScopes(scopes);
+  const given = isRecord(params) && !isUnknown(params) ? params : {};
+  checkParams(given);
+
+  const values = [url, clientId, clientSecret, scopes, params, ...(Array.isArray(scopes) ? scopes : []), ...Object.values(given)];
+  if (values.some((value) => isUnknown(value))) return 'later';
+
+  const tokenUrl = urlOf(url as string, named('oauth_token_url'));
+  const sent = Object.fromEntries(Object.entries(given).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+  return { tokenUrl, clientId: clientId as string, clientSecret: clientSecret as string, scopes: stringsIn(scopes), params: sent };
+}
+
+/** How long before it ends a token is asked for again, so one does not end on its way. */
+const LEEWAY_MS = 30_000;
+
+/** As a form encodes it, a space as `+`. */
+const formEncoded = (text: string) => new URLSearchParams([['', text]]).toString().slice(1);
+
+/** RFC 6749 form-encodes the id and the secret before they go in the header. */
+const basicOf = ({ clientId, clientSecret }: OAuth) => `Basic ${Buffer.from(`${formEncoded(clientId)}:${formEncoded(clientSecret)}`, 'utf8').toString('base64')}`;
+
+/** The OAuth2 error code alone: a description is the server's own words, and some quote the secret back. */
+function errorIn(body: string): string {
+  let said: unknown;
+  try {
+    said = JSON.parse(body);
+  } catch (error) {
+    if (error instanceof SyntaxError) return '';
+    throw error;
+  }
+
+  return isRecord(said) && typeof said.error === 'string' ? `: ${said.error}` : '';
+}
+
+/** Seconds, as a number or as text, which some servers send; anything else is no end. */
+function secondsIn(value: unknown): number {
+  const seconds = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+
+  return typeof seconds === 'number' && seconds > 0 ? seconds : Infinity;
+}
+
+/** A query of the token URL may hold a key, so a message names the address without it. */
+const shown = ({ origin, pathname }: URL) => `${origin}${pathname}`;
+
+function formOf({ params, scopes, clientId, clientSecret }: OAuth, inBody: boolean): string {
+  const form = new URLSearchParams({ ...params, grant_type: 'client_credentials' });
+  if (scopes.length > 0) form.set('scope', scopes.join(' '));
+  if (inBody) {
+    form.set('client_id', clientId);
+    form.set('client_secret', clientSecret);
+  }
+
+  return form.toString();
+}
+
+interface Held {
+  readonly token: string;
+  readonly until: number;
+}
+
+/** A token, asked for once and again only as it ends; requests that need one at the same time wait for the same ask. */
+export class Tokens {
+  private held: Held | undefined;
+  private asking: Promise<Held> | undefined;
+  /** A server that refuses the id and secret in a header may take them in the body, as some do. */
+  private inBody = false;
+
+  constructor(
+    private readonly client: Client,
+    private readonly now: () => number = Date.now
+  ) {}
+
+  async bearer(oauth: OAuth, retry: Retry): Promise<string> {
+    if (this.held === undefined || this.now() >= this.held.until - LEEWAY_MS) {
+      this.asking ??= this.ask(oauth, retry).finally(() => {
+        this.asking = undefined;
+      });
+      this.held = await this.asking;
+    }
+
+    return `Bearer ${this.held.token}`;
+  }
+
+  private async ask(oauth: OAuth, retry: Retry): Promise<Held> {
+    let answer = await this.post(oauth, retry);
+    if (!this.inBody && (answer.status === 400 || answer.status === 401)) {
+      this.inBody = true;
+      answer = await this.post(oauth, retry);
+    }
+    if (!isSuccess(answer.status)) throw new Error(`POST ${shown(oauth.tokenUrl)} answered ${answer.status}${triedOf(answer.tries)}${errorIn(answer.body)}`);
+
+    return this.heldIn(oauth, answer.body);
+  }
+
+  private async post(oauth: OAuth, retry: Retry) {
+    const headers = { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded', ...(this.inBody ? {} : { authorization: basicOf(oauth) }) };
+
+    return await this.client.send(oauth.tokenUrl, { method: 'POST', headers, body: formOf(oauth, this.inBody) }, { retry, repeatable: true });
+  }
+
+  private heldIn({ tokenUrl }: OAuth, body: string): Held {
+    const said = `POST ${shown(tokenUrl)} answered`;
+    let read: unknown;
+    try {
+      read = JSON.parse(body);
+    } catch (error) {
+      if (error instanceof SyntaxError) throw new Error(`${said} no JSON`, { cause: error });
+      throw error;
+    }
+    if (!isRecord(read) || typeof read.access_token !== 'string' || read.access_token === '') throw new Error(`${said} no "access_token"`);
+    if (typeof read.token_type === 'string' && read.token_type.toLowerCase() !== 'bearer')
+      throw new Error(`${said} a token of type "${read.token_type}", where Clay sends a bearer token`);
+
+    return { token: read.access_token, until: this.now() + secondsIn(read.expires_in) * 1000 };
+  }
+}

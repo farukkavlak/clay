@@ -9,7 +9,7 @@ export interface Api {
   readonly base: () => URL;
   readonly retry: () => Retry;
   /** Sent with every request; Node sends a header once whatever its case, the last given, so one of its headers takes a default's place. */
-  readonly credentials: () => { readonly headers: Record<string, string>; readonly query: Record<string, string> };
+  readonly credentials: () => Promise<{ readonly headers: Record<string, string>; readonly query: Record<string, string> }>;
 }
 
 const SENT = { accept: 'application/json', 'content-type': 'application/json' };
@@ -162,7 +162,7 @@ export class RestObject implements ResourceHandler {
 
   /** A POST that got no answer may have made the object, and another would make a second; a 429 says it was not taken. */
   private async send(method: string, url: URL, headers: Record<string, string>, body?: string): Promise<Answer> {
-    const own = this.api.credentials();
+    const own = await this.api.credentials();
     const request = { method, headers: { ...headers, ...own.headers }, body, query: own.query };
     return await this.client.send(url, request, { retry: this.api.retry(), repeatable: method !== 'POST' });
   }

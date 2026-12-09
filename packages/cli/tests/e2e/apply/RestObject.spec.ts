@@ -249,6 +249,22 @@ describe('a rest_object, from the package that comes with Clay', () => {
     expect(`${stdout}${stderr}`).not.toContain('s3cret');
   });
 
+  it('gets an OAuth2 token with a secret from a sensitive variable, and sends it with each request', async () => {
+    const secret = 'variable "secret" {\n  default   = "s3cret"\n  sensitive = true\n}\n';
+    server.answers('/token', { body: '{"access_token":"t1","token_type":"bearer"}' }, 'POST');
+    const block = `provider "http" {\n  url                 = "${server.url}"\n  oauth_token_url     = "${server.url}/token"\n  oauth_client_id     = "app"\n  oauth_client_secret = var.secret\n}\n`;
+    await configure(`${secret}${block}${THING}`);
+    await clayOutput(dir, 'init');
+
+    await clayOutput(dir, 'apply', '--yes');
+
+    expect(server.asked.map(({ method, path: at, headers }) => `${method} ${at} ${headers.authorization}`)).toEqual([
+      `POST /token Basic ${Buffer.from('app:s3cret').toString('base64')}`,
+      'POST /things Bearer t1',
+      'GET /things/7 Bearer t1',
+    ]);
+  });
+
   it('refuses in validate a password with no username, with its position', async () => {
     await configure(`provider "http" {\n  url      = "${server.url}"\n  password = "pw"\n}\n${THING}`);
     await clayOutput(dir, 'init');

@@ -1254,6 +1254,9 @@ and one with an `alias` a second instance.
 - [x] `rest_object` sends no credentials, so an API that asks for them cannot be managed.
       The `provider "http"` block now sets `headers`, sent with every request, and
       `username` and `password` for basic auth
+- [x] `rest_object` cannot sign in to an API that takes an OAuth2 token. The
+      `provider "http"` block now asks for one with the client credentials grant, as
+      Terraform's restapi does in `oauth_client_credentials`
 - [ ] A provider cannot say that a reason it gives holds no value, so where a sensitive
       value is sent every reason is hidden. A `password` set with no `username` is
       refused with no word of why, though the reason names only settings

@@ -7,6 +7,7 @@ import { Client, urlOf } from './Client';
 import { HttpDataSource } from './HttpDataSource';
 import { RestObject } from './RestObject';
 import { Credentials, credentialsIn } from './credentials';
+import { OAuth, oauthIn, Tokens } from './oauth';
 import { retryIn } from './retrySettings';
 
 const importableIn = (handlers: Map<string, ResourceHandler>) => [...handlers].flatMap(([type, handler]) => (handler.importResource ? [type] : []));
@@ -33,11 +34,14 @@ export class HttpProvider implements Provider {
   private base: URL | 'unknown' | undefined;
   private retry: Retry;
   private credentials: Credentials = { headers: {}, query: {} };
+  private oauth: OAuth | 'later' | undefined;
+  private tokens: Tokens;
 
   constructor(
     private readonly kit: ProviderKit,
-    client = new Client()
+    private readonly client = new Client()
   ) {
+    this.tokens = new Tokens(client);
     this.retry = retryIn(kit, {});
     const api = { base: () => this.baseUrl(), retry: () => this.retry, credentials: () => this.credentialsSent() };
     this.handlers = new Map<string, ResourceHandler>([['rest_object', new RestObject(kit, client, api)]]);
@@ -55,6 +59,11 @@ export class HttpProvider implements Provider {
       query: { type: types.map(types.string) },
       username: { type: types.string },
       password: { type: types.string, sensitive: true },
+      oauth_token_url: { type: types.string },
+      oauth_client_id: { type: types.string },
+      oauth_client_secret: { type: types.string, sensitive: true },
+      oauth_scopes: { type: types.list(types.string) },
+      oauth_params: { type: types.map(types.string) },
       ...Object.fromEntries(RETRY_NAMES.map((name) => [name, { type: types.number }])),
     };
   }
@@ -63,6 +72,7 @@ export class HttpProvider implements Provider {
     if (typeof config.url === 'string') baseOf(config.url);
     retryIn(this.kit, config);
     credentialsIn(this.kit, config);
+    oauthIn(this.kit, config);
   }
 
   // Optional, since the data source needs no provider block.
@@ -70,6 +80,8 @@ export class HttpProvider implements Provider {
     const { url } = config;
     this.retry = retryIn(this.kit, config);
     this.credentials = credentialsIn(this.kit, config);
+    this.oauth = oauthIn(this.kit, config);
+    this.tokens = new Tokens(this.client);
     this.base = undefined;
     if (this.kit.isUnknown(url)) this.base = 'unknown';
     else if (typeof url === 'string') this.base = baseOf(url);
@@ -82,10 +94,12 @@ export class HttpProvider implements Provider {
     return this.base;
   }
 
-  private credentialsSent(): Exclude<Credentials, 'later'> {
-    if (this.credentials === 'later') throw new Error('provider "http" sets credentials not known until apply, so rest_object cannot reach its API yet');
+  private async credentialsSent(): Promise<Exclude<Credentials, 'later'>> {
+    const { credentials, oauth } = this;
+    if (credentials === 'later' || oauth === 'later') throw new Error('provider "http" sets credentials not known until apply, so rest_object cannot reach its API yet');
+    if (oauth === undefined) return credentials;
 
-    return this.credentials;
+    return { ...credentials, headers: { ...credentials.headers, authorization: await this.tokens.bearer(oauth, this.retry) } };
   }
 
   private handler(type: string): ResourceHandler {

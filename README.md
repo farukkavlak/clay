@@ -180,6 +180,15 @@ of every request, for an API that takes its key there; `url` takes no `?`. No me
 the query, so a key in it is printed nowhere. While a credential or a query value is not
 known until apply, no request is sent, as one without it would be answered as for no one.
 
+An API that signs in with OAuth2 takes `oauth_token_url`, `oauth_client_id` and
+`oauth_client_secret`, with `oauth_scopes` and `oauth_params` where it asks for them. Clay
+asks the token URL for a token with the client credentials grant, and sends it as
+`Authorization: Bearer` with each request. The id and secret go in a basic auth header,
+or in the body where the server refuses the header. A token is asked for once a run, and
+again 30 seconds before the `expires_in` it came with. `oauth_client_secret` is sensitive,
+and a message about the token names only the `error` the server gave. OAuth2 beside
+`username` or an `Authorization` header is refused.
+
 An `import` block takes over an object the API already has. Its `id` is the server's id
 for the object, and the block's `path`, which must be known at plan, says where it is. The
 import reads the object as a refresh does, so only the keys `data` sets count. Where `data`
