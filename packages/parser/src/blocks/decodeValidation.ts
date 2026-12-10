@@ -1,5 +1,5 @@
 import { AttributeValue, namedIn, Validation } from '../ast';
-import { Block } from '../body';
+import { Attribute, Block } from '../body';
 import { ConfigError } from '../ConfigError';
 import { ParsedReference, parseReference } from '../reference';
 import { attributesOnly } from './attributes';
@@ -7,7 +7,7 @@ import { attributesOnly } from './attributes';
 const readsVariable = (reference: ParsedReference, name: string) => reference.kind === 'variable' && reference.name === name;
 
 /** Checked as it is read. */
-export function checkValidationArgument(name: string, value: AttributeValue): void {
+export function checkValidationArgument({ name, value }: Attribute): void {
   if (name !== 'condition' && name !== 'error_message') throw new ConfigError(`validation takes only "condition" and "error_message", not "${name}".`, value.position);
 }
 

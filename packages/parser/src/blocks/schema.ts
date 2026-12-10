@@ -10,7 +10,7 @@ import { checkImportArgument, decodeImport } from './decodeImport';
 import { decodeModule } from './decodeModule';
 import { checkMovedArgument, decodeMoved } from './decodeMoved';
 import { decodeOutput, outputRules } from './decodeOutput';
-import { decodeResource, lifecycleArgument, onFailureOf, whenOf } from './decodeResource';
+import { checkProvisionerArgument, decodeResource, lifecycleArgument } from './decodeResource';
 import { checkValidationArgument, decodeValidation } from './decodeValidation';
 import { checkVariableName, decodeVariable, variableRules } from './decodeVariable';
 import { LabelRule, labelsOf } from './labels';
@@ -122,12 +122,22 @@ function checkNew({ name, position }: Attribute, { block, before }: Inside): voi
   checkKey(Object.fromEntries(attributesOnly(before).map((item) => [item.name, true])), { value: name, position });
 }
 
-/** The blocks whose arguments are checked by name alone, apart from what else the block holds. */
-const ARGUMENTS = new Map<string, (attribute: Attribute) => unknown>([
+function checkTypedArgument(attribute: Attribute, block: Header): void {
+  const rules = typedRules(block);
+  if (rules) typedAttribute(attribute, rules);
+}
+
+/** How each kind of block checks an argument as it is read; one not here takes any. */
+const ARGUMENTS = new Map<string, (attribute: Attribute, block: Header) => void>([
   ['clay', checkClayArgument],
+  ['backend', checkBackendArgument],
   ['lifecycle', lifecycleArgument],
+  ['provisioner', checkProvisionerArgument],
   ['moved', checkMovedArgument],
   ['import', checkImportArgument],
+  ['variable', checkTypedArgument],
+  ['validation', checkValidationArgument],
+  ['output', checkTypedArgument],
 ]);
 
 /** What each kind of block takes, checked as each part of it is read. */
@@ -139,33 +149,7 @@ export const SCHEMA: Schema = {
 
   attribute(attribute, inside) {
     checkNew(attribute, inside);
-
-    const { name } = inside.block;
-    const rules = typedRules(inside.block);
-    const check = ARGUMENTS.get(name);
-    if (check) {
-      check(attribute);
-      return;
-    }
-
-    switch (name) {
-      case 'backend': {
-        checkBackendArgument(attribute, inside.block);
-        break;
-      }
-      case 'provisioner': {
-        if (attribute.name === 'on_failure') onFailureOf(attribute.value);
-        if (attribute.name === 'when') whenOf(attribute.value);
-        break;
-      }
-      case 'validation': {
-        checkValidationArgument(attribute.name, attribute.value);
-        break;
-      }
-      default: {
-        if (rules) typedAttribute(attribute.name, attribute.value, rules);
-      }
-    }
+    ARGUMENTS.get(inside.block.name)?.(attribute, inside.block);
   },
 
   takesDottedKeys(attribute, { block }) {

@@ -1,5 +1,5 @@
 import { AttributeValue, Validation } from '../ast';
-import { Block, Header } from '../body';
+import { Attribute, Block, Header } from '../body';
 import { ConfigError } from '../ConfigError';
 import { decodeType, ParsedType } from '../decodeType';
 import { flagOf, refuseBlock } from './attributes';
@@ -45,7 +45,7 @@ export function checkTypedBlock(inner: Header, { label, variable }: TypedRules):
 }
 
 /** What one attribute gives the block; checked as it is read, and again when the block is. Any other name is refused, since nothing would read it. */
-export function typedAttribute(name: string, value: AttributeValue, rules: TypedRules): Partial<TypedBody> {
+export function typedAttribute({ name, value }: Attribute, rules: TypedRules): Partial<TypedBody> {
   switch (name) {
     case 'type': {
       return { declared: decodeType(value) };
@@ -68,7 +68,7 @@ export function typedBodyOf(block: Block, rules: TypedRules): TypedBody {
   const body: TypedBody = { attributes: {}, validations: [] };
   for (const item of block.body)
     if (item.type === 'Attribute') {
-      const { attributes, ...given } = typedAttribute(item.name, item.value, rules);
+      const { attributes, ...given } = typedAttribute(item, rules);
       Object.assign(body, given);
       Object.assign(body.attributes, attributes);
     }

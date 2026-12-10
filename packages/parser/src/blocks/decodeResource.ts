@@ -72,12 +72,18 @@ function wordOf<Word extends string>(value: AttributeValue, argument: string, wo
   throw new ConfigError(`${argument} is ${words[0]} or ${words[1]}${quoted ? ', written without quotes' : ''}.`, value.position);
 }
 
-export function onFailureOf(value: AttributeValue): 'continue' | 'fail' {
+function onFailureOf(value: AttributeValue): 'continue' | 'fail' {
   return wordOf(value, 'on_failure', ['continue', 'fail']);
 }
 
-export function whenOf(value: AttributeValue): 'create' | 'destroy' {
+function whenOf(value: AttributeValue): 'create' | 'destroy' {
   return wordOf(value, 'when', ['create', 'destroy']);
+}
+
+/** Checked as it is read; any other argument is the provisioner's own. */
+export function checkProvisionerArgument({ name, value }: Attribute): void {
+  if (name === 'on_failure') onFailureOf(value);
+  if (name === 'when') whenOf(value);
 }
 
 /** `when` and `on_failure` are read by the engine, never given to the provisioner. */
