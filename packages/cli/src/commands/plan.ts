@@ -1,13 +1,14 @@
 import { DiskFiles, PlanOptions, RecordingFiles } from '@clay/orchestrator';
 import { serializePlan, VariableInput } from '@clay/planner';
 import { StateManager } from '@clay/state';
-import { Command } from 'commander';
+import { Command, Option } from 'commander';
 import fs from 'node:fs/promises';
 import { styleText } from 'node:util';
 
 import { exitWritten } from '../exit';
 import { newOrchestrator } from '../engine';
 import { describeError } from '../describeError';
+import { fileName } from '../fileName';
 import { stoppedAtOnce } from '../interruptible';
 import { inWorkspace, selectedState } from '../stateFile';
 import { printable } from '../printable';
@@ -46,7 +47,7 @@ async function executePlan(cwd: string, files: RecordingFiles, options: PlanOpti
     });
     displayPlan(planned);
 
-    if (out) {
+    if (out !== undefined) {
       await fs.writeFile(out, serializePlan(planned, files.snapshot(), workspace), 'utf8');
       console.log(styleText('green', `\nPlan saved to: ${printable(out)}`));
     }
@@ -60,7 +61,7 @@ export function createPlanCommand() {
   const [varOption, varFileOption] = varOptions();
   return new Command('plan')
     .description('Show changes required by the current configuration')
-    .option('--out <file>', 'Save plan to file')
+    .addOption(new Option('--out <file>', 'Save plan to file').argParser(fileName('--out')))
     .option('--destroy', 'Plan to destroy every object in state')
     .option('--detailed-exitcode', 'Exit 0 when an apply would do nothing, 2 when it would do something, 1 on an error')
     .addOption(refreshOption())

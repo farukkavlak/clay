@@ -4,6 +4,8 @@ import { InvalidArgumentError, Option } from 'commander';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+import { fileName } from './fileName';
+
 /** Read from the root module's directory, when there is one, before any value from the command line. */
 const AUTO_FILE = 'clay.clayvars';
 
@@ -43,7 +45,9 @@ export function varOptions(): Option[] {
 
   return [
     new Option('--var <name=value>', 'Give a root variable a value; a later one for the same name wins').argParser((pair) => add(parseVar(pair))),
-    new Option('--var-file <file>', 'Give root variables the values a file holds, as name = value lines').argParser((file) => add({ from: 'file', file })),
+    new Option('--var-file <file>', 'Give root variables the values a file holds, as name = value lines').argParser((file) =>
+      add({ from: 'file', file: fileName('--var-file')(file) })
+    ),
   ];
 }
 
