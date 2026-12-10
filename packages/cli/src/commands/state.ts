@@ -1,15 +1,14 @@
 import { Address, inAddressOrder, Marks, Resource, State } from '@clay/core';
-import { DiskFiles, RecordingFiles } from '@clay/orchestrator';
+import { ConfigFiles } from '@clay/orchestrator';
 import { forgetDependencies, moveResource, serializeState, StateBackend, StateManager } from '@clay/state';
 import { Command } from 'commander';
 import { styleText } from 'node:util';
 
-import { exitWritten } from '../exit';
-import { describeError } from '../describeError';
 import { stoppedAtOnce } from '../interruptible';
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
 import { attributeName, printable } from '../printable';
 import { releasedAfter } from '../released';
+import { runHere } from '../runHere';
 import { show } from '../showPlan';
 import { stateFile } from '../stateFile';
 
@@ -30,10 +29,8 @@ function forgetDeposed(state: State, key: string): void {
   if (Object.keys(state.deposed).length === 0) delete state.deposed;
 }
 
-const configHere = () => new RecordingFiles(new DiskFiles(process.cwd()));
-
-async function getStateManager(files: RecordingFiles, lockTimeout?: number): Promise<StateManager> {
-  return new StateManager(await stateFile(process.cwd(), files), lockWait(lockTimeout));
+async function getStateManager(cwd: string, files: ConfigFiles, lockTimeout?: number): Promise<StateManager> {
+  return new StateManager(await stateFile(cwd, files), lockWait(lockTimeout));
 }
 
 /** What stops the command until the state is read makes it exit at once; from there on, the change and the release are let finish. */
@@ -75,34 +72,30 @@ export function createStateCommand(): Command {
   command
     .command('list')
     .description('List resources in the state')
-    .action(async () => {
-      const files = configHere();
-      try {
-        const backend = await stateFile(process.cwd(), files);
+    .action(() =>
+      runHere('Error listing state:', async ({ cwd, files }) => {
+        const backend = await stateFile(cwd, files);
         const state = await new StateManager(backend).read();
 
         const deposed = inAddressOrder(state.deposed ?? {});
         if (Object.keys(state.resources).length === 0 && deposed.length === 0) {
           await reportEmpty(backend);
-          return;
+          return 0;
         }
 
         for (const [key] of inAddressOrder(state.resources)) console.log(key);
         for (const [key] of deposed) console.log(`${key} (deposed)`);
-      } catch (error) {
-        console.error(styleText('red', 'Error listing state:'), describeError(error, files));
-        await exitWritten(1);
-      }
-    });
+        return 0;
+      })
+    );
 
   command
     .command('show')
     .description('Show a resource in the state')
     .argument('<address>', 'Resource address')
-    .action(async (address) => {
-      const files = configHere();
-      try {
-        const manager = await getStateManager(files);
+    .action((address: string) =>
+      runHere('Error showing resource:', async ({ cwd, files }) => {
+        const manager = await getStateManager(cwd, files);
         const state = await manager.read();
         const resource = findResource(state, address);
         const parsed = Address.parse(address);
@@ -110,7 +103,7 @@ export function createStateCommand(): Command {
 
         if (!resource && deposed.length === 0) {
           console.error(styleText('red', `Resource not found: ${printable(address)}`));
-          await exitWritten(1);
+          return 1;
         }
 
         if (resource) {
@@ -122,31 +115,26 @@ export function createStateCommand(): Command {
           console.log(styleText('bold', `# ${address} deposed:`));
           printAttributes(parsed.resourceType, parsed.name, object.attributes, object.sensitive);
         }
-      } catch (error) {
-        console.error(styleText('red', 'Error showing resource:'), describeError(error, files));
-        await exitWritten(1);
-      }
-    });
+        return 0;
+      })
+    );
 
   // No state yet is not a failure: a script gets exit 0 and nothing on stdout, and exit 1 only for a real one.
   command
     .command('pull')
     .description('Print the state as JSON')
-    .action(async () => {
-      const files = configHere();
-      try {
-        const backend = await stateFile(process.cwd(), files);
+    .action(() =>
+      runHere('Error reading state:', async ({ cwd, files }) => {
+        const backend = await stateFile(cwd, files);
         if (!(await backend.exists())) {
           console.error(styleText('yellow', printable(`No state found at ${backend.location}`)));
-          return;
+          return 0;
         }
 
         console.log(serializeState(await backend.read()));
-      } catch (error) {
-        console.error(styleText('red', 'Error reading state:'), describeError(error, files));
-        await exitWritten(1);
-      }
-    });
+        return 0;
+      })
+    );
 
   command
     .command('mv')
@@ -154,12 +142,10 @@ export function createStateCommand(): Command {
     .argument('<source>', 'Source address')
     .argument('<destination>', 'Destination address')
     .addOption(lockTimeoutOption())
-    .action(async (source: string, destination: string, options: { lockTimeout?: number }) => {
-      const files = configHere();
-      let code: number;
-      try {
-        const manager = await getStateManager(files, options.lockTimeout);
-        code = await underLock(manager, 'state mv', async (state) => {
+    .action((source: string, destination: string, options: { lockTimeout?: number }) =>
+      runHere('Error moving resource:', async ({ cwd, files }) => {
+        const manager = await getStateManager(cwd, files, options.lockTimeout);
+        return underLock(manager, 'state mv', async (state) => {
           if (!findResource(state, source)) throw new Error(`Source resource not found: ${source}`);
 
           if (findResource(state, destination)) throw new Error(`Destination resource already exists: ${destination}`);
@@ -172,24 +158,18 @@ export function createStateCommand(): Command {
           console.log(styleText('green', 'Successfully moved resource.'));
           return 0;
         });
-      } catch (error) {
-        console.error(styleText('red', 'Error moving resource:'), describeError(error, files));
-        code = 1;
-      }
-      if (code !== 0) await exitWritten(code);
-    });
+      })
+    );
 
   command
     .command('rm')
     .description('Remove instances from the state')
     .argument('<address>', 'Resource address')
     .addOption(lockTimeoutOption())
-    .action(async (address: string, options: { lockTimeout?: number }) => {
-      const files = configHere();
-      let code: number;
-      try {
-        const manager = await getStateManager(files, options.lockTimeout);
-        code = await underLock(manager, 'state rm', async (state) => {
+    .action((address: string, options: { lockTimeout?: number }) =>
+      runHere('Error removing resource:', async ({ cwd, files }) => {
+        const manager = await getStateManager(cwd, files, options.lockTimeout);
+        return underLock(manager, 'state rm', async (state) => {
           const key = Address.parse(address).toString();
 
           if (!Object.hasOwn(state.resources, key) && !(state.deposed && Object.hasOwn(state.deposed, key))) throw new Error(`Resource not found in state: ${address}`);
@@ -203,12 +183,8 @@ export function createStateCommand(): Command {
           console.log(styleText('green', 'Successfully removed resource.'));
           return 0;
         });
-      } catch (error) {
-        console.error(styleText('red', 'Error removing resource:'), describeError(error, files));
-        code = 1;
-      }
-      if (code !== 0) await exitWritten(code);
-    });
+      })
+    );
 
   return command;
 }

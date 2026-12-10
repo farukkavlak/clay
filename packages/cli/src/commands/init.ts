@@ -1,15 +1,13 @@
 import { emptyState } from '@clay/core';
-import { DiskFiles, RecordingFiles } from '@clay/orchestrator';
 import { adoptBackend, Approve, DEFAULT_WORKSPACE, Moved, MovedWorkspace, StateBackend, StateManager, Stoppable } from '@clay/state';
 import { Command } from 'commander';
 import { styleText } from 'node:util';
 
-import { exitWritten } from '../exit';
 import { confirm } from '../confirm';
-import { describeError } from '../describeError';
 import { reportLockLeft, stoppedAtOnce } from '../interruptible';
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
 import { releasedAfter } from '../released';
+import { runHere } from '../runHere';
 import { namedBackend, previousPlace } from '../stateFile';
 
 function movedLine({ name, copied }: MovedWorkspace, from: string, to: string): string {
@@ -64,19 +62,10 @@ export function createInitCommand() {
     .description('Initialize Clay in this directory')
     .option('-y, --yes', 'Move a state to the backend the configuration names without asking')
     .addOption(lockTimeoutOption())
-    .action(async (options: { yes?: boolean; lockTimeout?: number }) => {
-      const cwd = process.cwd();
-      const files = new RecordingFiles(new DiskFiles(cwd));
-
-      console.log(styleText('blue', 'Initializing Clay in this directory...'));
-
-      let code: number;
-      try {
-        code = await initialize(await namedBackend(cwd, files), cwd, { yes: options.yes ?? false, lockTimeout: options.lockTimeout });
-      } catch (error: unknown) {
-        console.error(styleText('red', 'Failed to initialize Clay in this directory:'), describeError(error, files));
-        code = 1;
-      }
-      if (code !== 0) await exitWritten(code);
-    });
+    .action((options: { yes?: boolean; lockTimeout?: number }) =>
+      runHere('Failed to initialize Clay in this directory:', async ({ cwd, files }) => {
+        console.log(styleText('blue', 'Initializing Clay in this directory...'));
+        return initialize(await namedBackend(cwd, files), cwd, { yes: options.yes ?? false, lockTimeout: options.lockTimeout });
+      })
+    );
 }

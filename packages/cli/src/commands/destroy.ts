@@ -1,13 +1,10 @@
-import { ConfigFiles, DiskFiles, RecordingFiles } from '@clay/orchestrator';
 import { Command } from 'commander';
-import { styleText } from 'node:util';
 
-import { exitWritten } from '../exit';
-import { describeError } from '../describeError';
 import { lockTimeoutOption } from '../lockTimeoutOption';
 import { parallelismOption } from '../parallelismOption';
 import { refreshOption } from '../refreshOption';
 import { givenFiles } from '../givenFiles';
+import { runHere } from '../runHere';
 import { givenInputs, varOptions } from '../varOptions';
 import { applyFromDisk } from './apply';
 
@@ -21,17 +18,12 @@ export function createDestroyCommand() {
     .addOption(lockTimeoutOption())
     .addOption(varOption)
     .addOption(varFileOption)
-    .action(async (options) => {
-      const cwd = process.cwd();
-      const recording = new RecordingFiles(new DiskFiles(cwd));
-      let files: ConfigFiles = recording;
-
-      let code: number;
-      try {
+    .action((options) =>
+      runHere('Destroy failed:', async ({ cwd, files, showWith }) => {
         // A provider block may read a variable, which then needs a value.
         const variables = await givenInputs(cwd, options);
-        files = givenFiles(recording, variables);
-        code = await applyFromDisk(cwd, recording, {
+        showWith(givenFiles(files, variables));
+        return applyFromDisk(cwd, files, {
           yes: options.yes ?? false,
           refresh: options.refresh ?? true,
           destroy: true,
@@ -39,10 +31,6 @@ export function createDestroyCommand() {
           lockTimeout: options.lockTimeout,
           variables,
         });
-      } catch (error: unknown) {
-        console.error(styleText('red', 'Destroy failed:'), describeError(error, files));
-        code = 1;
-      }
-      if (code !== 0) await exitWritten(code);
-    });
+      })
+    );
 }

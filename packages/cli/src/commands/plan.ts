@@ -1,13 +1,11 @@
-import { DiskFiles, PlanOptions, RecordingFiles } from '@clay/orchestrator';
-import { serializePlan, VariableInput } from '@clay/planner';
+import { PlanOptions, RecordingFiles } from '@clay/orchestrator';
+import { serializePlan } from '@clay/planner';
 import { StateManager } from '@clay/state';
 import { Command, Option } from 'commander';
 import fs from 'node:fs/promises';
 import { styleText } from 'node:util';
 
-import { exitWritten } from '../exit';
 import { newOrchestrator } from '../engine';
-import { describeError } from '../describeError';
 import { fileName } from '../fileName';
 import { stoppedAtOnce } from '../interruptible';
 import { inWorkspace, selectedState } from '../stateFile';
@@ -20,6 +18,7 @@ import { refreshOption } from '../refreshOption';
 import { givenFiles } from '../givenFiles';
 import { givenInputs, varOptions } from '../varOptions';
 import { releasedAfter } from '../released';
+import { runHere } from '../runHere';
 
 /** What `--detailed-exitcode` exits with when an apply would do something. */
 const HAS_CHANGES = 2;
@@ -69,24 +68,16 @@ export function createPlanCommand() {
     .addOption(lockTimeoutOption())
     .addOption(varOption)
     .addOption(varFileOption)
-    .action(async (options) => {
-      const cwd = process.cwd();
-      const files = new RecordingFiles(new DiskFiles(cwd));
-
-      let variables: VariableInput[] = [];
-      let code: number;
-      try {
-        variables = await givenInputs(cwd, options);
-        code = await executePlan(
+    .action((options) =>
+      runHere('Planning failed:', async ({ cwd, files, showWith }) => {
+        const variables = await givenInputs(cwd, options);
+        showWith(givenFiles(files, variables));
+        return executePlan(
           cwd,
           files,
           { refresh: options.refresh ?? true, parallelism: options.parallelism, destroy: options.destroy ?? false, variables },
           { lockTimeout: options.lockTimeout, out: options.out, detailedExitcode: options.detailedExitcode ?? false }
         );
-      } catch (error: unknown) {
-        console.error(styleText('red', 'Planning failed:'), describeError(error, givenFiles(files, variables)));
-        code = 1;
-      }
-      if (code !== 0) await exitWritten(code);
-    });
+      })
+    );
 }

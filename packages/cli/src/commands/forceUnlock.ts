@@ -1,11 +1,11 @@
-import { ConfigFiles, DiskFiles, RecordingFiles } from '@clay/orchestrator';
+import { ConfigFiles } from '@clay/orchestrator';
 import { LockNotHere, StateBackend } from '@clay/state';
 import { Command } from 'commander';
 import { styleText } from 'node:util';
 
-import { exitWritten } from '../exit';
 import { describeError } from '../describeError';
 import { printable } from '../printable';
+import { runHere } from '../runHere';
 import { lockPlaces } from '../stateFile';
 
 interface Looked {
@@ -49,16 +49,5 @@ export function createForceUnlockCommand(): Command {
   return new Command('force-unlock')
     .description('Release the lock a run that is gone left behind')
     .argument('<id>', 'The lock id the locked state names')
-    .action(async (id: string) => {
-      const files = new RecordingFiles(new DiskFiles(process.cwd()));
-
-      let code: number;
-      try {
-        code = report(await releaseAt(lockPlaces(process.cwd(), files), id), id, files);
-      } catch (error) {
-        console.error(styleText('red', 'Error releasing the lock:'), describeError(error, files));
-        code = 1;
-      }
-      if (code !== 0) await exitWritten(code);
-    });
+    .action((id: string) => runHere('Error releasing the lock:', async ({ cwd, files }) => report(await releaseAt(lockPlaces(cwd, files), id), id, files)));
 }

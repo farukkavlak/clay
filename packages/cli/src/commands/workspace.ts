@@ -1,5 +1,5 @@
 import { emptyState, State } from '@clay/core';
-import { ConfigFiles, DiskFiles, RecordingFiles } from '@clay/orchestrator';
+import { ConfigFiles } from '@clay/orchestrator';
 import {
   checkWorkspaceName,
   currentWorkspace,
@@ -16,30 +16,13 @@ import {
 import { Command } from 'commander';
 import { styleText } from 'node:util';
 
-import { exitWritten } from '../exit';
-import { describeError } from '../describeError';
 import { stoppedAtOnce } from '../interruptible';
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
 import { releasedAfter } from '../released';
+import { runHere } from '../runHere';
 import { checkedBackend } from '../stateFile';
 
 const GIVEN = 'the command line';
-
-/** Runs `work` on the configuration in this directory, and exits 1 with what went wrong. */
-function inThisDirectory(failure: string, work: (cwd: string, files: ConfigFiles) => Promise<number>): () => Promise<void> {
-  return async () => {
-    const cwd = process.cwd();
-    const files = new RecordingFiles(new DiskFiles(cwd));
-    let code: number;
-    try {
-      code = await work(cwd, files);
-    } catch (error) {
-      console.error(styleText('red', failure), describeError(error, files));
-      code = 1;
-    }
-    if (code !== 0) await exitWritten(code);
-  };
-}
 
 /** Selects a new workspace, unless `CLAY_WORKSPACE` gave it: that holds for one command, so it leaves the selection as it was. */
 async function announceNew(cwd: string, name: string, given: string | undefined): Promise<void> {
@@ -131,20 +114,20 @@ export function createWorkspaceCommand(): Command {
     .argument('<name>', 'The name of the workspace')
     .addOption(lockTimeoutOption())
     .action((name: string, options: { lockTimeout?: number }) =>
-      inThisDirectory('Failed to make the workspace:', (cwd, files) => newWorkspace(cwd, files, checkWorkspaceName(name, GIVEN), options.lockTimeout))()
+      runHere('Failed to make the workspace:', ({ cwd, files }) => newWorkspace(cwd, files, checkWorkspaceName(name, GIVEN), options.lockTimeout))
     );
 
   command
     .command('select')
     .description('Run the commands that follow on a workspace')
     .argument('<name>', 'The name of the workspace')
-    .action((name: string) => inThisDirectory('Failed to select the workspace:', (cwd, files) => select(cwd, files, checkWorkspaceName(name, GIVEN)))());
+    .action((name: string) => runHere('Failed to select the workspace:', ({ cwd, files }) => select(cwd, files, checkWorkspaceName(name, GIVEN))));
 
   command
     .command('show')
     .description('Print the workspace commands run on')
-    .action(
-      inThisDirectory('Failed to read the workspace:', async (cwd) => {
+    .action(() =>
+      runHere('Failed to read the workspace:', async ({ cwd }) => {
         console.log(currentWorkspace(cwd, process.env));
         return 0;
       })
@@ -157,10 +140,13 @@ export function createWorkspaceCommand(): Command {
     .option('-f, --force', 'Delete it with its resources still in its state, which then no run manages')
     .addOption(lockTimeoutOption())
     .action((name: string, options: { force?: boolean; lockTimeout?: number }) =>
-      inThisDirectory('Failed to delete the workspace:', (cwd, files) => deleteWorkspace(cwd, files, checkWorkspaceName(name, GIVEN), options))()
+      runHere('Failed to delete the workspace:', ({ cwd, files }) => deleteWorkspace(cwd, files, checkWorkspaceName(name, GIVEN), options))
     );
 
-  command.command('list').description('List the workspaces, marking the one commands run on').action(inThisDirectory('Failed to list the workspaces:', list));
+  command
+    .command('list')
+    .description('List the workspaces, marking the one commands run on')
+    .action(() => runHere('Failed to list the workspaces:', ({ cwd, files }) => list(cwd, files)));
 
   return command;
 }

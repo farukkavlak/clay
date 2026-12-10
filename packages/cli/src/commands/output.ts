@@ -1,12 +1,10 @@
 import { jsonText, Output, SENSITIVE } from '@clay/core';
-import { DiskFiles, RecordingFiles } from '@clay/orchestrator';
 import { StateManager } from '@clay/state';
 import { Command } from 'commander';
 import { styleText } from 'node:util';
 
-import { exitWritten } from '../exit';
-import { describeError } from '../describeError';
 import { printable } from '../printable';
+import { runHere } from '../runHere';
 import { stateFile } from '../stateFile';
 
 /** JSON includes each type, so a script can tell a set from a list. */
@@ -31,26 +29,21 @@ export function createOutputCommand(): Command {
   command
     .description('Show output values from the current state')
     .option('--json', 'Output in JSON format')
-    .action(async (options) => {
-      const cwd = process.cwd();
-      const files = new RecordingFiles(new DiskFiles(cwd));
-
-      try {
+    .action((options) =>
+      runHere('Error reading outputs:', async ({ cwd, files }) => {
         const backend = await stateFile(cwd, files);
         if (!(await backend.exists())) {
           if (options.json) displayOutputs({}, true);
           else console.log(styleText('yellow', `No state found at ${printable(backend.location)}`));
-          return;
+          return 0;
         }
 
         const state = await new StateManager(backend).read();
 
         displayOutputs(state.outputs ?? {}, options.json);
-      } catch (error) {
-        console.error(styleText('red', 'Error reading outputs:'), describeError(error, files));
-        await exitWritten(1);
-      }
-    });
+        return 0;
+      })
+    );
 
   return command;
 }

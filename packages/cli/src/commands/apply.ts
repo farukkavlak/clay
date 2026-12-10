@@ -1,12 +1,11 @@
 import { Address, jsonText, Output, reasonOf, SENSITIVE } from '@clay/core';
-import { ConfigFiles, DiskFiles, InMemoryFiles, RecordingFiles, RunEvent } from '@clay/orchestrator';
+import { ConfigFiles, InMemoryFiles, RecordingFiles, RunEvent } from '@clay/orchestrator';
 import { changedOutside, parsePlanFile, Plan, PlanAction, PlanFile, VariableInput } from '@clay/planner';
 import { currentWorkspace, StateManager } from '@clay/state';
 import { Argument, Command } from 'commander';
 import fs from 'node:fs/promises';
 import { styleText } from 'node:util';
 
-import { exitWritten } from '../exit';
 import { confirm } from '../confirm';
 import { newOrchestrator } from '../engine';
 import { describeError } from '../describeError';
@@ -21,6 +20,7 @@ import { refreshOption } from '../refreshOption';
 import { givenFiles } from '../givenFiles';
 import { givenInputs, varFlagOf, varOptions } from '../varOptions';
 import { releasedAfter } from '../released';
+import { runHere } from '../runHere';
 import { inWorkspace, selectedState } from '../stateFile';
 
 /** Counts as the plan summary does: a replace is one add and one destroy. */
@@ -222,17 +222,12 @@ export function createApplyCommand() {
     .addOption(varOption)
     .addOption(varFileOption)
     .addArgument(new Argument('[plan-file]', 'Plan file to apply (optional)').argParser(fileName('plan-file')))
-    .action(async (planFileArg: string | undefined, options) => {
-      const cwd = process.cwd();
-      const recording = new RecordingFiles(new DiskFiles(cwd));
-      let files: ConfigFiles = recording;
-      let code: number;
-
-      try {
+    .action((planFileArg: string | undefined, options) =>
+      runHere('Apply failed:', async ({ cwd, files, showWith }) => {
         if (planFileArg === undefined) {
           const variables = await givenInputs(cwd, options);
-          files = givenFiles(recording, variables);
-          code = await applyFromDisk(cwd, recording, {
+          showWith(givenFiles(files, variables));
+          return applyFromDisk(cwd, files, {
             yes: options.yes ?? false,
             refresh: options.refresh ?? true,
             destroy: false,
@@ -240,21 +235,17 @@ export function createApplyCommand() {
             lockTimeout: options.lockTimeout,
             variables,
           });
-        } else {
-          // The saved plan already chose whether to refresh.
-          if (options.refresh !== undefined) throw new Error('--refresh is for a plan: a saved plan is applied as it was made');
-          const varFlag = varFlagOf(options);
-          if (varFlag) throw new Error(`${varFlag} is for a plan: a saved plan is applied with the values it was made with`);
-          const planData = await readPlanFile(planFileArg, files);
-
-          const planFiles = new InMemoryFiles(planData.files);
-          files = givenFiles(planFiles, planData.variables);
-          code = await executeApplyFromPlan(cwd, planData, planFiles, { parallelism: options.parallelism, lockTimeout: options.lockTimeout });
         }
-      } catch (error: unknown) {
-        console.error(styleText('red', 'Apply failed:'), describeError(error, files));
-        code = 1;
-      }
-      if (code !== 0) await exitWritten(code);
-    });
+
+        // The saved plan already chose whether to refresh.
+        if (options.refresh !== undefined) throw new Error('--refresh is for a plan: a saved plan is applied as it was made');
+        const varFlag = varFlagOf(options);
+        if (varFlag) throw new Error(`${varFlag} is for a plan: a saved plan is applied with the values it was made with`);
+        const planData = await readPlanFile(planFileArg, files);
+
+        const planFiles = new InMemoryFiles(planData.files);
+        showWith(givenFiles(planFiles, planData.variables));
+        return executeApplyFromPlan(cwd, planData, planFiles, { parallelism: options.parallelism, lockTimeout: options.lockTimeout });
+      })
+    );
 }
