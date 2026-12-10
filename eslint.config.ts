@@ -97,6 +97,12 @@ export default [
     rules: { 'max-lines': ['error', { max: 350, skipBlankLines: true, skipComments: true }] },
   },
   {
+    // A field assigned once is readonly. The rule needs the types, which slows lint, so it reads only the code the packages ship.
+    files: ['packages/*/src/**/*.ts', 'providers/*/src/**/*.ts'],
+    languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: __dirname } },
+    rules: { '@typescript-eslint/prefer-readonly': 'error' },
+  },
+  {
     files: ['packages/cli/src/**/*.ts'],
     ignores: ['packages/cli/src/exit.ts'],
     rules: {

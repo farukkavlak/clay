@@ -22,12 +22,12 @@ interface EveryRead {
 
 export class ModuleOutputResolver {
   /** Built from every instance, so a value built for each reader would make n readers of n instances take n². */
-  private everyReads = new Map<string, EveryRead>();
+  private readonly everyReads = new Map<string, EveryRead>();
 
   constructor(
-    private scopeManager: ScopeManager,
-    private modules: ModuleInstances,
-    private versions: Versions
+    private readonly scopeManager: ScopeManager,
+    private readonly modules: ModuleInstances,
+    private readonly versions: Versions
   ) {}
 
   /** Returns the output and the steps still to take into it, the whole instance where the reference names no output, or every instance where it names no instance. */

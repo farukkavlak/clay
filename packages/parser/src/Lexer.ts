@@ -23,21 +23,21 @@ export class Lexer {
   private line: number = 1;
   private column: number = 1;
   private modes: Mode[] = [];
-  private input: string;
+  private readonly input: string;
 
   // A block comment ends at its first `*/`, as HCL's does, so one inside another closes both.
-  private skip = /\s+|#[^\n]*|\/\/[^\n]*|\/\*[\s\S]*?\*\//y;
+  private readonly skip = /\s+|#[^\n]*|\/\/[^\n]*|\/\*[\s\S]*?\*\//y;
 
   // `\"` and `$${` stay raw text; the parser decodes them. A line break ends the match, so a quoted string must close on its line.
-  private literal = /(?:[^"\\$\n]|\\[^\n]|\$\$\{|\$(?!\{))+/y;
+  private readonly literal = /(?:[^"\\$\n]|\\[^\n]|\$\$\{|\$(?!\{))+/y;
 
   // One line at a time, so each line can be checked for the closing name.
-  private heredocText = /(?:[^\n$]|\$\$\{|\$(?!\{))*\n?/y;
+  private readonly heredocText = /(?:[^\n$]|\$\$\{|\$(?!\{))*\n?/y;
 
-  private heredoc = /<<(-?)([A-Z_a-z][\w-]*)\n/y;
+  private readonly heredoc = /<<(-?)([A-Z_a-z][\w-]*)\n/y;
 
   // Boolean and Null sit before Identifier, or true, false and null would lex as identifiers.
-  private specs: TokenSpec[] = [
+  private readonly specs: TokenSpec[] = [
     { type: TokenType.Boolean, regex: /(true|false)(?![\w-])/y },
     { type: TokenType.Null, regex: /null(?![\w-])/y },
     { type: TokenType.Identifier, regex: /[A-Z_a-z][\w-]*/y },
@@ -77,7 +77,7 @@ export class Lexer {
   // Git may check out CRLF line endings, which must not change a heredoc's value.
   constructor(
     input: string,
-    private file: string
+    private readonly file: string
   ) {
     this.input = input.replaceAll('\r\n', '\n');
   }

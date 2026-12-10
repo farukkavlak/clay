@@ -81,14 +81,14 @@ const inside = (module: ModuleAddress, scope: string) => {
 };
 
 export class DependencyGraphBuilder {
-  private references = new Map<string, ReferencePlace>();
+  private readonly references = new Map<string, ReferencePlace>();
   private outputs = new Map<string, string[]>();
 
   constructor(
-    private scanner: ReferenceScanner,
-    private instances: Instances,
-    private modules: ModuleInstances,
-    private providers: ProviderRegistry
+    private readonly scanner: ReferenceScanner,
+    private readonly instances: Instances,
+    private readonly modules: ModuleInstances,
+    private readonly providers: ProviderRegistry
   ) {}
 
   buildExecutionGraph(loadedResources: LoadedResource[], loadedModules: LoadedModule[]): Graph<GraphNode> {

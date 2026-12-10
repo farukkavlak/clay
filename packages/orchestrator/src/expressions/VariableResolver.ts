@@ -12,8 +12,8 @@ import { unknownOf, UnresolvedReferenceError } from './UnresolvedReferenceError'
 
 export class VariableResolver {
   constructor(
-    private scopeManager: ScopeManager,
-    private referenceResolver: RuleReader & { resolveValue: (value: AttributeValue, state: State, context?: Context) => Value }
+    private readonly scopeManager: ScopeManager,
+    private readonly referenceResolver: RuleReader & { resolveValue: (value: AttributeValue, state: State, context?: Context) => Value }
   ) {}
 
   resolve(reference: VariableReference, context: Context, state: State): Value {

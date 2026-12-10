@@ -42,12 +42,12 @@ export function groupBy(actions: PlanAction[], key: (address: Address) => string
 /** Works out each block again at apply, after what it reads has run, and holds it to the plan. */
 export class ApplyVisitor {
   constructor(
-    private scopeManager: ScopeManager,
-    private resolver: ReferenceResolver,
-    private instances: Instances,
-    private modules: ModuleInstances,
-    private reader: DataSourceReader,
-    private providers: ProviderInstances
+    private readonly scopeManager: ScopeManager,
+    private readonly resolver: ReferenceResolver,
+    private readonly instances: Instances,
+    private readonly modules: ModuleInstances,
+    private readonly reader: DataSourceReader,
+    private readonly providers: ProviderInstances
   ) {}
 
   /** Gives the actions of a resource block, checked; the other kinds are resolved or read. */

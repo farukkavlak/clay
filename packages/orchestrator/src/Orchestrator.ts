@@ -75,11 +75,11 @@ function checkSameState(state: State, saved: Plan): void {
 
 export class Orchestrator {
   constructor(
-    private stateManager: StateManager,
-    private providers: ProviderRegistry,
-    private provisioners: ProvisionerRegistry,
-    private newRun: (limit: Limit, workspace: string | undefined) => Run,
-    private workspace: string
+    private readonly stateManager: StateManager,
+    private readonly providers: ProviderRegistry,
+    private readonly provisioners: ProvisionerRegistry,
+    private readonly newRun: (limit: Limit, workspace: string | undefined) => Run,
+    private readonly workspace: string
   ) {}
 
   static create(stateManager: StateManager, files: ConfigFiles, workspace: string = DEFAULT_WORKSPACE): Orchestrator {

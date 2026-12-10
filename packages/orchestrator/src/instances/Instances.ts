@@ -15,11 +15,11 @@ export function repetitionOfKey(key: InstanceKey | undefined): Repetition | unde
  * Repetition is stored per block, keys and values per block in one module instance, since each module instance reads its own count or for_each.
  */
 export class Instances {
-  private repetitions = new Map<string, Repetition>();
-  private keys = new Map<string, InstanceKey[]>();
+  private readonly repetitions = new Map<string, Repetition>();
+  private readonly keys = new Map<string, InstanceKey[]>();
   /** The keys again, so a key is looked up without walking every instance. */
-  private keySets = new Map<string, Set<InstanceKey>>();
-  private values = new Map<string, Map<string, Value>>();
+  private readonly keySets = new Map<string, Set<InstanceKey>>();
+  private readonly values = new Map<string, Map<string, Value>>();
 
   declare(block: string, repetition: Repetition): void {
     this.repetitions.set(block, repetition);

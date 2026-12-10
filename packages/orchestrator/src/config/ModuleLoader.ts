@@ -71,11 +71,11 @@ function checkRootOnly({ name }: ModuleBlock, moduleProgram: Statement[]): void 
 
 export class ModuleLoader {
   // One load sees one version of a directory, however many blocks call its module.
-  private contents = new Map<string, ModuleFile[]>();
+  private readonly contents = new Map<string, ModuleFile[]>();
 
   constructor(
-    private files: ConfigFiles,
-    private scopeManager: ScopeManager
+    private readonly files: ConfigFiles,
+    private readonly scopeManager: ScopeManager
   ) {}
 
   async loadModuleTree({ inputs = [], unset }: RootValues = {}, part: Part = 'all'): Promise<Loaded & { root: Statement[] }> {

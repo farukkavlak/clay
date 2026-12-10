@@ -95,8 +95,8 @@ function valuesOf(schema: Schema, { config, sensitive }: { config: Record<string
 
 export class ResourcePlanner {
   constructor(
-    private providers: ProviderInstances,
-    private limit: Limit
+    private readonly providers: ProviderInstances,
+    private readonly limit: Limit
   ) {}
 
   /**

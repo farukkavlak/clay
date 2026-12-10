@@ -50,7 +50,7 @@ export function rootPackages(files: ConfigFiles): NamedPackage[] {
 }
 
 export class DiskFiles implements ConfigFiles {
-  constructor(private rootDir: string) {}
+  constructor(private readonly rootDir: string) {}
 
   read(file: string): string | undefined {
     try {
@@ -80,7 +80,7 @@ export class DiskFiles implements ConfigFiles {
 }
 
 export class InMemoryFiles implements ConfigFiles {
-  constructor(private files: Record<string, string>) {}
+  constructor(private readonly files: Record<string, string>) {}
 
   read(file: string): string | undefined {
     return this.files[file];
@@ -96,9 +96,9 @@ export class InMemoryFiles implements ConfigFiles {
 /** Reads each file and lists each directory once, so a run and its errors see one version; a saved plan carries the files, and its listings follow from them. */
 export class RecordingFiles implements ConfigFiles {
   private files: Record<string, string> = {};
-  private listings = new Map<string, string[]>();
+  private readonly listings = new Map<string, string[]>();
 
-  constructor(private source: ConfigFiles) {}
+  constructor(private readonly source: ConfigFiles) {}
 
   read(file: string): string | undefined {
     if (Object.hasOwn(this.files, file)) return this.files[file];

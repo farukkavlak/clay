@@ -23,12 +23,12 @@ function remarked(values: Record<string, Value>, given: Record<string, Value>): 
 /** Asks a data source's provider for what it reads, and keeps it where references find it. */
 export class DataSourceReader {
   constructor(
-    private providers: ProviderInstances,
+    private readonly providers: ProviderInstances,
     // Loaded with the configuration, before any data source is read.
-    private dataSchemas: SchemaTable,
-    private dataSources: Map<string, Record<string, Value>>,
-    private versions: Versions,
-    private limit: Limit
+    private readonly dataSchemas: SchemaTable,
+    private readonly dataSources: Map<string, Record<string, Value>>,
+    private readonly versions: Versions,
+    private readonly limit: Limit
   ) {}
 
   async read({ block: stmt, alias }: DataNode, inputs: Record<string, Value>, at: DataAddress): Promise<Record<string, Value>> {

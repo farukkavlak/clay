@@ -36,7 +36,7 @@ function keyedByValue(path: Step[], repetition: Repetition | undefined): boolean
 }
 
 export class ReferenceScanner {
-  constructor(private modules: ModuleInstances) {}
+  constructor(private readonly modules: ModuleInstances) {}
 
   referencesIn(value: unknown, context: Context): Reference[] {
     const references: Reference[] = [];

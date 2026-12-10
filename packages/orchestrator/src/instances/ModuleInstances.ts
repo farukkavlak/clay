@@ -18,12 +18,12 @@ function indexesOrLater(count: number | undefined): InstanceKey[] | typeof LATER
 
 /** Each module has one instance per instance of its caller, or one per key its call gives there. */
 export class ModuleInstances {
-  private repetitions = new Map<string, Repetition>();
-  private instances = new Map<string, ModuleAddress[]>();
-  private keys = new Map<string, InstanceKey[]>();
+  private readonly repetitions = new Map<string, Repetition>();
+  private readonly instances = new Map<string, ModuleAddress[]>();
+  private readonly keys = new Map<string, InstanceKey[]>();
   /** The keys again, so a key is looked up without walking every instance. */
-  private keySets = new Map<string, Set<InstanceKey>>();
-  private values = new Map<string, Map<string, Value>>();
+  private readonly keySets = new Map<string, Set<InstanceKey>>();
+  private readonly values = new Map<string, Map<string, Value>>();
 
   declare(module: ModuleAddress, repetition: Repetition): void {
     this.repetitions.set(module.toString(), repetition);

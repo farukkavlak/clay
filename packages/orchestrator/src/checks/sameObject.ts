@@ -169,7 +169,7 @@ export class SameObjects {
   private readonly identify: Identify;
   private going = new Map<Record<string, unknown>, Going>();
   /** What each object being made or changed in this run is, by key, before it reaches the state. */
-  private claimed = new Map<string, string>();
+  private readonly claimed = new Map<string, string>();
   /** Built at the first claim, so each claim looks its thing up instead of going over every object again. */
   private held?: Promise<HeldIndex>;
 

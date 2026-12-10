@@ -19,12 +19,12 @@ export interface LoadedConfig {
 
 export class ConfigLoader {
   constructor(
-    private moduleLoader: ModuleLoader,
-    private schemaLoader: SchemaLoader,
-    private resolver: ReferenceResolver,
-    private providers: ProviderRegistry,
-    private instances: Instances,
-    private modules: ModuleInstances
+    private readonly moduleLoader: ModuleLoader,
+    private readonly schemaLoader: SchemaLoader,
+    private readonly resolver: ReferenceResolver,
+    private readonly providers: ProviderRegistry,
+    private readonly instances: Instances,
+    private readonly modules: ModuleInstances
   ) {}
 
   async load(values?: RootValues, part?: Part): Promise<LoadedConfig> {

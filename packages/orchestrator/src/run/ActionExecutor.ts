@@ -91,13 +91,13 @@ export interface Running {
 
 export class ActionExecutor {
   constructor(
-    private providers: ProviderInstances,
-    private provisioners: ProvisionerRunner,
-    private resolver: ReferenceResolver,
-    private planner: ResourcePlanner,
-    private sameObjects: SameObjects,
-    private versions: Versions,
-    private limit: Limit
+    private readonly providers: ProviderInstances,
+    private readonly provisioners: ProvisionerRunner,
+    private readonly resolver: ReferenceResolver,
+    private readonly planner: ResourcePlanner,
+    private readonly sameObjects: SameObjects,
+    private readonly versions: Versions,
+    private readonly limit: Limit
   ) {}
 
   /** Before the run, so a create onto an object the run will destroy is refused. */

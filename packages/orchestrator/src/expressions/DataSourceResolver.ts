@@ -19,14 +19,14 @@ interface EveryRead {
 
 export class DataSourceResolver {
   /** Built from every instance, so a value built for each reader would make n readers of n instances take n². */
-  private everyReads = new Map<string, EveryRead>();
+  private readonly everyReads = new Map<string, EveryRead>();
 
   constructor(
-    private dataSources: Map<string, Record<string, Value>>,
+    private readonly dataSources: Map<string, Record<string, Value>>,
     // Loaded with the configuration, before any data source is read.
-    private dataSchemas: SchemaTable,
-    private instances: Instances,
-    private versions: Versions
+    private readonly dataSchemas: SchemaTable,
+    private readonly instances: Instances,
+    private readonly versions: Versions
   ) {}
 
   /** Returns the attribute and the steps still to take into it, the whole instance where the reference names no attribute, or every instance where it names no instance. */

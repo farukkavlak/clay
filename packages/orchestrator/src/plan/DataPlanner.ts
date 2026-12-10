@@ -23,12 +23,12 @@ export interface DataRead {
 /** Reads each data source at plan, or leaves it to the apply where what it reads changes. */
 export class DataPlanner {
   constructor(
-    private graphBuilder: DependencyGraphBuilder,
-    private instances: Instances,
-    private modules: ModuleInstances,
-    private planned: Planned,
-    private reader: DataSourceReader,
-    private reads: PlanReader
+    private readonly graphBuilder: DependencyGraphBuilder,
+    private readonly instances: Instances,
+    private readonly modules: ModuleInstances,
+    private readonly planned: Planned,
+    private readonly reader: DataSourceReader,
+    private readonly reads: PlanReader
   ) {}
 
   /** Each module instance reads its own, and waits for the apply on its own. A check reads none. */

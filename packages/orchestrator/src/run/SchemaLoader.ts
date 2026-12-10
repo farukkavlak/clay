@@ -22,10 +22,10 @@ function firstOfEach<T>(items: T[], keyOf: (item: T) => string): T[] {
 /** Asks each provider and provisioner for the schemas a run's blocks need, and checks each block's names against its schema. */
 export class SchemaLoader {
   constructor(
-    private schemas: Schemas,
-    private providers: ProviderRegistry,
-    private provisioners: ProvisionerRegistry,
-    private limit: Limit
+    private readonly schemas: Schemas,
+    private readonly providers: ProviderRegistry,
+    private readonly provisioners: ProvisionerRegistry,
+    private readonly limit: Limit
   ) {}
 
   /** Loaded before any value is resolved, since resolving needs the schema's types. */

@@ -87,10 +87,10 @@ function fromSchema(schema: Schema, every: Repetition | undefined, attribute: st
 /** Types and declared marks for references read as written, before any instance exists. */
 export class WrittenTypes {
   constructor(
-    private scopeManager: ScopeManager,
-    private schemas: Schemas,
-    private instances: Instances,
-    private modules: ModuleInstances
+    private readonly scopeManager: ScopeManager,
+    private readonly schemas: Schemas,
+    private readonly instances: Instances,
+    private readonly modules: ModuleInstances
   ) {}
 
   typeOf(reference: Unread, where: Context, position: Position): Written {

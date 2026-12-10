@@ -80,19 +80,19 @@ export class DesiredStateBuilder {
   private refresh?: Refresh;
 
   constructor(
-    private scopeManager: ScopeManager,
-    private resolver: ReferenceResolver,
-    private graphBuilder: DependencyGraphBuilder,
-    private instances: Instances,
-    private modules: ModuleInstances,
-    private planned: Planned,
-    private resourcePlanner: ResourcePlanner,
-    private provisioning: Provisioning,
-    private data: DataPlanner,
-    private reads: PlanReader,
-    private versions: Versions,
-    private providers: ProviderInstances,
-    private schemas: SchemaTable
+    private readonly scopeManager: ScopeManager,
+    private readonly resolver: ReferenceResolver,
+    private readonly graphBuilder: DependencyGraphBuilder,
+    private readonly instances: Instances,
+    private readonly modules: ModuleInstances,
+    private readonly planned: Planned,
+    private readonly resourcePlanner: ResourcePlanner,
+    private readonly provisioning: Provisioning,
+    private readonly data: DataPlanner,
+    private readonly reads: PlanReader,
+    private readonly versions: Versions,
+    private readonly providers: ProviderInstances,
+    private readonly schemas: SchemaTable
   ) {}
 
   /** The blocks that say it, and every block they read, through any others. A module's block is one for all its instances. */

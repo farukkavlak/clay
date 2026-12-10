@@ -84,23 +84,23 @@ type OwnReference = Extract<ParsedReference, { kind: 'count' | 'each' | 'path' |
 const isOwn = (reference: ParsedReference): reference is OwnReference => ['count', 'each', 'path', 'clay'].includes(reference.kind);
 
 export class ReferenceResolver {
-  private scopeManager: ScopeManager;
-  private instances: Instances;
-  private planned: Planned;
-  private modules: ModuleInstances;
-  private variables: VariableResolver;
-  private dataSources: DataSourceResolver;
-  private moduleOutputs: ModuleOutputResolver;
-  private resources: ResourceResolver;
-  private written: WrittenTypes;
-  private fors: ForResolver;
-  private operations: OperationResolver;
-  private templates: TemplateResolver;
-  private indexes: IndexReader;
+  private readonly scopeManager: ScopeManager;
+  private readonly instances: Instances;
+  private readonly planned: Planned;
+  private readonly modules: ModuleInstances;
+  private readonly variables: VariableResolver;
+  private readonly dataSources: DataSourceResolver;
+  private readonly moduleOutputs: ModuleOutputResolver;
+  private readonly resources: ResourceResolver;
+  private readonly written: WrittenTypes;
+  private readonly fors: ForResolver;
+  private readonly operations: OperationResolver;
+  private readonly templates: TemplateResolver;
+  private readonly indexes: IndexReader;
   /** Read once however many read it, by its value as parsed, which one load makes and no other shares. */
-  private writtenLocals = new WeakMap<AttributeValue, Value>();
+  private readonly writtenLocals = new WeakMap<AttributeValue, Value>();
   /** As held by an instance, by its value as parsed, the same way. */
-  private writtenValues = new WeakMap<AttributeValue, Value>();
+  private readonly writtenValues = new WeakMap<AttributeValue, Value>();
 
   constructor(
     scopeManager: ScopeManager,
@@ -109,10 +109,10 @@ export class ReferenceResolver {
     instances: Instances,
     modules: ModuleInstances,
     planned: Planned,
-    private keys: InstanceKeys,
+    private readonly keys: InstanceKeys,
     versions: Versions,
     /** Unset in a check, which holds for every workspace. */
-    private workspace: string | undefined
+    private readonly workspace: string | undefined
   ) {
     this.scopeManager = scopeManager;
     this.instances = instances;

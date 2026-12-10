@@ -37,10 +37,10 @@ function checkProvider(provider: Provider): void {
  * valid. Each run makes its own instances to configure and work with.
  */
 export class ProviderRegistry {
-  private providers: Map<string, Provider> = new Map();
-  private readers: Map<string, Provider> = new Map();
-  private named: Map<string, Provider> = new Map();
-  private factories: Map<string, () => Provider> = new Map();
+  private readonly providers: Map<string, Provider> = new Map();
+  private readonly readers: Map<string, Provider> = new Map();
+  private readonly named: Map<string, Provider> = new Map();
+  private readonly factories: Map<string, () => Provider> = new Map();
 
   /** Everything is checked before anything is kept, so a provider refused leaves no type of it behind. */
   register(create: () => Provider, name?: string): void {

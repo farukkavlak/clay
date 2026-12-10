@@ -29,8 +29,8 @@ function orLater<T>(parse: (value: Value) => T): (value: Value) => T | undefined
 /** Reads values for a plan, where a value only the apply knows reads as unknown. */
 export class PlanReader {
   constructor(
-    private resolver: ReferenceResolver,
-    private instances: Instances
+    private readonly resolver: ReferenceResolver,
+    private readonly instances: Instances
   ) {}
 
   resolveOrUnknown(value: AttributeValue, state: State, context: Context): Value {

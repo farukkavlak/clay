@@ -3,7 +3,7 @@ import { Provisioner, Schema } from '@clay/provider';
 import { checkProvisionerSchema } from './providerResult';
 
 export class ProvisionerRegistry {
-  private provisioners: Map<string, Provisioner> = new Map();
+  private readonly provisioners: Map<string, Provisioner> = new Map();
 
   register(provisioner: Provisioner): void {
     if (this.provisioners.has(provisioner.type)) throw new Error(`Provisioner "${provisioner.type}" already registered`);

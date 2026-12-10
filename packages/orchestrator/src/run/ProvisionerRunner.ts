@@ -29,8 +29,8 @@ function goesOn(error: ProvisionerFailed): string {
 /** Runs a block's provisioners on the object an action makes, and keeps those that run before it is destroyed. */
 export class ProvisionerRunner {
   constructor(
-    private provisioning: Provisioning,
-    private resolver: ReferenceResolver
+    private readonly provisioning: Provisioning,
+    private readonly resolver: ReferenceResolver
   ) {}
 
   /**

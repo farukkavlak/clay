@@ -50,7 +50,7 @@ interface MapEntryKey {
 /** Reads a value: a literal, a reference, a call, an operation, a string, a list, a map or a for. */
 export class ExpressionParser {
   /** Names bound by enclosing for expressions, innermost last. */
-  private bound: string[] = [];
+  private readonly bound: string[] = [];
   private readonly named: Token[] = [];
   /** The first token of the call argument being read. */
   private argumentStart: Token | undefined;

@@ -38,10 +38,10 @@ const isFailure = (event: RunEvent) => event.type === 'failed';
 /** State is written whole before the first action and after the last; each action in between records its own address, so a killed run loses nothing done before it. */
 export class PlanRunner {
   constructor(
-    private stateManager: StateManager,
-    private executor: ActionExecutor,
-    private visitor: ApplyVisitor,
-    private instances: Instances
+    private readonly stateManager: StateManager,
+    private readonly executor: ActionExecutor,
+    private readonly visitor: ApplyVisitor,
+    private readonly instances: Instances
   ) {}
 
   async *run(saved: Approved, config: LoadedConfig, graph: Graph<GraphNode>, state: State, pace: Pace): AsyncGenerator<RunEvent> {

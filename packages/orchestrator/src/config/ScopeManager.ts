@@ -31,16 +31,16 @@ const named = (scope: string) => scope || 'the root module';
 
 /** Variables per module, since each instance reads the same values; locals and outputs per instance, since each has its own. */
 export class ScopeManager {
-  private variables: Map<string, Map<string, VariableValue>> = new Map();
-  private outputs: Map<string, Map<string, Value>> = new Map();
-  private declaredLocals: Map<string, Map<string, LocalBlock>> = new Map();
-  private locals: Map<string, Map<string, Value>> = new Map();
-  private declaredOutputs: Map<string, { types: ReadonlyMap<string, Type>; blocks: ReadonlyMap<string, OutputBlock> }> = new Map();
-  private declaredBlocks: Map<string, DeclaredBlock> = new Map();
-  private declaredCalls: Map<string, DeclaredBlock<ModuleBlock>> = new Map();
-  private directories: Map<string, string> = new Map();
+  private readonly variables: Map<string, Map<string, VariableValue>> = new Map();
+  private readonly outputs: Map<string, Map<string, Value>> = new Map();
+  private readonly declaredLocals: Map<string, Map<string, LocalBlock>> = new Map();
+  private readonly locals: Map<string, Map<string, Value>> = new Map();
+  private readonly declaredOutputs: Map<string, { types: ReadonlyMap<string, Type>; blocks: ReadonlyMap<string, OutputBlock> }> = new Map();
+  private readonly declaredBlocks: Map<string, DeclaredBlock> = new Map();
+  private readonly declaredCalls: Map<string, DeclaredBlock<ModuleBlock>> = new Map();
+  private readonly directories: Map<string, string> = new Map();
 
-  constructor(private versions: Versions) {}
+  constructor(private readonly versions: Versions) {}
 
   setVariable(scope: string, name: string, value: VariableValue): void {
     if (!this.variables.has(scope)) this.variables.set(scope, new Map());

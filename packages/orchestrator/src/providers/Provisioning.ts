@@ -33,8 +33,8 @@ export class ProvisionerFailed extends Error {}
 /** Checks what a provisioner block gives, at plan with what is known and at apply with every value, and runs it on an object once it is made. */
 export class Provisioning {
   constructor(
-    private provisioners: ProvisionerRegistry,
-    private limit: Limit
+    private readonly provisioners: ProvisionerRegistry,
+    private readonly limit: Limit
   ) {}
 
   /** `declaration` names the resource block it is written in. A problem is placed where it is written. */

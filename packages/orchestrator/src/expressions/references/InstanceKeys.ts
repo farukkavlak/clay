@@ -15,8 +15,8 @@ function check(spelled: string, key: InstanceKey, keys: InstanceKey[] | undefine
 /** Refuses a key the block's count or for_each does not make, since an instance not made yet would read as unknown, not missing. */
 export class InstanceKeys {
   constructor(
-    private instances: Instances,
-    private modules: ModuleInstances
+    private readonly instances: Instances,
+    private readonly modules: ModuleInstances
   ) {}
 
   /** Where the key is read, so one in a result a condition does not pick, or in the body of a for over nothing, is not refused. */

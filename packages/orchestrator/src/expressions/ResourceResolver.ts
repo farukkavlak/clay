@@ -52,15 +52,15 @@ function notFound(spelled: string, address: Address): string {
 
 export class ResourceResolver {
   /** A read types the whole attribute, so a value read for each of its keys would be typed again for each. */
-  private reads = new WeakMap<object, InstanceRead>();
+  private readonly reads = new WeakMap<object, InstanceRead>();
   /** Built from every instance, so a value built for each reader would make n readers of n instances take n². */
-  private everyReads = new Map<string, EveryRead>();
+  private readonly everyReads = new Map<string, EveryRead>();
 
   constructor(
-    private instances: Instances,
-    private planned: Planned,
-    private schemas: SchemaTable,
-    private versions: Versions
+    private readonly instances: Instances,
+    private readonly planned: Planned,
+    private readonly schemas: SchemaTable,
+    private readonly versions: Versions
   ) {}
 
   /** Returns the attribute and the steps still to take into it, the whole instance where the reference names no attribute, or every instance where it names no instance. */

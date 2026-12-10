@@ -27,12 +27,12 @@ import { Schemas } from '../providers/Schemas';
 /** Checks every value once as written, so a block is checked even when it makes no instance. */
 export class WrittenCheck {
   constructor(
-    private resolver: ReferenceResolver,
-    private scopeManager: ScopeManager,
-    private schemas: Schemas,
-    private providers: ProviderRegistry,
-    private provisioners: ProvisionerRegistry,
-    private limit: Limit
+    private readonly resolver: ReferenceResolver,
+    private readonly scopeManager: ScopeManager,
+    private readonly schemas: Schemas,
+    private readonly providers: ProviderRegistry,
+    private readonly provisioners: ProvisionerRegistry,
+    private readonly limit: Limit
   ) {}
 
   /** Runs after names are checked, so each has a type in its schema. */
