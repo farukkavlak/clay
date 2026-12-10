@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { Address, inAddressOrder, isModulePath, ModuleAddress, parseDataAddress, parseMovable } from '../src/index';
+import { Address, inAddressOrder, isModulePath, ModuleAddress, parseMovable } from '../src/index';
 
 describe('Address', () => {
   describe('toString', () => {
@@ -188,46 +188,6 @@ describe('Address', () => {
       app.child('db');
 
       expect(app.toString()).toBe('module.app');
-    });
-  });
-
-  describe('parseDataAddress', () => {
-    it('reads a data source at the root', () => {
-      const { module, type, name } = parseDataAddress('data.local_file.f');
-
-      expect([module.toString(), type, name]).toEqual(['', 'local_file', 'f']);
-    });
-
-    it('reads the module instance a data source is in', () => {
-      const { module, type, name } = parseDataAddress('module.app[0].module.db["x.y"].data.local_file.f');
-
-      expect([module.toString(), type, name]).toEqual(['module.app[0].module.db["x.y"]', 'local_file', 'f']);
-    });
-
-    it.each([
-      ['an index', 'data.local_file.f[1]', 1],
-      ['a key', 'data.local_file.f["a.b"]', 'a.b'],
-      ['no index or key', 'data.local_file.f', undefined],
-    ])('reads %s after the name as the instance', (_, written, key) => {
-      expect(parseDataAddress(written).key).toBe(key);
-    });
-
-    it.each([
-      ['no name', 'data.local_file'],
-      ['a part after the name', 'data.local_file.f.content'],
-      ['a first word other than data', 'module.app.x.local_file.f'],
-      ['a key after data', 'data[0].local_file.f'],
-      ['a key after the type', 'data.local_file[0].f'],
-    ])('refuses %s', (_, written) => {
-      expect(() => parseDataAddress(written)).toThrow(`Invalid address "${written}": a data source is named data, its type and its name`);
-    });
-
-    it.each([
-      ['data.local_file.a b', '"a b" is not a name: a name starts with a letter or underscore, then letters, digits, underscores and dashes'],
-      ['data.count.f', '"count" cannot be a type: a reference reads "count." as something else'],
-      ['module.a-b c.data.local_file.f', '"a-b c" is not a name: a name starts with a letter or underscore, then letters, digits, underscores and dashes'],
-    ])('refuses %s, which no configuration can spell', (input, reason) => {
-      expect(() => parseDataAddress(input)).toThrow(`Invalid address "${input}": ${reason}`);
     });
   });
 

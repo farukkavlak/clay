@@ -76,14 +76,14 @@ export class ModuleAddress {
 
 const KEY_FORM = 'a key is a whole number or a quoted string, as in [0] or ["name"]';
 
-type Refuse = (reason: string) => never;
+export type Refuse = (reason: string) => never;
 
 function checkName(name: string, refuse: Refuse): void {
   if (!isName(name)) refuse(`"${name}" is not a name: a name ${NAME_RULE}`);
 }
 
 /** A configuration spells each part as a name, so an address with any other could never be planned. */
-function checkNames(module: ModuleAddress, type: string, name: string, refuse: Refuse): void {
+export function checkNames(module: ModuleAddress, type: string, name: string, refuse: Refuse): void {
   for (const step of module.path) checkName(step.name, refuse);
   if (!isName(type)) refuse(`"${type}" is not a type: a type ${NAME_RULE}`);
   if (RESERVED_TYPES.has(type)) refuse(`"${type}" cannot be a type: a reference reads "${type}." as something else`);
@@ -93,7 +93,7 @@ function checkNames(module: ModuleAddress, type: string, name: string, refuse: R
 /** Thrown where text is not an address, so a check can tell a refusal from a bug. */
 class AddressError extends Error {}
 
-function invalid(input: string): Refuse {
+export function invalid(input: string): Refuse {
   return (reason) => {
     throw new AddressError(`Invalid address "${input}": ${reason}`);
   };
@@ -151,7 +151,7 @@ function readSegment(text: string, at: number, refuse: Refuse): { segment: Segme
   return { segment: { name, key: readKey(text.slice(end, close), refuse) }, next: close + 1 };
 }
 
-function readSegments(text: string, refuse: Refuse): Segment[] {
+export function readSegments(text: string, refuse: Refuse): Segment[] {
   const segments: Segment[] = [];
 
   for (let at = 0; at <= text.length; ) {
@@ -163,7 +163,7 @@ function readSegments(text: string, refuse: Refuse): Segment[] {
   return segments;
 }
 
-function readModules(segments: Segment[], refuse: Refuse): { module: ModuleAddress; rest: Segment[] } {
+export function readModules(segments: Segment[], refuse: Refuse): { module: ModuleAddress; rest: Segment[] } {
   const path: ModuleStep[] = [];
   let read = 0;
 
@@ -173,18 +173,6 @@ function readModules(segments: Segment[], refuse: Refuse): { module: ModuleAddre
   }
 
   return { module: new ModuleAddress(path), rest: segments.slice(read) };
-}
-
-/** `module.m[0].data.local_file.f`, as a plan names a data source. A caller's `refuse` says why one is not, in its own words. */
-export function parseDataAddress(input: string, refuse: Refuse = invalid(input)): { module: ModuleAddress; type: string; name: string; key?: InstanceKey } {
-  const { module, rest } = readModules(readSegments(input, refuse), refuse);
-  const [data, type, name] = rest;
-
-  // Only the name takes an index or a key, as `data.local_file.f[0]`.
-  if (rest.length !== 3 || data.name !== 'data' || data.key !== undefined || type.key !== undefined) refuse('a data source is named data, its type and its name');
-  checkNames(module, type.name, name.name, refuse);
-
-  return { module, type: type.name, name: name.name, ...(name.key !== undefined && { key: name.key }) };
 }
 
 export class Address {

@@ -1,7 +1,7 @@
-import { ModuleAddress } from '@clay/core';
+import { DataAddress, ModuleAddress } from '@clay/core';
 import { AttributeValue, DataBlock, ModuleBlock, Position, ProviderBlock, ReferenceNode, ResourceBlock, spellProvider } from '@clay/parser';
 
-import { dataSourceAddress, ModuleCall } from '../keys';
+import { ModuleCall } from '../keys';
 import { Declared } from '../values/declared';
 
 /** The module as written, not an instance; a node runs once per instance. A module call sits in its caller. */
@@ -44,7 +44,7 @@ export type DataNode = Extract<GraphNode, { kind: 'data' }>;
 export function spellNode(key: string, node: GraphNode): string {
   if (node.kind === 'resource') return key;
   if (node.kind === 'module') return node.module.child(node.block.name).toString();
-  if (node.kind === 'data') return dataSourceAddress(node.module.toString(), node.block.dataSourceType, node.block.name);
+  if (node.kind === 'data') return new DataAddress(node.module, node.block.dataSourceType, node.block.name).toString();
   if (node.kind === 'provider') return spellProvider(node.name, node.alias);
 
   const scope = node.module.toString();

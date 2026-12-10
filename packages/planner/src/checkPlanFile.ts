@@ -2,6 +2,7 @@ import { AttributePath, isRecord, isType, Schema } from '@clay/provider';
 import {
   Address,
   checkFields,
+  DataAddress,
   Fields,
   isAddress,
   isAttributePaths,
@@ -14,7 +15,6 @@ import {
   isSensitivePaths,
   isWorkspaceName,
   optional,
-  parseDataAddress,
   Resource,
 } from '@clay/core';
 
@@ -238,7 +238,7 @@ export function checkImported({ actions, imported }: Plan, say: (problem: string
 
 /** Checked here, so a wrong address fails at the file and not deep in the apply. */
 export function checkDataAddresses({ dataSources, dataSensitive = {}, readAtApply }: Plan, say: (problem: string) => never): void {
-  for (const address of [...Object.keys(dataSources), ...readAtApply]) parseDataAddress(address, (reason) => say(`"${address}" is not a data source: ${reason}`));
+  for (const address of [...Object.keys(dataSources), ...readAtApply]) DataAddress.parse(address, (reason) => say(`"${address}" is not a data source: ${reason}`));
 
   for (const address of Object.keys(dataSensitive)) if (!Object.hasOwn(dataSources, address)) say(`"${address}" has sensitive parts but no value in the plan`);
 

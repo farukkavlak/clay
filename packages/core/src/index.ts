@@ -1,4 +1,5 @@
-export { Address, inAddressOrder, isAddress, isInstanceKey, isModulePath, ModuleAddress, parseDataAddress, parseMovable, spellKey } from './Address';
+export { Address, inAddressOrder, isAddress, isInstanceKey, isModulePath, ModuleAddress, parseMovable, spellKey } from './Address';
+export { DataAddress } from './DataAddress';
 export type { InstanceKey, ModuleStep } from './Address';
 export { covers, dependenciesCovering, dependencyOn, movedDependency } from './dependency';
 export { checkFields, optional } from './fields';

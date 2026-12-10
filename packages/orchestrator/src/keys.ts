@@ -1,4 +1,4 @@
-import { Address, InstanceKey, ModuleAddress, spellKey } from '@clay/core';
+import { Address, DataAddress, InstanceKey, ModuleAddress } from '@clay/core';
 import { Position } from '@clay/parser';
 
 /**
@@ -43,11 +43,6 @@ export function dataSourceKey(scope: string, type: string, name: string): string
   return scope ? `${scope}.data:${type}.${name}` : `data:${type}.${name}`;
 }
 
-/** `module.m[0].data.local_file.f[1]`, as a plan names it. */
-export function dataSourceAddress(scope: string, type: string, name: string, key?: InstanceKey): string {
-  return `${scope ? `${scope}.` : ''}data.${type}.${name}${spellKey(key)}`;
-}
-
 /** One data source instance in one module instance; its key is `count.index` or `each.key`. */
 export class DataInstance {
   public readonly module: ModuleAddress;
@@ -75,7 +70,7 @@ export class DataInstance {
   }
 
   toString(): string {
-    return dataSourceAddress(this.module.toString(), this.type, this.name, this.key);
+    return new DataAddress(this.module, this.type, this.name, this.key).toString();
   }
 }
 

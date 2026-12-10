@@ -1,9 +1,9 @@
 import { Type } from '@clay/provider';
-import { InstanceKey } from '@clay/core';
+import { DataAddress, InstanceKey, ModuleAddress } from '@clay/core';
 import { DataReference, Position, Step } from '@clay/parser';
 
 import { Instances, Repetition } from '../instances/Instances';
-import { Context, dataSourceAddress, dataSourceKey, moduleOf, scopeOf } from '../keys';
+import { Context, dataSourceKey, moduleOf, scopeOf } from '../keys';
 import { objectOf, sensitiveOf, Value, valueOf, withSensitive } from '../values/Value';
 import { Versions } from '../values/Versions';
 import { everyType, readInstance } from './references/instance';
@@ -36,11 +36,11 @@ export class DataSourceResolver {
     const spelled = `data.${reference.type}.${reference.name}`;
     const repetition = this.instances.repetitionOf(dataSourceKey(scopeOf(module.withoutKeys()), reference.type, reference.name));
     const { every, key, attribute, path } = readInstance(spelled, reference.path, repetition, position);
-    if (every) return { value: this.every(reference, scopeOf(module), every, spelled), path };
+    if (every) return { value: this.every(reference, module, every, spelled), path };
 
-    if (repetition && this.keysOf(reference, scopeOf(module)) === undefined) throw new UnresolvedReferenceError(`${spelled} is known only once its ${repetition} is read`);
+    if (repetition && this.keysOf(reference, module) === undefined) throw new UnresolvedReferenceError(`${spelled} is known only once its ${repetition} is read`);
 
-    const dataAttributes = this.read(reference, scopeOf(module), key, spelled);
+    const dataAttributes = this.read(reference, module, key, spelled);
     if (attribute === undefined) return { value: objectOf(Object.entries(dataAttributes)), path };
 
     // Plain indexing would find inherited names like `toString`.
@@ -51,9 +51,9 @@ export class DataSourceResolver {
   }
 
   /** Not known until its count or for_each is; its type is known before then. */
-  private every(reference: DataReference, scope: string, repetition: Repetition, spelled: string): Value {
+  private every(reference: DataReference, module: ModuleAddress, repetition: Repetition, spelled: string): Value {
     const type = everyType(repetition, this.dataSchemas.get(reference.type));
-    const at = dataSourceKey(scope, reference.type, reference.name);
+    const at = dataSourceKey(scopeOf(module), reference.type, reference.name);
     const keys = this.instances.keysOf(at);
     if (keys === undefined) throw new UnresolvedReferenceError(`${spelled} is known only once its ${repetition} is read`, type);
 
@@ -61,25 +61,25 @@ export class DataSourceResolver {
     const read = this.everyReads.get(at);
     if (read && read.keys === keys && read.version === version) return read.value;
 
-    const value = this.built(reference, scope, repetition, keys, type, spelled);
+    const value = this.built(reference, module, repetition, keys, type, spelled);
     this.everyReads.set(at, { keys, version, value });
     return value;
   }
 
-  private built(reference: DataReference, scope: string, repetition: Repetition, keys: InstanceKey[], type: Type, spelled: string): Value {
-    const instances = keys.map((key) => objectOf(Object.entries(this.read(reference, scope, key, spelled))));
+  private built(reference: DataReference, module: ModuleAddress, repetition: Repetition, keys: InstanceKey[], type: Type, spelled: string): Value {
+    const instances = keys.map((key) => objectOf(Object.entries(this.read(reference, module, key, spelled))));
     const data = instances.map((instance) => instance.data);
     const sensitive = instances.flatMap((instance, index) => sensitiveOf(instance).map((path) => [keys[index], ...path]));
 
     return withSensitive(valueOf(type, repetition === 'count' ? data : Object.fromEntries(keys.map((key, index) => [key, data[index]]))), sensitive);
   }
 
-  private keysOf(reference: DataReference, scope: string): InstanceKey[] | undefined {
-    return this.instances.keysOf(dataSourceKey(scope, reference.type, reference.name));
+  private keysOf(reference: DataReference, module: ModuleAddress): InstanceKey[] | undefined {
+    return this.instances.keysOf(dataSourceKey(scopeOf(module), reference.type, reference.name));
   }
 
-  private read(reference: DataReference, scope: string, key: InstanceKey | undefined, spelled: string): Record<string, Value> {
-    const values = this.dataSources.get(dataSourceAddress(scope, reference.type, reference.name, key));
+  private read(reference: DataReference, module: ModuleAddress, key: InstanceKey | undefined, spelled: string): Record<string, Value> {
+    const values = this.dataSources.get(new DataAddress(module, reference.type, reference.name, key).toString());
     if (!values) throw new Error(`Data source "${spelled}" not found (or not resolved yet)`);
 
     return values;

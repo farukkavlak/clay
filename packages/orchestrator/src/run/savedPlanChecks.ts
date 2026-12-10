@@ -1,4 +1,4 @@
-import { Address, ModuleAddress, Output, parseDataAddress, State } from '@clay/core';
+import { Address, DataAddress, ModuleAddress, Output, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { OutputBlock, spell, Statement } from '@clay/parser';
 import { Plan, PlanAction } from '@clay/planner';
@@ -79,7 +79,7 @@ export function dataNamed({ dataSources, readAtApply }: Approved, graph: Graph<G
   const named = new Map<string, Set<string>>();
 
   for (const address of [...Object.keys(dataSources), ...readAtApply]) {
-    const { module, type, name } = parseDataAddress(address);
+    const { module, type, name } = DataAddress.parse(address);
     const block = dataSourceKey(scopeOf(module.withoutKeys()), type, name);
     if (!graph.hasNode(block)) throw undeclared(address);
 
