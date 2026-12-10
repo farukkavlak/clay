@@ -1,6 +1,6 @@
 import { ModuleAddress, State } from '@clay/core';
 import { Graph } from '@clay/graph';
-import { AttributeValue, callsIn, DataBlock, ModuleBlock, Position, ProviderBlock, ReferenceNode, ResourceBlock, spell, Statement } from '@clay/parser';
+import { AttributeValue, callsIn, DataBlock, MetaArguments, ModuleBlock, Position, ProviderBlock, ReferenceNode, ResourceBlock, spell, Statement } from '@clay/parser';
 
 import { Instances, Repetition } from '../instances/Instances';
 import { declaredOf } from '../values/declared';
@@ -140,8 +140,7 @@ export class DependencyGraphBuilder {
   private addProviderDependencies(key: string, block: ProviderBlock, graph: Graph<GraphNode>, moduleScopes: Set<string>): void {
     const dependent = { key, declaration: spell(block), context: ModuleAddress.root };
 
-    for (const value of Object.values(block.attributes))
-      tryAt(value.position, dependent.declaration, ModuleAddress.root, () => this.addDependencies(value, graph, dependent, moduleScopes));
+    for (const value of Object.values(block.attributes)) this.addDependenciesAt(value, graph, dependent, moduleScopes);
   }
 
   private addValueDependencies(key: string, node: ValueNode, graph: Graph<GraphNode>, moduleScopes: Set<string>): void {
@@ -149,30 +148,20 @@ export class DependencyGraphBuilder {
     if (!value) return;
 
     const repetition = node.context instanceof ModuleCall ? this.modules.repetitionOf(node.module) : undefined;
-    const dependent = { key, declaration: node.declaration, context: node.context };
-
-    tryAt(node.position, node.declaration, node.context, () => this.addDependencies(value, graph, dependent, moduleScopes, repetition));
+    this.addDependenciesAt(value, graph, { key, declaration: node.declaration, context: node.context }, moduleScopes, repetition);
   }
 
-  /** A call's count, for_each and depends_on are read in the caller, before the module has instances; every node in the module waits for the call. */
+  /** A call's meta-arguments are read in the caller; every node in the module waits for the call. */
   private addCallDependencies(key: string, block: ModuleBlock, caller: ModuleAddress, graph: Graph<GraphNode>, moduleScopes: Set<string>): void {
-    const dependent = { key, declaration: spell(block), context: caller };
-
-    for (const value of [block.count, block.forEach])
-      if (value) tryAt(value.position, dependent.declaration, caller, () => this.addDependencies(value, graph, dependent, moduleScopes));
-    this.addWaits(block.dependsOn, graph, dependent, moduleScopes);
+    this.addMetaDependencies(block, graph, { key, declaration: spell(block), context: caller }, moduleScopes);
   }
 
-  /** As a resource's: its count, for_each and depends_on are read before any instance, so they have no key. */
   private addDataDependencies(key: string, block: DataBlock, module: ModuleAddress, graph: Graph<GraphNode>, moduleScopes: Set<string>): void {
     const dependent = { key, declaration: spell(block), context: module };
     const repetition = this.instances.repetitionOf(key);
 
-    for (const value of [block.count, block.forEach])
-      if (value) tryAt(value.position, dependent.declaration, module, () => this.addDependencies(value, graph, dependent, moduleScopes));
-    this.addWaits(block.dependsOn, graph, dependent, moduleScopes);
-    for (const value of Object.values(block.attributes))
-      tryAt(value.position, dependent.declaration, module, () => this.addDependencies(value, graph, dependent, moduleScopes, repetition));
+    this.addMetaDependencies(block, graph, dependent, moduleScopes);
+    for (const value of Object.values(block.attributes)) this.addDependenciesAt(value, graph, dependent, moduleScopes, repetition);
   }
 
   /** A rule is read in the module that declares the variable, wherever its value is given. */
@@ -183,7 +172,7 @@ export class DependencyGraphBuilder {
       const key = variableKey(scopeOf(address), variable.name);
       const dependent = { key, declaration: spell(variable), context: address, given: key };
       for (const { condition, errorMessage } of variable.validations ?? [])
-        for (const value of [condition, errorMessage]) tryAt(value.position, dependent.declaration, address, () => this.addDependencies(value, graph, dependent, moduleScopes));
+        for (const value of [condition, errorMessage]) this.addDependenciesAt(value, graph, dependent, moduleScopes);
     }
   }
 
@@ -204,26 +193,20 @@ export class DependencyGraphBuilder {
         ...block.keys.map(({ value }): [AttributeValue, Repetition | undefined] => [value, each]),
         [block.id, each],
       ];
-      for (const [value, repetition] of read)
-        if (value) tryAt(value.position, dependent.declaration, address, () => this.addDependencies(value, graph, dependent, moduleScopes, repetition));
+      for (const [value, repetition] of read) if (value) this.addDependenciesAt(value, graph, dependent, moduleScopes, repetition);
     }
   }
 
-  /** One value at a time, so an error points at the value, not the block. count, for_each and depends_on are read before any instance, so they have no key. */
   private addResourceDependencies({ address, block }: LoadedResource, graph: Graph<GraphNode>, moduleScopes: Set<string>): void {
     const dependent = { key: address.toString(), declaration: spell(block), context: address };
     const repetition = this.instances.repetitionOf(dependent.key);
 
-    for (const value of [block.count, block.forEach])
-      if (value) tryAt(value.position, dependent.declaration, address, () => this.addDependencies(value, graph, dependent, moduleScopes));
-    this.addWaits(block.dependsOn, graph, dependent, moduleScopes);
-    for (const value of Object.values(block.attributes))
-      tryAt(value.position, dependent.declaration, address, () => this.addDependencies(value, graph, dependent, moduleScopes, repetition));
+    this.addMetaDependencies(block, graph, dependent, moduleScopes);
+    for (const value of Object.values(block.attributes)) this.addDependenciesAt(value, graph, dependent, moduleScopes, repetition);
     // A provisioner runs as part of the resource, so what it reads, the resource waits for.
     for (const provisioner of block.provisioners ?? []) {
       const provisioning = { ...dependent, provisioning: true as const, ...(provisioner.when === 'destroy' && { destroying: true as const }) };
-      for (const value of Object.values(provisioner.attributes))
-        tryAt(value.position, dependent.declaration, address, () => this.addDependencies(value, graph, provisioning, moduleScopes, repetition));
+      for (const value of Object.values(provisioner.attributes)) this.addDependenciesAt(value, graph, provisioning, moduleScopes, repetition);
     }
   }
 
@@ -326,6 +309,17 @@ export class DependencyGraphBuilder {
         position: stmt.attributes[name].position,
         declaration,
       });
+  }
+
+  /** count, for_each and depends_on are read before any instance, so they have no key. */
+  private addMetaDependencies(block: MetaArguments, graph: Graph<GraphNode>, dependent: Dependent, moduleScopes: Set<string>): void {
+    for (const value of [block.count, block.forEach]) if (value) this.addDependenciesAt(value, graph, dependent, moduleScopes);
+    this.addWaits(block.dependsOn, graph, dependent, moduleScopes);
+  }
+
+  /** One value at a time, so an error points at the value, not the block. */
+  private addDependenciesAt(value: AttributeValue, graph: Graph<GraphNode>, dependent: Dependent, moduleScopes: Set<string>, repetition?: Repetition): void {
+    tryAt(value.position, dependent.declaration, dependent.context, () => this.addDependencies(value, graph, dependent, moduleScopes, repetition));
   }
 
   /** Checked here too, since the body of a for over an empty collection is never evaluated. */
