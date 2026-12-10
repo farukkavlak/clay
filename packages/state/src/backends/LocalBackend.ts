@@ -79,9 +79,9 @@ export class LocalBackend implements NamedWorkspace {
   readonly choice: BackendChoice;
   private readonly workingDir: string;
   private readonly defaultPath: string;
-  private filePath: string;
-  private lockFilePath: string;
-  private journalPath: string;
+  private readonly filePath: string;
+  private readonly lockFilePath: string;
+  private readonly journalPath: string;
   readonly workspaceName: string;
   private backedUp = false;
   private journalNamed = false;
@@ -185,7 +185,7 @@ export class LocalBackend implements NamedWorkspace {
       const content = await fs.readFile(this.filePath);
       return parseState(content.toString('utf8'), this.filePath, await this.readJournal());
     } catch (error) {
-      if ((error as { code?: string }).code !== 'ENOENT') throw error;
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       if (this.mustExist) throw this.missing();
 
       return emptyState();
@@ -227,7 +227,7 @@ export class LocalBackend implements NamedWorkspace {
     try {
       return { content: await fs.readFile(this.journalPath, 'utf8'), source: this.journalPath };
     } catch (error) {
-      if ((error as { code?: string }).code === 'ENOENT') return undefined;
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
 
       throw error;
     }

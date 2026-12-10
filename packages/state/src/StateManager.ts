@@ -16,7 +16,6 @@ interface Gathering {
 }
 
 export class StateManager {
-  private backend: StateBackend;
   private writing: Promise<void> = Promise.resolve();
   /** Set by an append that failed, which may have left part of a line; the next line would follow it. */
   private journalBroken = false;
@@ -30,12 +29,10 @@ export class StateManager {
   private readonly stopping = new AbortController();
 
   constructor(
-    backend: StateBackend,
+    private readonly backend: StateBackend,
     private readonly wait: LockWait = NO_WAIT,
     private readonly timer: Timer = REAL_TIME
-  ) {
-    this.backend = backend;
-  }
+  ) {}
 
   async read(): Promise<State> {
     return this.backend.read();
