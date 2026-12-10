@@ -36,4 +36,43 @@ describe('ProviderRegistry', () => {
 
     expect(() => registry.create('cloud')).toThrow('A provider is an object, which is a bug in the provider that gave none');
   });
+
+  const disk = (parts: Partial<Provider> = {}) =>
+    anyProvider({ name: 'cloud', resources: ['cloud_disk', 'cloud_net'], dataSources: ['cloud_zone'], importable: ['cloud_disk'], importResource: async () => null, ...parts });
+
+  it.each([
+    ['its name', disk({ name: 'sky' }), 'The provider "cloud" made for a run is named "sky", which is a bug in the provider'],
+    [
+      'its resources',
+      disk({ resources: ['cloud_disk'] }),
+      'The provider "cloud" made for a run has other type names in "resources" than when it was registered, which is a bug in the provider',
+    ],
+    [
+      'its data sources',
+      disk({ dataSources: [] }),
+      'The provider "cloud" made for a run has other type names in "dataSources" than when it was registered, which is a bug in the provider',
+    ],
+    [
+      'what it can import',
+      disk({ importable: undefined }),
+      'The provider "cloud" made for a run has other type names in "importable" than when it was registered, which is a bug in the provider',
+    ],
+  ])('refuses an instance of a run that differs in %s from the one registered', (_title, made, message) => {
+    const given = [disk(), made];
+    const registry = new ProviderRegistry();
+    registry.register(() => given.shift() as Provider);
+
+    expect(() => registry.create('cloud')).toThrow(new Error(message));
+  });
+
+  it.each([
+    ['lists its types in another order', disk(), disk({ resources: ['cloud_net', 'cloud_disk'] })],
+    ['gives an empty list where the one registered gave none', disk({ importable: undefined }), disk({ importable: [] })],
+  ])('takes an instance of a run that %s', (_title, registered, made) => {
+    const given = [registered, made];
+    const registry = new ProviderRegistry();
+    registry.register(() => given.shift() as Provider);
+
+    expect(registry.create('cloud')).toBe(made);
+  });
 });

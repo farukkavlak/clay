@@ -217,6 +217,17 @@ describe('a provider from a package', () => {
     expect(printed).toContain(caretAt(needle));
   });
 
+  it('is refused when it makes a provider for a run that is not the one registered', async () => {
+    const other = PROVIDER.replace("resources: ['cloud_disk']", "resources: ['cloud_net']");
+    await install(CJS, `let made = 0;\nmodule.exports = (kit) => (++made === 1 ? (${PROVIDER})(kit) : (${other})(kit));`);
+
+    const printed = await refusal('plan');
+
+    expect(printed).toContain(
+      'Planning failed: The provider "cloud" made for a run has other type names in "resources" than when it was registered, which is a bug in the provider'
+    );
+  });
+
   it('is not taken for the provider that is part of Clay', async () => {
     await write('main.clay', 'clay {\n  providers = { local = "clay-cloud" }\n}\n');
 

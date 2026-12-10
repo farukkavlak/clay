@@ -1,12 +1,14 @@
 import { isName, NAME_RULE } from '@clay/core';
 import { DataBlock, ResourceBlock } from '@clay/parser';
 import { Provider, Schema } from '@clay/provider';
+import { isDeepStrictEqual } from 'node:util';
 
 import { FROM_PACKAGE } from '../fromPackage';
 import { checkConfigSchema, checkDataSourceSchema, checkSchema } from './providerResult';
 
 const METHODS = ['getSchema', 'validate', 'plan', 'read', 'getDataSourceSchema', 'validateDataSource', 'readDataSource', 'create', 'update', 'delete'] as const;
 const OPTIONAL_METHODS = ['getConfigSchema', 'validateConfig', 'configure', 'identify', 'importResource'] as const;
+const LISTS = ['resources', 'dataSources', 'importable'] as const;
 
 const isTypes = (value: unknown) => Array.isArray(value) && value.every((type) => typeof type === 'string');
 
@@ -15,7 +17,7 @@ function checkShape(provider: Provider): void {
   if (typeof provider !== 'object' || provider === null) throw new Error('A provider is an object, which is a bug in the provider that gave none');
 
   if (typeof provider.name !== 'string') throw new Error('A provider has no name, which is a bug in the provider');
-  for (const list of ['resources', 'dataSources', 'importable'] as const)
+  for (const list of LISTS)
     if (!isTypes(provider[list] ?? (list === 'importable' ? [] : undefined))) throw new Error(`A provider has no list of type names in "${list}", which is a bug in the provider`);
   const missing = [...METHODS, ...OPTIONAL_METHODS.filter((method) => provider[method] !== undefined)].find((method) => typeof provider[method] !== 'function');
   if (missing !== undefined) throw new Error(`A provider has no method "${missing}", which is a bug in the provider`);
@@ -30,6 +32,17 @@ function checkProvider(provider: Provider): void {
     if (!provider.resources.includes(type)) throw new Error(`A provider lists "${type}" as importable, but does not make it`);
     if (!provider.importResource) throw new Error(`A provider lists "${type}" as importable, but has no importResource`);
   }
+}
+
+const typesIn = (provider: Provider, list: (typeof LISTS)[number]) => [...(provider[list] ?? [])].sort();
+
+/** Types are looked up in the instance registered, so each made for a run must be the same provider. */
+function checkSame(made: Provider, registered: Provider): void {
+  if (made.name !== registered.name) throw new Error(`The provider "${registered.name}" made for a run is named "${made.name}", which is a bug in the provider`);
+
+  const differing = LISTS.find((list) => !isDeepStrictEqual(typesIn(made, list), typesIn(registered, list)));
+  if (differing !== undefined)
+    throw new Error(`The provider "${registered.name}" made for a run has other type names in "${differing}" than when it was registered, which is a bug in the provider`);
 }
 
 /**
@@ -67,6 +80,7 @@ export class ProviderRegistry {
 
     const provider = create();
     checkProvider(provider);
+    checkSame(provider, this.byName(name));
     return provider;
   }
 
