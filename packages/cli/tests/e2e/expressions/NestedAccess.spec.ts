@@ -186,6 +186,18 @@ describe('a reference that reads into a list or a map', () => {
     expect(error.position).toMatchObject({ line: 2 });
   });
 
+  it.each([
+    ['an attribute', 'resource "local_file" "a" {\n  count = 1\n  path = "a.txt"\n  content = "x"\n}', 'local_file.a[0][var.k]'],
+    ['an output', 'module "a" {\n  source = "./a"\n  count = 1\n}', 'module.a[0][var.k]'],
+  ])('refuses an index read from a value where %s goes', async (_, block, reference) => {
+    await fs.mkdir(path.join(dir, 'a'));
+    await fs.writeFile(path.join(dir, 'a', 'main.clay'), 'output "url" { value = "x" }', 'utf8');
+
+    const error = await planError(`variable "k" { default = "url" }\n${block}\n${file('f', reference)}`);
+
+    expect(error.message).toBe(`Reference "${reference}" has an index where it needs a name`);
+  });
+
   // Every number in a saved plan reads back as an ExactNumber; an index must come back as a plain number.
   it('runs an index out of a saved plan', async () => {
     const config = `variable "names" { default = ["ana", "bo"] }\n${file('f', 'var.names[1]')}`;

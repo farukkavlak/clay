@@ -1,6 +1,6 @@
 import { Schema, Type, types } from '@clay/provider';
-import { InstanceKey, spelledAsName } from '@clay/core';
-import { ModuleOutputReference, Position, spellReference, spellSteps, Step, stepKey } from '@clay/parser';
+import { InstanceKey } from '@clay/core';
+import { ModuleOutputReference, Position, spellReference, spellSteps, Step, stepName } from '@clay/parser';
 
 import { Repetition } from '../../instances/Instances';
 import { placed } from '../../place';
@@ -27,10 +27,6 @@ export function noAttribute(type: string, name: string): string {
 
 function refuse(message: string, position?: Position): never {
   throw placed(message, position);
-}
-
-function firstKey(steps: Step[]): string | number | undefined {
-  return steps.length === 0 ? undefined : stepKey(steps[0]);
 }
 
 /** An index or a key is written in brackets, so a name after a dot is never one. */
@@ -63,14 +59,7 @@ function checkFirst(spelled: string, repetition: Repetition | undefined, path: S
 
 /** `written` is the whole path as the reference spells it after the block. */
 function readAttribute(block: string, written: Step[], steps: Step[], position?: Position): string | undefined {
-  const attribute = firstKey(steps);
-  const spelled = `${block}${spellSteps(written)}`;
-
-  if (attribute === undefined) return undefined;
-  if (typeof attribute === 'number') refuse(`Reference "${spelled}" has an index where it needs a name`, position);
-  if (!spelledAsName(attribute)) refuse(`Reference "${spelled}" has ${JSON.stringify(attribute)} where it needs a name`, position);
-
-  return attribute;
+  return steps.length === 0 ? undefined : stepName(steps[0], `${block}${spellSteps(written)}`, position);
 }
 
 /**
@@ -122,14 +111,7 @@ export interface CallRead {
 }
 
 function readOutput(reference: ModuleOutputReference, steps: Step[], position?: Position): string | undefined {
-  const output = firstKey(steps);
-  const spelled = spellReference([{ name: 'module' }, { name: reference.module }, ...reference.path]);
-
-  if (output === undefined) return undefined;
-  if (typeof output === 'number') refuse(`Reference "${spelled}" has an index where it needs a name`, position);
-  if (!spelledAsName(output)) refuse(`Reference "${spelled}" has ${JSON.stringify(output)} where it needs a name`, position);
-
-  return output;
+  return steps.length === 0 ? undefined : stepName(steps[0], spellReference([{ name: 'module' }, { name: reference.module }, ...reference.path]), position);
 }
 
 /**

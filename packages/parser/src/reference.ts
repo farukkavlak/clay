@@ -110,18 +110,20 @@ function refuse(message: string, position?: Position): never {
   throw position ? new ConfigError(message, position) : new Error(message);
 }
 
+/** The step as a name; an index, or a key not spelled as a name, is refused. */
+export function stepName(step: Step, reference: string, position?: Position): string {
+  const name = stepKey(step);
+  if (typeof name === 'number' || 'index' in step) refuse(`Reference "${reference}" has an index where it needs a name`, position);
+  if (!spelledAsName(name)) refuse(`Reference "${reference}" has ${JSON.stringify(name)} where it needs a name`, position);
+
+  return name;
+}
+
 /** The target's parts must be names, since scope keys join them with dots; the rest is the path into its value. */
 function split(parts: Step[], count: number, position?: Position): { names: string[]; path: Step[] } {
-  const named = parts.slice(0, count);
-  const spelled = () => spellReference(parts);
+  const spelled = spellReference(parts);
 
-  for (const part of named) {
-    const name = stepKey(part);
-    if (typeof name === 'number' || 'index' in part) refuse(`Reference "${spelled()}" has an index where it needs a name`, position);
-    if (!spelledAsName(name)) refuse(`Reference "${spelled()}" has ${JSON.stringify(name)} where it needs a name`, position);
-  }
-
-  return { names: named.map((part) => stepKey(part)) as string[], path: parts.slice(count) };
+  return { names: parts.slice(0, count).map((part) => stepName(part, spelled, position)), path: parts.slice(count) };
 }
 
 function variableReference(parts: Step[], position?: Position): VariableReference {
