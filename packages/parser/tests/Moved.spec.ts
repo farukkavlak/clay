@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { ConfigError, MovedBlock, Parser } from '../src';
+import { ConfigError, MovedBlock } from '../src';
 import { Lexer } from '../src/Lexer';
+import { Parser } from '../src/Parser';
 
 const parse = (source: string) => new Parser(new Lexer(source, 'main.clay').tokenize()).parse();
 

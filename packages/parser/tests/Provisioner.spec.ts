@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { ConfigError, Parser, ResourceBlock } from '../src';
+import { ConfigError, ResourceBlock } from '../src';
 import { Lexer } from '../src/Lexer';
+import { Parser } from '../src/Parser';
 
 const parse = (source: string) => new Parser(new Lexer(source, 'main.clay').tokenize()).parse();
 const resource = (source: string) => parse(source)[0] as ResourceBlock;

@@ -1,6 +1,6 @@
 import { ExactNumber, Schema, types, UNKNOWN } from '@clay/provider';
 import { Address, ModuleAddress, State, STATE_VERSION } from '@clay/core';
-import { AttributeValue, ConfigError, Lexer, OutputBlock, Parser, TemplatePart } from '@clay/parser';
+import { AttributeValue, ConfigError, OutputBlock, parseModule, TemplatePart } from '@clay/parser';
 import { describe, expect, it } from 'vitest';
 
 import { Instances } from '../../src/instances/Instances';
@@ -51,7 +51,7 @@ const resolverWith = (scopes = new ScopeManager(versions), planned = new Planned
 const readLater = () => resolverWith().resolveValue(template('id: ', reference('resource', 'later', 'id')), state, context);
 
 /** Parsed as an output's value, starting at column 22. */
-const written = (value: string) => (new Parser(new Lexer(`output "o" { value = ${value} }`, 'main.clay').tokenize()).parse()[0] as OutputBlock).value;
+const written = (value: string) => (parseModule([{ file: 'main.clay', content: `output "o" { value = ${value} }` }])[0] as OutputBlock).value;
 const atColumn = (column: number) => ({ file: 'main.clay', line: 1, column });
 const planning = () => {
   const planned = new Planned(versions);
