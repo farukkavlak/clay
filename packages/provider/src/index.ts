@@ -1,4 +1,5 @@
 export { own, samePaths, valueAt } from './AttributePath';
+export { HandlerProvider } from './HandlerProvider';
 export type { AttributePath } from './AttributePath';
 export { ExactNumber, NumberError } from './ExactNumber';
 export { isRecord } from './isRecord';
