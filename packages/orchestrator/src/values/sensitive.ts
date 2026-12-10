@@ -12,7 +12,7 @@ function laterHolds(type: Type, marks: readonly AttributePath[], step: string | 
   if (type.kind === 'object' && Object.hasOwn(type.attributes, String(step))) return true;
   if (type.kind === 'tuple' && Number(step) < type.elements.length) return true;
 
-  return marks.some(([first]) => named(first) && String(first) === String(step));
+  return marks.some(([first]) => named(first) && stepId(first) === stepId(step));
 }
 
 /** The parts of known data at a step: every item for EVERY_ITEM, none where the step finds nothing. */
@@ -126,7 +126,7 @@ function meet(left: AttributePath, right: AttributePath, sides: Value[][]): Attr
   const steps: AttributePath = [];
   for (let index = 0; index < Math.max(left.length, right.length); index++) {
     const [a, b] = [left[index], right[index]];
-    if (a === SOMEWHERE || b === SOMEWHERE || (named(a) && named(b) && String(a) !== String(b))) return parted(steps, [left, right], sides);
+    if (a === SOMEWHERE || b === SOMEWHERE || (named(a) && named(b) && stepId(a) !== stepId(b))) return parted(steps, [left, right], sides);
 
     const step = taken(steps, [a, b], sides);
     if (step === undefined) return undefined;

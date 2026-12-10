@@ -1,5 +1,5 @@
 import type { AttributePath } from '@clay/provider';
-import { isExact, isMarker, isMaybe, stepsOf } from './markers';
+import { isExact, isMarker, isMaybe, stepId, stepsOf } from './markers';
 import { Marks } from './marks';
 
 /** Stands where a sensitive value would be printed or quoted. */
@@ -17,7 +17,7 @@ export function marksOnly(paths: readonly AttributePath[]): AttributePath[] {
 
 /** Whether `paths` say the key or place at `step` is exact. */
 export function exactAt(paths: readonly AttributePath[], step: string | number): boolean {
-  return !isMarker(step) && paths.some((path) => isExact(path) && stepsOf(path).length === 1 && !isMarker(path[0]) && String(path[0]) === String(step));
+  return !isMarker(step) && paths.some((path) => isExact(path) && stepsOf(path).length === 1 && stepId(path[0]) === stepId(step));
 }
 
 /**
