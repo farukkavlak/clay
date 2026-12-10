@@ -1,7 +1,7 @@
 import { AttributeValue, spell, Statement } from '@clay/parser';
 
 import { checkDefaults } from '../values/declared';
-import { dataSourceKey } from '../keys';
+import { dataSourceKey, scopeOf } from '../keys';
 import { Instances } from '../instances/Instances';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { ProviderRegistry } from '../providers/ProviderRegistry';
@@ -67,7 +67,7 @@ export class ConfigLoader {
       for (const stmt of program) {
         if (stmt.type !== 'Data') continue;
 
-        const key = dataSourceKey(address.toString(), stmt.dataSourceType, stmt.name);
+        const key = dataSourceKey(scopeOf(address), stmt.dataSourceType, stmt.name);
         if (stmt.count) this.instances.declare(key, 'count');
         if (stmt.forEach) this.instances.declare(key, 'for_each');
       }

@@ -1,7 +1,7 @@
 import { DataAddress, ModuleAddress } from '@clay/core';
 import { AttributeValue, DataBlock, ModuleBlock, Position, ProviderBlock, ReferenceNode, ResourceBlock, spellProvider } from '@clay/parser';
 
-import { ModuleCall } from '../keys';
+import { ModuleCall, scopeOf } from '../keys';
 import { Declared } from '../values/declared';
 
 /** The module as written, not an instance; a node runs once per instance. A module call sits in its caller. */
@@ -47,6 +47,6 @@ export function spellNode(key: string, node: GraphNode): string {
   if (node.kind === 'data') return new DataAddress(node.module, node.block.dataSourceType, node.block.name).toString();
   if (node.kind === 'provider') return spellProvider(node.name, node.alias);
 
-  const scope = node.module.toString();
+  const scope = scopeOf(node.module);
   return `${scope ? `${scope}.` : ''}${SPELLED[node.kind]}.${node.name}`;
 }

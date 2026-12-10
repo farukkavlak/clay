@@ -346,7 +346,7 @@ export class DesiredStateBuilder {
 
   /** Kept as it comes, UNKNOWN where only the apply makes it, so every reader in the instance sees one value. */
   private planLocal(node: LocalNode, instance: ModuleAddress, state: State): void {
-    this.scopeManager.setLocal(instance.toString(), node.name, this.resolveNode(node, node.value, instance, state));
+    this.scopeManager.setLocal(scopeOf(instance), node.name, this.resolveNode(node, node.value, instance, state));
   }
 
   /** Resolved so an error is found at plan even if nothing reads it; each reader resolves it again. */
