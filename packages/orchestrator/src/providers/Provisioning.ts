@@ -2,7 +2,7 @@ import { AttributePath } from '@clay/provider';
 import { DestroyProvisioner, reasonOf } from '@clay/core';
 import { ProvisionerBlock } from '@clay/parser';
 
-import { conformed, SchemaMismatch } from '../values/conformValues';
+import { conformed, writtenAt } from '../values/conformValues';
 import { Context } from '../keys';
 import { hidingReason, sendsSensitive } from './providerResult';
 import { Limit } from './Limit';
@@ -38,12 +38,8 @@ export class Provisioning {
   ) {}
 
   /** `declaration` names the resource block it is written in. A problem is placed where it is written. */
-  async check(
-    { provisionerType: { value: type }, attributes, position }: ProvisionerBlock,
-    given: Record<string, Value>,
-    declaration: string,
-    at: Context
-  ): Promise<ProvisionerConfig> {
+  async check(provisioner: ProvisionerBlock, given: Record<string, Value>, declaration: string, at: Context): Promise<ProvisionerConfig> {
+    const type = provisioner.provisionerType.value;
     try {
       const schema = await this.limit.run(() => this.provisioners.schema(type));
       const values = conformed(type, schema, given);
@@ -52,8 +48,7 @@ export class Provisioning {
       await this.limit.run(() => hidingReason(type, [{ sensitive, values: [config] }], () => this.provisioners.get(type).validate(config)));
       return { config, sensitive };
     } catch (error) {
-      const written = error instanceof SchemaMismatch && error.attribute !== undefined ? attributes[error.attribute].position : position;
-      throw withPlace(error, written, declaration, at);
+      throw withPlace(error, writtenAt(error, provisioner), declaration, at);
     }
   }
 
