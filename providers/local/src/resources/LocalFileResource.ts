@@ -2,13 +2,8 @@ import type { CreateRequest, Identity, PlannedChange, PlanRequest, ProviderKit, 
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+import { missing } from '../missing';
 import { idOf } from './idOf';
-
-/** Not there: the path does not exist, or runs through a file. */
-function missing(error: unknown): boolean {
-  const { code } = error as NodeJS.ErrnoException;
-  return code === 'ENOENT' || code === 'ENOTDIR';
-}
 
 /** One case for names a file system that ignores case takes for one: `ß` and `SS` to `ss`. Unicode folds `ı` only in Turkish. */
 function folded(name: string): string {
@@ -167,7 +162,7 @@ export class LocalFileResource implements ResourceHandler {
     try {
       return { ...prior, content: await fs.readFile(this.at(idOf(prior)), 'utf8') };
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+      if (missing(error)) return null;
 
       throw error;
     }
@@ -191,8 +186,8 @@ export class LocalFileResource implements ResourceHandler {
 
   async delete(prior: Record<string, unknown>): Promise<void> {
     // A file already removed by hand counts as deleted.
-    await fs.unlink(this.at(idOf(prior))).catch((error: { code?: string }) => {
-      if (error.code !== 'ENOENT') throw error;
+    await fs.unlink(this.at(idOf(prior))).catch((error: unknown) => {
+      if (!missing(error)) throw error;
     });
   }
 
