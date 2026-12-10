@@ -1,5 +1,5 @@
 import type { InstanceKey, ModuleStep } from './ModuleAddress';
-import { type AttributePath, isRecord, isType, type Type } from '@clay/provider';
+import type { AttributePath, Type } from '@clay/provider';
 
 /** A provisioner run before its object is destroyed, with what it is given as the last apply resolved it. */
 export interface DestroyProvisioner {
@@ -38,10 +38,6 @@ export interface Output {
   type: Type;
   /** Kept beside the value, so what prints a state or a plan hides it without the configuration. */
   sensitive?: true;
-}
-
-export function isOutput(output: unknown): output is Output {
-  return isRecord(output) && Object.hasOwn(output, 'value') && isType(output.type) && (output.sensitive === undefined || output.sensitive === true);
 }
 
 /** An earlier object of a resource that a replace has left behind, held until its provider destroys it. */

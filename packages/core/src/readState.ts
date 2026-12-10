@@ -1,11 +1,15 @@
-import { ExactNumber, isRecord, NumberError } from '@clay/provider';
+import { ExactNumber, isRecord, isType, NumberError } from '@clay/provider';
 
 import { Address, isAddress } from './Address';
 import { isInstanceKey, isModulePath } from './ModuleAddress';
 import { checkFields, Fields, optional } from './fields';
 import { isName } from './name';
 import { isSensitivePaths, readPaths } from './readPaths';
-import type { DeposedObject, DestroyProvisioner, Resource } from './State';
+import type { DeposedObject, DestroyProvisioner, Output, Resource } from './State';
+
+export function isOutput(output: unknown): output is Output {
+  return isRecord(output) && Object.hasOwn(output, 'value') && isType(output.type) && (output.sensitive === undefined || output.sensitive === true);
+}
 
 /** The blocks an object was made after, whose objects its delete must come before. A dependency names no instance of its block. */
 export function isDependencies(value: unknown): value is string[] | undefined {
