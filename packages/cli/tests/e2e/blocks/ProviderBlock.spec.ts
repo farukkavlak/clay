@@ -1,5 +1,5 @@
 import { kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types } from '@clay/provider';
-import { LocalProvider } from '@clay/provider-local';
+import { localProvider } from '@clay/provider-local';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -78,7 +78,7 @@ describe('a provider block', () => {
   let dir: string;
   let log: Record<string, unknown>[];
 
-  const engine = (config?: Schema) => orchestratorIn(dir, () => new Configured(log, config), new LocalProvider(kit, { root: dir }));
+  const engine = (config?: Schema) => orchestratorIn(dir, () => new Configured(log, config), localProvider(kit, { root: dir }));
 
   const apply = async (config: string) => {
     for await (const event of start(engine(), config)) if (event.type === 'failed') throw event.error;

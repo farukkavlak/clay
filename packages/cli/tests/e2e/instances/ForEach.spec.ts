@@ -2,7 +2,7 @@ import { kit, types } from '@clay/provider';
 import { RunEvent } from '@clay/orchestrator';
 import { ConfigError } from '@clay/parser';
 import { parsePlanFile, serializePlan } from '@clay/planner';
-import { LocalProvider } from '@clay/provider-local';
+import { localProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -384,7 +384,7 @@ describe('how the CLI shows a resource with for_each', () => {
   });
 
   it('keeps a resource that gains for_each once state mv moves it to a key', async () => {
-    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }));
+    const engine = orchestratorIn(dir, localProvider(kit, { root: dir }));
     for await (const event of start(engine, file(''))) if (event.type === 'failed') throw event.error;
 
     await createStateCommand().parseAsync(['node', 'state', 'mv', 'local_file.f', 'local_file.f["web"]']);

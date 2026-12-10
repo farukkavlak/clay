@@ -1,5 +1,5 @@
 import { ExactNumber, isUnknown, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types } from '@clay/provider';
-import { LocalProvider } from '@clay/provider-local';
+import { localProvider } from '@clay/provider-local';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -65,7 +65,7 @@ describe('an import block, as the provider sees it', () => {
   let dir: string;
   let recorder: Recorder;
 
-  const plan = (config: string) => orchestratorIn(dir, recorder, new LocalProvider(kit, { root: dir })).plan(config);
+  const plan = (config: string) => orchestratorIn(dir, recorder, localProvider(kit, { root: dir })).plan(config);
 
   beforeEach(async () => {
     dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'clay-import-config-')));

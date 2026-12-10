@@ -1,6 +1,6 @@
 import { ExactNumber, isUnknown, kit, UNKNOWN } from '@clay/provider';
 import { Address } from '@clay/core';
-import { LocalProvider } from '@clay/provider-local';
+import { localProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -116,7 +116,7 @@ describe('a value known in part', () => {
       }
     `;
 
-    const provider = new LocalProvider(kit, { root: dir });
+    const provider = localProvider(kit, { root: dir });
     const validate = vi.spyOn(provider, 'validate');
     const engine = orchestratorIn(dir, provider);
 

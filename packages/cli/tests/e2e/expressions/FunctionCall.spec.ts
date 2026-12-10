@@ -2,7 +2,7 @@ import { CreateRequest, ExactNumber, kit, planFromSchema, PlannedChange, PlanReq
 
 import { ConfigError } from '@clay/parser';
 import { parsePlanFile, serializePlan } from '@clay/planner';
-import { LocalProvider } from '@clay/provider-local';
+import { localProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -61,7 +61,7 @@ const portRule = (ports: string) =>
 describe('a function call', () => {
   let dir: string;
 
-  const newOrchestrator = () => orchestratorIn(dir, new LocalProvider(kit, { root: dir }), new PoolProvider());
+  const newOrchestrator = () => orchestratorIn(dir, localProvider(kit, { root: dir }), new PoolProvider());
 
   const apply = async (config: string) => {
     for await (const event of start(newOrchestrator(), config)) if (event.type === 'failed') throw event.error;

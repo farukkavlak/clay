@@ -1,5 +1,5 @@
 import { CreateRequest, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, Type, types, UNKNOWN, UpdateRequest } from '@clay/provider';
-import { LocalProvider } from '@clay/provider-local';
+import { localProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -233,7 +233,7 @@ describe('what an apply returns, held to the plan', () => {
     }
   `;
 
-  const newOrchestrator = () => orchestratorIn(dir, new LocalProvider(kit, { root: dir }), new LoudProvider());
+  const newOrchestrator = () => orchestratorIn(dir, localProvider(kit, { root: dir }), new LoudProvider());
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-apply-result-'));
@@ -273,7 +273,7 @@ describe('the plan made again at apply', () => {
   let dir: string;
 
   const failuresOf = async (config: string, ...providers: Provider[]) => {
-    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }));
+    const engine = orchestratorIn(dir, localProvider(kit, { root: dir }));
     for (const provider of providers) engine.registerProvider(provider);
 
     const failures: string[] = [];

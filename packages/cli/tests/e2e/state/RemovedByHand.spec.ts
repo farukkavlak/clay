@@ -1,6 +1,6 @@
 import { changedOutside } from '@clay/planner';
 import { kit } from '@clay/provider';
-import { LocalProvider } from '@clay/provider-local';
+import { localProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -13,7 +13,7 @@ import { start } from '../start';
 describe('a file removed by hand', () => {
   let dir: string;
 
-  const engine = () => orchestratorIn(dir, new LocalProvider(kit, { root: dir }));
+  const engine = () => orchestratorIn(dir, localProvider(kit, { root: dir }));
   const run = async (config: string) => {
     for await (const event of start(engine(), config)) if (event.type === 'failed') throw event.error;
   };

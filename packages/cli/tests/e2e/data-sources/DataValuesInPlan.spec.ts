@@ -2,22 +2,13 @@ import { RunEvent } from '@clay/orchestrator';
 import { ConfigError } from '@clay/parser';
 import { parsePlanFile, Plan, serializePlan } from '@clay/planner';
 import { kit } from '@clay/provider';
-import { LocalProvider } from '@clay/provider-local';
+import { localProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { orchestratorIn } from '../helpers';
-
-class CountingProvider extends LocalProvider {
-  reads = 0;
-
-  override async readDataSource(type: string, inputs: Record<string, unknown>): Promise<Record<string, unknown>> {
-    this.reads += 1;
-    return await super.readDataSource(type, inputs);
-  }
-}
 
 const outputsOf = (events: RunEvent[]) => {
   const done = events.find((event) => event.type === 'done');
@@ -28,7 +19,7 @@ describe('data source values in the plan', () => {
   let dir: string;
   let size: string;
 
-  const newOrchestrator = (provider = new LocalProvider(kit, { root: dir })) => {
+  const newOrchestrator = (provider = localProvider(kit, { root: dir })) => {
     const engine = orchestratorIn(dir, provider);
     return engine;
   };
@@ -76,13 +67,14 @@ describe('data source values in the plan', () => {
   });
 
   it('reads a data source once for a plan and its apply', async () => {
-    const provider = new CountingProvider(kit, { root: dir });
+    const provider = localProvider(kit, { root: dir });
+    const read = vi.spyOn(provider, 'readDataSource');
     const engine = newOrchestrator(provider);
     await fs.writeFile(size, 'ab');
 
     await run(await engine.plan(counted()), counted(), engine);
 
-    expect(provider.reads).toBe(1);
+    expect(read).toHaveBeenCalledOnce();
     expect(await files()).toEqual(['log-0.txt', 'log-1.txt']);
   });
 

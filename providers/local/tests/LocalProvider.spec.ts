@@ -6,7 +6,11 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LocalFileDataSource } from '../src/dataSources/LocalFileDataSource';
-import { CommandExecResource, LocalFileResource, LocalProvider, NullResource, RandomStringResource } from '../src/index';
+import { LocalProvider } from '../src/LocalProvider';
+import { CommandExecResource } from '../src/resources/CommandExecResource';
+import { LocalFileResource } from '../src/resources/LocalFileResource';
+import { NullResource } from '../src/resources/NullResource';
+import { RandomStringResource } from '../src/resources/RandomStringResource';
 
 /** None of these creates fails after it made its object. */
 const made = () => {};

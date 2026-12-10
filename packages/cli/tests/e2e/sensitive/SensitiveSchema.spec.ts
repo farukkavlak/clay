@@ -1,6 +1,6 @@
 import { CreateRequest, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UpdateRequest } from '@clay/provider';
 import { State } from '@clay/core';
-import { LocalProvider } from '@clay/provider-local';
+import { localProvider } from '@clay/provider-local';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -83,7 +83,7 @@ describe('an attribute a provider marks sensitive', () => {
   let dir: string;
 
   const newOrchestrator = (vault: Provider = new Vault()) => {
-    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }), vault);
+    const engine = orchestratorIn(dir, localProvider(kit, { root: dir }), vault);
     return engine;
   };
 

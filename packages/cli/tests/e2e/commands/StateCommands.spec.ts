@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import { kit, types } from '@clay/provider';
 import { isWritten } from '@clay/core';
-import { LocalProvider } from '@clay/provider-local';
+import { localProvider } from '@clay/provider-local';
 import { LocalBackend, StateManager } from '@clay/state';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -332,7 +332,7 @@ describe('state and output against a real state file', () => {
 
   it('does not take a variable for an output', async () => {
     const onlyAVariable = 'variable "greeting" { default = "hi" }';
-    const engine = orchestratorIn(dir, new LocalProvider(kit, { root: dir }));
+    const engine = orchestratorIn(dir, localProvider(kit, { root: dir }));
     for await (const event of start(engine, onlyAVariable)) if (event.type === 'failed') throw event.error;
 
     await createOutputCommand().parseAsync(['node', 'clay']);

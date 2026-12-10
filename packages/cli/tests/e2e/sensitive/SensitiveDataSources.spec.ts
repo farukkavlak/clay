@@ -2,7 +2,7 @@ import { CreateRequest, kit, planFromSchema, PlannedChange, PlanRequest, Provide
 import { State } from '@clay/core';
 
 import { parsePlanFile, serializePlan } from '@clay/planner';
-import { LocalProvider } from '@clay/provider-local';
+import { localProvider } from '@clay/provider-local';
 
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -90,7 +90,7 @@ const tagged = (output = '') => `
 describe('a data source given a sensitive value', () => {
   let dir: string;
 
-  const newOrchestrator = () => orchestratorIn(dir, new LocalProvider(kit, { root: dir }), new Tagged());
+  const newOrchestrator = () => orchestratorIn(dir, localProvider(kit, { root: dir }), new Tagged());
 
   const apply = async (config: string, engine = newOrchestrator()) => {
     await drain(engine.runPlan(await engine.plan(config), config));

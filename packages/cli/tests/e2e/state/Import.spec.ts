@@ -6,7 +6,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { kit } from '@clay/provider';
-import { LocalProvider } from '@clay/provider-local';
+import { localProvider } from '@clay/provider-local';
 
 import { clayOutput, errorOf, orchestratorIn, placeOf } from '../helpers';
 import { start } from '../start';
@@ -131,7 +131,7 @@ describe('an import block', () => {
   });
 
   it('refuses an object its provider finds but cannot read back', async () => {
-    const unread = Object.assign(new LocalProvider(kit, { root: dir }), { read: async () => null });
+    const unread = Object.assign(localProvider(kit, { root: dir }), { read: async () => null });
     const config = resource('a') + imported('local_file.a', file);
     const error = await errorOf(() => orchestratorIn(dir, unread).plan(config));
 
