@@ -13,24 +13,24 @@ function insertionPoint(sorted: string[], id: string, before: (one: string, othe
 }
 
 export class Graph<T> {
-  private nodes: Map<string, T> = new Map();
-  private adjacencyList: Map<string, Set<string>> = new Map();
+  private readonly nodes = new Map<string, T>();
+  private readonly dependents = new Map<string, Set<string>>();
   /** The edges turned around, so what a node depends on is read without scanning every node. */
-  private reverseList: Map<string, Set<string>> = new Map();
+  private readonly dependencies = new Map<string, Set<string>>();
 
   addNode(id: string, data: T): void {
     if (this.nodes.has(id)) throw new Error(`Node ${id} already exists`);
     this.nodes.set(id, data);
-    this.adjacencyList.set(id, new Set());
-    this.reverseList.set(id, new Set());
+    this.dependents.set(id, new Set());
+    this.dependencies.set(id, new Set());
   }
 
   addEdge(from: string, to: string): void {
     if (!this.nodes.has(from)) throw new Error(`Node ${from} does not exist`);
     if (!this.nodes.has(to)) throw new Error(`Node ${to} does not exist`);
 
-    this.adjacencyList.get(from)!.add(to);
-    this.reverseList.get(to)!.add(from);
+    this.dependents.get(from)!.add(to);
+    this.dependencies.get(to)!.add(from);
   }
 
   getNode(id: string): T {
@@ -52,14 +52,14 @@ export class Graph<T> {
   dependenciesOf(id: string): string[] {
     if (!this.nodes.has(id)) throw new Error(`Node ${id} does not exist`);
 
-    return [...this.reverseList.get(id)!];
+    return [...this.dependencies.get(id)!];
   }
 
   /** Nodes this one has an edge into. */
   dependentsOf(id: string): string[] {
     if (!this.nodes.has(id)) throw new Error(`Node ${id} does not exist`);
 
-    return [...this.adjacencyList.get(id)!];
+    return [...this.dependents.get(id)!];
   }
 
   /**
@@ -118,7 +118,7 @@ export class Graph<T> {
 
     for (let id = ready.shift(); id !== undefined; id = ready.shift()) {
       order.push(id);
-      for (const next of this.adjacencyList.get(id)!) {
+      for (const next of this.dependents.get(id)!) {
         inDegree.set(next, inDegree.get(next)! - 1);
         if (inDegree.get(next) === 0) ready.splice(insertionPoint(ready, next, before), 0, next);
       }
@@ -153,7 +153,7 @@ export class Graph<T> {
       const node = order[index];
       const after = (layerOf.get(node) ?? 0) + (takesNoLayer(node) ? 0 : 1);
 
-      for (const neighbor of this.adjacencyList.get(node)!) {
+      for (const neighbor of this.dependents.get(node)!) {
         layerOf.set(neighbor, Math.max(layerOf.get(neighbor) ?? 0, after));
         inDegree.set(neighbor, inDegree.get(neighbor)! - 1);
         if (inDegree.get(neighbor) === 0) order.push(neighbor);
@@ -181,7 +181,7 @@ export class Graph<T> {
   private cycleFrom(start: string, visited: Set<string>): string[] | undefined {
     const path = [start];
     const visiting = new Set(path);
-    const untried = [this.adjacencyList.get(start)!.values()];
+    const untried = [this.dependents.get(start)!.values()];
 
     while (path.length > 0) {
       const next = untried.at(-1)!.next();
@@ -195,7 +195,7 @@ export class Graph<T> {
       else if (!visited.has(next.value)) {
         path.push(next.value);
         visiting.add(next.value);
-        untried.push(this.adjacencyList.get(next.value)!.values());
+        untried.push(this.dependents.get(next.value)!.values());
       }
     }
 
@@ -212,7 +212,7 @@ export class Graph<T> {
       component.set(root, root);
       const stack = [root];
       for (let at = stack.pop(); at !== undefined; at = stack.pop())
-        for (const from of this.reverseList.get(at)!)
+        for (const from of this.dependencies.get(at)!)
           if (!component.has(from)) {
             component.set(from, root);
             stack.push(from);
@@ -232,7 +232,7 @@ export class Graph<T> {
 
       seen.add(start);
       const path = [start];
-      const untried = [this.adjacencyList.get(start)!.values()];
+      const untried = [this.dependents.get(start)!.values()];
 
       while (path.length > 0) {
         const next = untried.at(-1)!.next();
@@ -243,7 +243,7 @@ export class Graph<T> {
         } else if (!seen.has(next.value)) {
           seen.add(next.value);
           path.push(next.value);
-          untried.push(this.adjacencyList.get(next.value)!.values());
+          untried.push(this.dependents.get(next.value)!.values());
         }
       }
     }
@@ -252,11 +252,11 @@ export class Graph<T> {
   }
 
   private calculateInDegrees(): Map<string, number> {
-    const inDegree: Map<string, number> = new Map();
+    const inDegree = new Map<string, number>();
 
     for (const node of this.nodes.keys()) inDegree.set(node, 0);
 
-    for (const neighbors of this.adjacencyList.values()) for (const neighbor of neighbors) inDegree.set(neighbor, (inDegree.get(neighbor) || 0) + 1);
+    for (const neighbors of this.dependents.values()) for (const neighbor of neighbors) inDegree.set(neighbor, inDegree.get(neighbor)! + 1);
 
     return inDegree;
   }
