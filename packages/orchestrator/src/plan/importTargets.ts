@@ -100,9 +100,9 @@ function addressFor(block: ImportBlock, item: ImportItem, read: ReadImport): Add
 
   const { module, resourceType, name, key } = block.to;
   const keyAt = (part: number, written: InstanceKey | undefined) => (keys.has(part) ? keys.get(part) : written);
-  const at = module.path.reduce((caller, step, part) => caller.child(step.name, keyAt(part, step.key)), ModuleAddress.root);
+  const at = module.path.reduce<ModuleAddress>((caller, step, part) => caller.child(step.name, keyAt(part, step.key)), ModuleAddress.root);
 
-  return new Address(at, resourceType, name, keyAt(module.path.length, key));
+  return new Address(at, resourceType, name, keyAt(module.depth, key));
 }
 
 /** One for each item of the block's for_each, or the block's own `to` where it has none. */

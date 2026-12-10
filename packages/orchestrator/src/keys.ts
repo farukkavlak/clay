@@ -97,18 +97,13 @@ export function scopeOf(context: Context): string {
 
 /** Undefined for a module's own values, which belong to no instance. */
 export function instanceKeyOf(context: Context): InstanceKey | undefined {
-  if (context instanceof ModuleCall) return context.instance.path.at(-1)?.key;
+  if (context instanceof ModuleCall) return context.instance.key;
   if (context instanceof ImportItem) return context.key;
 
   return context instanceof Address || context instanceof DataAddress ? context.key : undefined;
 }
 
-/** `module.a[1]` for `module.a[1].module.b[0]` and `module.a`. */
-export function enclosing(instance: ModuleAddress, module: ModuleAddress): ModuleAddress {
-  return new ModuleAddress(instance.path.slice(0, module.path.length));
-}
-
 /** An input is read in the call that makes the instance, anything else in the instance itself. */
 export function contextIn(context: ModuleAddress | ModuleCall, instance: ModuleAddress): ModuleAddress | ModuleCall {
-  return context instanceof ModuleCall ? new ModuleCall(instance) : enclosing(instance, context);
+  return context instanceof ModuleCall ? new ModuleCall(instance) : instance.upTo(context.depth);
 }

@@ -46,6 +46,26 @@ export class ModuleAddress {
     return this.path.length === 0;
   }
 
+  /** How many calls deep it is; the root is 0. */
+  get depth(): number {
+    return this.path.length;
+  }
+
+  /** The key of this module instance; the root and a call with no count or for_each have none. */
+  get key(): InstanceKey | undefined {
+    return this.path.at(-1)?.key;
+  }
+
+  /** The module `depth` calls deep that this one sits in, or this one where it is no deeper. */
+  upTo(depth: number): ModuleAddress {
+    return new ModuleAddress(this.path.slice(0, depth));
+  }
+
+  /** The calls past the first `depth`, as seen from the module that deep. */
+  below(depth: number): ModuleAddress {
+    return new ModuleAddress(this.path.slice(depth));
+  }
+
   /** The module instance whose call made this one. */
   get caller(): ModuleAddress {
     return this.call().caller;
@@ -61,6 +81,11 @@ export class ModuleAddress {
     if (step === undefined) throw new Error('the root module has no call, which is a bug');
 
     return { caller: new ModuleAddress(this.path.slice(0, -1)), step };
+  }
+
+  /** Every instance of its call: `module.a.module.b` for `module.a.module.b[0]`. */
+  withoutKey(): ModuleAddress {
+    return this.caller.child(this.name);
   }
 
   withoutKeys(): ModuleAddress {

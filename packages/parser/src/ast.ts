@@ -260,7 +260,7 @@ function spellImportTo({ to, keys }: ImportBlock): string {
   };
   const modules = to.module.path.map(({ name, key }, part) => `module.${name}${keyAt(part, key)}.`).join('');
 
-  return `${modules}${to.resourceType}.${to.name}${keyAt(to.module.path.length, to.key)}`;
+  return `${modules}${to.resourceType}.${to.name}${keyAt(to.module.depth, to.key)}`;
 }
 
 /** Where the state lives, from the `clay` block of the root module. */

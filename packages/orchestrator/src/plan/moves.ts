@@ -53,10 +53,8 @@ const refuse = ({ block, module }: Move, message: string) => withPlace(new Error
 
 type ModuleMove = Extract<MovedBlock, { kind: 'module' }>;
 
-const keyOf = (endpoint: Address | ModuleAddress) => (endpoint instanceof Address ? endpoint.key : endpoint.path.at(-1)?.key);
-
 /** With no key on either side, every instance moves. */
-const isWhole = ({ block }: Move) => keyOf(block.from) === undefined && keyOf(block.to) === undefined;
+const isWhole = ({ block }: Move) => block.from.key === undefined && block.to.key === undefined;
 
 /** Only a module's keys change. */
 const isReIndex = ({ block }: Move) => block.kind === 'module' && block.from.withoutKeys().toString() === block.to.withoutKeys().toString();
@@ -118,7 +116,7 @@ function runsBefore(first: Move, then: Move): boolean {
   if (!(within(a.from, b.to) || within(a.to, b.to) || within(b.from, a.from) || within(b.to, a.from))) return false;
 
   // Else a move that changes only a module's keys and a move inside that module would each wait for the other.
-  return then.module.path.length >= first.module.path.length || !isReIndex(then);
+  return then.module.depth >= first.module.depth || !isReIndex(then);
 }
 
 /** Each address moves to one place, and each place is moved to from one address. */
@@ -156,7 +154,7 @@ function ordered(moves: Move[]): Move[] {
 
 /** The steps of `path` in the declaring module, if `path` is in one of its instances. */
 function declaringIn(path: readonly ModuleStep[], move: Move): readonly ModuleStep[] | undefined {
-  const depth = move.module.path.length;
+  const depth = move.module.depth;
   const head = path.slice(0, depth);
 
   return head.length === depth && head.every((step, index) => step.name === move.module.path[index].name) ? head : undefined;
@@ -184,7 +182,7 @@ function movedModule(module: ModuleAddress, move: Move, { from, to }: ModuleMove
 /** Where the move takes a resource instance, if its `from` names it; a whole resource takes each instance to the same key. */
 function movedResource(address: Address, move: Move, { from, to }: Extract<MovedBlock, { kind: 'resource' }>): Address | undefined {
   const head = declaringIn(address.module.path, move);
-  if (!head || new ModuleAddress(address.module.path.slice(head.length)).toString() !== from.module.toString()) return undefined;
+  if (!head || address.module.below(head.length).toString() !== from.module.toString()) return undefined;
   if (address.resourceType !== from.resourceType || address.name !== from.name) return undefined;
 
   const whole = isWhole(move);
@@ -206,11 +204,11 @@ function placeOf(move: Move, address: Address): string | undefined {
   const { block } = move;
   if (block.kind === 'resource') return (isWhole(move) ? address.withoutKey() : address).toString();
 
-  const depth = move.module.path.length + block.to.path.length;
-  if (address.module.path.length < depth) return undefined;
-  const target = address.module.path.slice(0, depth);
+  const depth = move.module.depth + block.to.depth;
+  if (address.module.depth < depth) return undefined;
+  const target = address.module.upTo(depth);
   // A whole call is held by any instance of it.
-  return new ModuleAddress(isWhole(move) ? [...target.slice(0, -1), { name: target[depth - 1].name }] : target).toString();
+  return (isWhole(move) ? target.withoutKey() : target).toString();
 }
 
 /**
