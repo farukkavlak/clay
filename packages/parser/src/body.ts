@@ -20,6 +20,9 @@ export interface Header {
   open: Position;
 }
 
+/** As the file writes it: `resource "local_file" "a"`. */
+export const spellHeader = ({ name, labels }: Header) => [name, ...labels.map((label) => `"${label.value}"`)].join(' ');
+
 export interface Block extends Header {
   type: 'Block';
   body: Body;

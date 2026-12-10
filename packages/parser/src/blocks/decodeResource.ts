@@ -3,7 +3,7 @@ import { Attribute, Block } from '../body';
 import { ConfigError } from '../ConfigError';
 import { stepKey } from '../reference';
 import { attributesIn, attributesOnly, flagOf } from './attributes';
-import { dependsOnOf } from './dependsOn';
+import { metaArgumentsOf } from './metaArguments';
 import { providerChoiceOf } from './providerChoice';
 
 const isAll = (value: AttributeValue) => value.type === 'Reference' && value.value.length === 1 && 'name' in value.value[0] && value.value[0].name === 'all';
@@ -90,25 +90,17 @@ function decodeProvisioner({ labels: [provisionerType], body, position }: Block)
 export function decodeResource(block: Block, [resourceType, name]: string[]): ResourceBlock {
   let lifecycle: Lifecycle | undefined;
   const provisioners: ProvisionerBlock[] = [];
-  const {
-    count,
-    for_each: forEach,
-    depends_on: dependsOn,
-    provider,
-    ...attributes
-  } = attributesIn(block.body, (inner) => {
+  const written = attributesIn(block.body, (inner) => {
     if (inner.name === 'provisioner') provisioners.push(decodeProvisioner(inner));
     else lifecycle = decodeLifecycle(inner);
   });
-  if (count && forEach) throw new ConfigError(`resource "${resourceType}" "${name}" has count or for_each, not both`, forEach.position);
+  const [meta, { provider, ...attributes }] = metaArgumentsOf(block, written);
 
   return {
     type: 'Resource',
     resourceType,
     name,
-    ...(count && { count }),
-    ...(forEach && { forEach }),
-    ...(dependsOn && { dependsOn: dependsOnOf(dependsOn) }),
+    ...meta,
     ...(provider && { provider: providerChoiceOf(provider) }),
     ...(lifecycle && { lifecycle }),
     ...(provisioners.length > 0 && { provisioners }),

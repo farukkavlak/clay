@@ -115,18 +115,20 @@ export interface ProviderChoice extends Node {
   alias?: string;
 }
 
-export interface ResourceBlock extends Node {
+/** What the engine reads of a resource, a data source or a module call, never sent to the provider or passed as an input. */
+export interface MetaArguments {
+  count?: AttributeValue;
+  forEach?: AttributeValue;
+  /** What the block waits for though it reads nothing of it; for a module call, what every block in the module waits for. */
+  dependsOn?: ReferenceNode[];
+}
+
+export interface ResourceBlock extends Node, MetaArguments {
   type: 'Resource';
   resourceType: string;
   name: string;
   /** Read by the engine, never sent to the provider. Left out for the default instance. */
   provider?: ProviderChoice;
-  /** Read by the engine, never sent to the provider. */
-  count?: AttributeValue;
-  /** Read by the engine, never sent to the provider. */
-  forEach?: AttributeValue;
-  /** What the block waits for though it reads nothing of it. */
-  dependsOn?: ReferenceNode[];
   lifecycle?: Lifecycle;
   /** In the order written, which is the order they run in. */
   provisioners?: ProvisionerBlock[];
@@ -175,30 +177,18 @@ export interface OutputBlock extends Node {
   dependsOn?: ReferenceNode[];
 }
 
-export interface DataBlock extends Node {
+export interface DataBlock extends Node, MetaArguments {
   type: 'Data';
   dataSourceType: string;
   name: string;
   /** Read by the engine, never sent to the provider. Left out for the default instance. */
   provider?: ProviderChoice;
-  /** Read by the engine, never sent to the provider. */
-  count?: AttributeValue;
-  /** Read by the engine, never sent to the provider. */
-  forEach?: AttributeValue;
-  /** What the block waits for though it reads nothing of it. */
-  dependsOn?: ReferenceNode[];
   attributes: Record<string, AttributeValue>;
 }
 
-export interface ModuleBlock extends Node {
+export interface ModuleBlock extends Node, MetaArguments {
   type: 'Module';
   name: string;
-  /** Read by the engine, never passed as an input. */
-  count?: AttributeValue;
-  /** Read by the engine, never passed as an input. */
-  forEach?: AttributeValue;
-  /** What every block in the module waits for. */
-  dependsOn?: ReferenceNode[];
   /** The caller's instance each provider in the module takes in place of its default one. */
   providers?: ProviderPass[];
   attributes: Record<string, AttributeValue>;

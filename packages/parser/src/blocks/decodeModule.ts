@@ -1,20 +1,16 @@
 import { ModuleBlock } from '../ast';
 import { Block } from '../body';
-import { ConfigError } from '../ConfigError';
 import { attributesIn } from './attributes';
-import { dependsOnOf } from './dependsOn';
+import { metaArgumentsOf } from './metaArguments';
 import { providerPassesOf } from './providerChoice';
 
 export function decodeModule(block: Block, [name]: string[]): ModuleBlock {
-  const { count, for_each: forEach, depends_on: dependsOn, providers, ...attributes } = attributesIn(block.body);
-  if (count && forEach) throw new ConfigError(`module "${name}" has count or for_each, not both`, forEach.position);
+  const [meta, { providers, ...attributes }] = metaArgumentsOf(block, attributesIn(block.body));
 
   return {
     type: 'Module',
     name,
-    ...(count && { count }),
-    ...(forEach && { forEach }),
-    ...(dependsOn && { dependsOn: dependsOnOf(dependsOn) }),
+    ...meta,
     ...(providers && { providers: providerPassesOf(providers) }),
     attributes,
     position: block.position,

@@ -1,5 +1,5 @@
 import { LocalBlock, ProviderBlock, Statement } from '../ast';
-import { Attribute, Block, Header, Inside, Schema } from '../body';
+import { Attribute, Block, Header, Inside, Schema, spellHeader } from '../body';
 import { checkKey } from '../checkKey';
 import { ConfigError } from '../ConfigError';
 import { attributesIn, attributesOnly, refuseBlock } from './attributes';
@@ -78,8 +78,6 @@ function typedRules({ name, labels }: Header): TypedRules | undefined {
 
   return undefined;
 }
-
-const spellHeader = ({ name, labels }: Header) => [name, ...labels.map((label) => `"${label.value}"`)].join(' ');
 
 function checkFileBlock(header: Header, opened: boolean): void {
   const kind = kindOf(header);
