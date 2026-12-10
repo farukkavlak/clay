@@ -62,7 +62,8 @@ Try the CLI in a temp directory, never in the repo: `node packages/cli/bin/clay.
 - Comments only where the code can't say why. One short line; no comment that restates the
   code.
 - Code and comments never point to docs, issues or plans (`see TASKS.md`, `TODO(PR 2)`).
-- A `catch` names the error it expects and rethrows the rest.
+- A `catch` names the error it expects and rethrows the rest. The one exception is code that
+  reads what outside code threw: reading it runs that code again, which can throw anything.
 - A name or value from the configuration is checked where it enters. A wrong one is
   refused with its position, never carried on.
 
