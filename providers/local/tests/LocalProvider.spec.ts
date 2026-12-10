@@ -1,4 +1,5 @@
 import { ExactNumber, kit, types, UNKNOWN } from '@clay/provider';
+import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -512,6 +513,18 @@ describe('LocalProvider', () => {
       const specialChars = '!@#$%^&*()_+-=[]{}|;:,.<>?';
       const hasSpecial = [...String(id)].some((char) => specialChars.includes(char));
       expect(hasSpecial).toBe(true);
+    });
+
+    it.each([
+      ['with special characters', true, 88, '??'],
+      ['without them', false, 62, '99'],
+    ])('draws each character evenly from the whole alphabet, %s', async (_, special, size, result) => {
+      const draw = vi.spyOn(crypto, 'randomInt').mockImplementation(() => size - 1);
+
+      const created = await create('random_string', { length: ExactNumber.parse('2'), special });
+
+      expect(draw.mock.calls).toEqual([[size], [size]]);
+      expect(created.result).toBe(result);
     });
   });
 

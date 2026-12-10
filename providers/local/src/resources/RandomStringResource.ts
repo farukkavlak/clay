@@ -3,6 +3,9 @@ import crypto from 'node:crypto';
 
 const LENGTH_REQUIRED = 'random_string requires "length" attribute (number > 0)';
 
+const ALPHANUMERIC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+const SPECIAL = '!@#$%^&*()_+-=[]{}|;:,.<>?';
+
 /** Numbers arrive exact; a length must be a safe whole number. */
 function lengthOf({ ExactNumber }: ProviderKit, inputs: Record<string, unknown>): number {
   const { length } = inputs;
@@ -42,20 +45,9 @@ export class RandomStringResource implements ResourceHandler {
   }
 
   async create({ planned }: CreateRequest): Promise<Record<string, unknown>> {
-    const length = lengthOf(this.kit, planned);
-    const useSpecial = planned.special === true;
-
-    const alphanumeric = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-    const special = '!@#$%^&*()_+-=[]{}|;:,.<>?';
-
-    let chars = alphanumeric;
-    if (useSpecial) chars += special;
-
-    let result = '';
-    const array = new Uint32Array(length);
-    crypto.getRandomValues(array);
-
-    for (let i = 0; i < length; i++) result += chars[array[i] % chars.length];
+    const chars = planned.special === true ? ALPHANUMERIC + SPECIAL : ALPHANUMERIC;
+    // A remainder would favour the first characters, as 2^32 is no multiple of the alphabet's size.
+    const result = Array.from({ length: lengthOf(this.kit, planned) }, () => chars[crypto.randomInt(chars.length)]).join('');
 
     return { ...planned, id: result, result };
   }
