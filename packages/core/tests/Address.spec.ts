@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { Address, inAddressOrder, isModulePath, ModuleAddress, parseMovable } from '../src/index';
+import { Address, ModuleAddress, parseMovable } from '../src/index';
 
 describe('Address', () => {
   describe('toString', () => {
@@ -152,45 +152,6 @@ describe('Address', () => {
     });
   });
 
-  describe('ModuleAddress', () => {
-    it.each([
-      ['the root, as nothing', ModuleAddress.root, ''],
-      ['a module', ModuleAddress.root.child('app'), 'module.app'],
-      ['each module with its key', ModuleAddress.root.child('app', 0).child('db', 'x.y'), 'module.app[0].module.db["x.y"]'],
-    ])('writes %s', (_, module, written) => {
-      expect(module.toString()).toBe(written);
-    });
-
-    it('writes a resource in a module instance after it', () => {
-      expect(new Address(ModuleAddress.root.child('app', 'a'), 'local_file', 'b', 1).toString()).toBe('module.app["a"].local_file.b[1]');
-    });
-
-    it('drops the key of every module for the module as the configuration writes it', () => {
-      expect(ModuleAddress.root.child('app', 0).child('db').child('web', 'a').withoutKeys().toString()).toBe('module.app.module.db.module.web');
-    });
-
-    it('gives the module instance that calls a module, and the name of its call', () => {
-      const db = ModuleAddress.root.child('app', 0).child('db', 'x');
-
-      expect([db.caller.toString(), db.name]).toEqual(['module.app[0]', 'db']);
-      expect(ModuleAddress.root.child('app').caller).toEqual(ModuleAddress.root);
-    });
-
-    it.each([
-      ['caller', () => ModuleAddress.root.caller],
-      ['name', () => ModuleAddress.root.name],
-    ])('says it is a bug where the %s of the root module is asked for', (_, ask) => {
-      expect(ask).toThrow(new Error('the root module has no call, which is a bug'));
-    });
-
-    it('leaves the module it grows from as it was', () => {
-      const app = ModuleAddress.root.child('app');
-      app.child('db');
-
-      expect(app.toString()).toBe('module.app');
-    });
-  });
-
   describe('parseMovable', () => {
     it.each([
       ['a module call', 'module.app', ModuleAddress.root.child('app')],
@@ -210,71 +171,6 @@ describe('Address', () => {
       ['module.app.local_file', 'an address ends with a type and a name'],
     ])('refuses %s and says what is wrong', (input, reason) => {
       expect(() => parseMovable(input)).toThrow(`Invalid address "${input}": ${reason}`);
-    });
-  });
-
-  describe('isModulePath', () => {
-    it.each([
-      ['no modules', []],
-      ['modules with and without a key', [{ name: 'app', key: 0 }, { name: 'db' }, { name: 'web', key: 'a' }]],
-    ])('takes %s', (_, value) => {
-      expect(isModulePath(value)).toBe(true);
-    });
-
-    it.each([
-      ['a name alone, not a step', ['app']],
-      ['a step with no name', [{ key: 0 }]],
-      ['a key that is no key', [{ name: 'app', key: -1 }]],
-      ['a step that is null', [null]],
-      ['no list', { name: 'app' }],
-    ])('refuses %s', (_, value) => {
-      expect(isModulePath(value)).toBe(false);
-    });
-  });
-
-  describe('inAddressOrder', () => {
-    const order = [
-      'b.x',
-      'a.x',
-      'a.x[10]',
-      'a.x["b"]',
-      'a.x[2]',
-      'a.x["a"]',
-      'a.y',
-      'module.b.a.x',
-      'module.a[1].a.x',
-      'module.a.module.c.a.x',
-      'module.a.a.x',
-      'module.a[0].a.x',
-      'module.a["k"].a.x',
-    ];
-
-    // A key in a module or on a resource: none first, then numbers by value, then strings.
-    it('puts the root first, then each module in turn, then the type, the name and the key', () => {
-      const sorted = inAddressOrder(Object.fromEntries(order.map((address) => [address, address]))).map(([address]) => address);
-
-      expect(sorted).toEqual([
-        'a.x',
-        'a.x[2]',
-        'a.x[10]',
-        'a.x["a"]',
-        'a.x["b"]',
-        'a.y',
-        'b.x',
-        'module.a.a.x',
-        'module.a.module.c.a.x',
-        'module.a[0].a.x',
-        'module.a[1].a.x',
-        'module.a["k"].a.x',
-        'module.b.a.x',
-      ]);
-    });
-
-    it('keeps what each address holds', () => {
-      expect(inAddressOrder({ 'b.x': 1, 'a.x': 2 })).toEqual([
-        ['a.x', 2],
-        ['b.x', 1],
-      ]);
     });
   });
 });

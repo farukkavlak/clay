@@ -1,4 +1,5 @@
-import { checkNames, InstanceKey, invalid, ModuleAddress, readModules, readSegments, Refuse, spellKey } from './Address';
+import { InstanceKey, ModuleAddress, spellKey } from './ModuleAddress';
+import { checkNames, invalid, readModules, readSegments, Refuse } from './readAddress';
 
 /** A data source instance, `module.m[0].data.local_file.f[1]`, as a plan names it. */
 export class DataAddress {

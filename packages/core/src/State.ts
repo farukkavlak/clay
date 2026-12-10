@@ -1,4 +1,4 @@
-import type { InstanceKey, ModuleStep } from './Address';
+import type { InstanceKey, ModuleStep } from './ModuleAddress';
 import { type AttributePath, isRecord, isType, type Type } from '@clay/provider';
 
 /** A provisioner run before its object is destroyed, with what it is given as the last apply resolved it. */

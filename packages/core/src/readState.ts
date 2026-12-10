@@ -1,6 +1,7 @@
 import { ExactNumber, isRecord, NumberError } from '@clay/provider';
 
-import { Address, isAddress, isInstanceKey, isModulePath } from './Address';
+import { Address, isAddress } from './Address';
+import { isInstanceKey, isModulePath } from './ModuleAddress';
 import { checkFields, Fields, optional } from './fields';
 import { isName } from './name';
 import { isSensitivePaths, readPaths } from './readPaths';

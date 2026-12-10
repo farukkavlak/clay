@@ -1,4 +1,5 @@
-import { Address, ModuleAddress, ModuleStep } from './Address';
+import { Address } from './Address';
+import { ModuleAddress, ModuleStep } from './ModuleAddress';
 
 /*
  * A dependency names a block, with no key, and the module instances its reader shares with it: a module step with a key is that instance,
