@@ -1,4 +1,4 @@
-import { heldReasons, jsonText, NAME, readable, reasonOf, UNSEEN } from '@clay/core';
+import { heldReasons, jsonText, readable, reasonOf, spelledAsName, UNSEEN } from '@clay/core';
 
 // A joiner between emoji makes one emoji of them, in a line of a file as anywhere; alone it shows nothing.
 const SHOWN = new RegExp(String.raw`(?!(?<=[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D(?=\p{Extended_Pictographic}))` + UNSEEN.source, 'gu');
@@ -33,5 +33,5 @@ export function messageOf(error: unknown): string {
 
 /** A name as a configuration writes it, quoted when it is not one a configuration can write bare. */
 export function attributeName(name: string): string {
-  return NAME.test(name) ? name : jsonText(name);
+  return spelledAsName(name) ? name : jsonText(name);
 }

@@ -1,5 +1,5 @@
 import { ExactNumber, NumberError } from '@clay/provider';
-import { RESERVED_TYPES } from '@clay/core';
+import { RESERVED_PREFIXES } from '@clay/core';
 
 import { AttributeValue, BinaryOperator, BoundNode, CallNode, ForNode, MapKey, ReferenceNode, Step, TemplatePart } from './ast';
 import { checkKey } from './checkKey';
@@ -285,7 +285,8 @@ export class ExpressionParser {
   /** A for name shadows references that start with it, so it cannot be a reference prefix. */
   private forName(message: string): Token {
     const name = this.stream.consume(TokenType.Identifier, message);
-    if (RESERVED_TYPES.has(name.value)) throw new ConfigError(`"${name.value}" cannot name an item in a for: a reference reads "${name.value}." as something else`, name.position);
+    if (RESERVED_PREFIXES.has(name.value))
+      throw new ConfigError(`"${name.value}" cannot name an item in a for: a reference reads "${name.value}." as something else`, name.position);
     if (this.bound.includes(name.value)) throw new ConfigError(`"${name.value}" is named by a for around this one already`, name.position);
 
     this.named.push(name);

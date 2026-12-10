@@ -48,8 +48,6 @@ export class Marks {
   private constructor(
     private readonly sources: readonly Source[],
     private readonly depth: number,
-    /** Gone under a step, so a path that said that step is exact has nothing left to say. */
-    private readonly derived: boolean,
     /** The whole may be sensitive, as the value it is in may be. */
     private readonly wholeMaybe: boolean
   ) {}
@@ -67,7 +65,7 @@ export class Marks {
       node.ends.push({ seq, path });
     }
 
-    return new Marks([{ node: root, noMaybe: false }], 0, false, false);
+    return new Marks([{ node: root, noMaybe: false }], 0, false);
   }
 
   /**
@@ -84,7 +82,7 @@ export class Marks {
       return [...(named ? [{ node: named, noMaybe }] : []), ...(everyItem ? [{ node: everyItem, noMaybe: noMaybe || exact }] : [])];
     });
 
-    return new Marks(next, this.depth + 1, true, this.maybeWhole());
+    return new Marks(next, this.depth + 1, this.maybeWhole());
   }
 
   /** Sensitive as a whole: the paths hold an empty one. */
@@ -112,7 +110,8 @@ export class Marks {
     const left = kept
       .sort((one, other) => one.seq - other.seq)
       .map(({ path }) => path.slice(this.depth))
-      .filter((path) => !(this.derived && isExact(path) && stepsOf(path).length === 0));
+      // Under a step, a path that said that step is exact has nothing left to say.
+      .filter((path) => !(this.depth > 0 && isExact(path) && stepsOf(path).length === 0));
 
     return this.wholeMaybe ? [...left, [MAYBE]] : left;
   }

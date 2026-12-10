@@ -1,4 +1,4 @@
-import { NAME } from '@clay/core';
+import { spelledAsName } from '@clay/core';
 
 import type { AttributeValue, BoundNode, CallNode, ReferenceNode, Step } from './ast';
 import { ConfigError } from './ConfigError';
@@ -118,7 +118,7 @@ function split(parts: Step[], count: number, position?: Position): { names: stri
   for (const part of named) {
     const name = stepKey(part);
     if (typeof name === 'number' || 'index' in part) refuse(`Reference "${spelled()}" has an index where it needs a name`, position);
-    if (!NAME.test(name)) refuse(`Reference "${spelled()}" has ${JSON.stringify(name)} where it needs a name`, position);
+    if (!spelledAsName(name)) refuse(`Reference "${spelled()}" has ${JSON.stringify(name)} where it needs a name`, position);
   }
 
   return { names: named.map((part) => stepKey(part)) as string[], path: parts.slice(count) };

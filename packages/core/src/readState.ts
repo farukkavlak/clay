@@ -59,7 +59,7 @@ function readProvisionerPaths(provisioners: unknown, of: string): void {
 }
 
 /** Instance keys are part of the address and indexes in sensitive paths are steps, so both read back as plain numbers. */
-function readKeys(resources: Record<string, unknown>): void {
+function readExactNumbers(resources: Record<string, unknown>): void {
   for (const [address, resource] of Object.entries(resources)) {
     if (!isRecord(resource)) continue;
 
@@ -117,7 +117,7 @@ export function readResources(resources: unknown, field: string, say: (problem: 
   if (!isRecord(resources)) say(`${field} are not a record`);
 
   try {
-    readKeys(resources);
+    readExactNumbers(resources);
   } catch (error) {
     if (error instanceof NumberError) say(error.message);
 

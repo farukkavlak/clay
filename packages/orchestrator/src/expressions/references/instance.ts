@@ -1,5 +1,5 @@
 import { Schema, Type, types } from '@clay/provider';
-import { InstanceKey, NAME } from '@clay/core';
+import { InstanceKey, spelledAsName } from '@clay/core';
 import { ModuleOutputReference, Position, spellReference, spellSteps, Step, stepKey } from '@clay/parser';
 
 import { Repetition } from '../../instances/Instances';
@@ -68,7 +68,7 @@ function readAttribute(block: string, written: Step[], steps: Step[], position?:
 
   if (attribute === undefined) return undefined;
   if (typeof attribute === 'number') refuse(`Reference "${spelled}" has an index where it needs a name`, position);
-  if (!NAME.test(attribute)) refuse(`Reference "${spelled}" has ${JSON.stringify(attribute)} where it needs a name`, position);
+  if (!spelledAsName(attribute)) refuse(`Reference "${spelled}" has ${JSON.stringify(attribute)} where it needs a name`, position);
 
   return attribute;
 }
@@ -127,7 +127,7 @@ function readOutput(reference: ModuleOutputReference, steps: Step[], position?: 
 
   if (output === undefined) return undefined;
   if (typeof output === 'number') refuse(`Reference "${spelled}" has an index where it needs a name`, position);
-  if (!NAME.test(output)) refuse(`Reference "${spelled}" has ${JSON.stringify(output)} where it needs a name`, position);
+  if (!spelledAsName(output)) refuse(`Reference "${spelled}" has ${JSON.stringify(output)} where it needs a name`, position);
 
   return output;
 }

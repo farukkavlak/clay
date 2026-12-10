@@ -1,6 +1,6 @@
 import { jsonText } from './jsonText';
 import { InstanceKey, ModuleAddress, ModuleStep } from './ModuleAddress';
-import { isName, NAME_RULE, RESERVED_TYPES } from './name';
+import { isName, NAME_RULE, RESERVED_PREFIXES } from './name';
 
 const KEY_FORM = 'a key is a whole number or a quoted string, as in [0] or ["name"]';
 
@@ -14,7 +14,7 @@ export function checkName(name: string, refuse: Refuse): void {
 export function checkNames(module: ModuleAddress, type: string, name: string, refuse: Refuse): void {
   for (const step of module.path) checkName(step.name, refuse);
   if (!isName(type)) refuse(`"${type}" is not a type: a type ${NAME_RULE}`);
-  if (RESERVED_TYPES.has(type)) refuse(`"${type}" cannot be a type: a reference reads "${type}." as something else`);
+  if (RESERVED_PREFIXES.has(type)) refuse(`"${type}" cannot be a type: a reference reads "${type}." as something else`);
   checkName(name, refuse);
 }
 
@@ -50,7 +50,11 @@ function readKey(text: string, refuse: Refuse): InstanceKey {
   return jsonText(key) === inner ? (key as string) : refuse(`a key is written as [${jsonText(key)}]`);
 }
 
-type Segment = ModuleStep;
+/** A part of an address as text spells it: a word and the key after it, if any. */
+interface Segment {
+  name: string;
+  key?: InstanceKey;
+}
 
 /** The index just past the key's `]`; a quoted key may itself hold `]` or `"`. */
 function keyEnd(text: string, start: number, refuse: Refuse): number {

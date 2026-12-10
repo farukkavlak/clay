@@ -6,7 +6,7 @@ export type { InstanceKey, ModuleStep } from './ModuleAddress';
 export { covers, dependenciesCovering, dependencyOn, movedDependency } from './dependency';
 export { checkFields, optional } from './fields';
 export type { Fields } from './fields';
-export { isName, isWorkspaceName, NAME, NAME_RULE, RESERVED_TYPES } from './name';
+export { isName, isWorkspaceName, NAME_RULE, RESERVED_PREFIXES, spelledAsName } from './name';
 export { jsonText, UNSEEN } from './jsonText';
 export { memberKey } from './memberKey';
 export { isAttributePaths, isSensitivePaths, readPaths } from './readPaths';

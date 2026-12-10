@@ -1,4 +1,4 @@
-import { isName, NAME_RULE, RESERVED_TYPES } from '@clay/core';
+import { isName, NAME_RULE, RESERVED_PREFIXES } from '@clay/core';
 
 import { Label } from '../ast';
 import { Header } from '../body';
@@ -12,7 +12,7 @@ export interface LabelRule {
 /** Names end up in addresses, which split on dots, so a name must be an identifier; a type cannot be a reference prefix either. */
 function checked(label: Label, word: LabelRule['word']): string {
   if (!isName(label.value)) throw new ConfigError(`Invalid ${word} "${label.value}": a ${word} ${NAME_RULE}.`, label.position);
-  if (word === 'type' && RESERVED_TYPES.has(label.value))
+  if (word === 'type' && RESERVED_PREFIXES.has(label.value))
     throw new ConfigError(`"${label.value}" cannot be a type: a reference reads "${label.value}." as something else.`, label.position);
 
   return label.value;
