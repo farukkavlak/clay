@@ -85,6 +85,7 @@ describe('a plan file that cannot be read', () => {
 
   it.each([
     ['a sensitive mark with a marker before its last step, where it would hide nothing', { sensitive: [[-3, 'content']] }, 'sensitive'],
+    ['an exact mark after every item, where it names no key', { sensitive: [['content', -1, -4]] }, 'sensitive'],
     ['an ignored path with a place before the first', { type: 'UPDATE', planned: {}, after: {}, ignored: [['content', -1]] }, 'ignored'],
   ])('refuses %s before it shows the plan', async (_, change, field) => {
     const action = { type: 'NO_OP' as const, resourceType: 'local_file', name: 'a', modulePath: [] };

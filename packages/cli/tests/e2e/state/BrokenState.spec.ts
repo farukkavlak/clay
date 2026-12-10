@@ -62,6 +62,11 @@ describe('a state file that is not valid state', () => {
       'the field sensitive of "local_file.a" is not what Clay writes',
     ],
     [
+      'a resource whose exact mark follows every item, where it names no key',
+      `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{"local_file.a":{"resourceType":"local_file","name":"a","attributes":{},"sensitive":[["content",-1,-4]]}}}`,
+      'the field sensitive of "local_file.a" is not what Clay writes',
+    ],
+    [
       'deposed objects that are not a record',
       `{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{},"deposed":"oops"}`,
       'its deposed objects are not a record',

@@ -44,4 +44,11 @@ describe('paths read from a file', () => {
   ])('refuse a mark with %s before its last step, where it would mark nothing', (_, path) => {
     expect(isSensitivePaths([path])).toBe(false);
   });
+
+  it.each([
+    ['every item', ['a', EVERY_ITEM, EXACT]],
+    ['nothing', [EXACT]],
+  ])('refuse an exact mark after %s, where it names no key or place', (_, path) => {
+    expect(isSensitivePaths([path])).toBe(false);
+  });
 });
