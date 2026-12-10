@@ -30,6 +30,13 @@ export function stepId(step: string | number): string {
   return isMarker(step) ? `marker ${step}` : keyId(step);
 }
 
+/** The steps to the part a path is about: all of it but the marker that ends it, if one does. Every item stands for a step, so it stays. */
+export function stepsOf(path: AttributePath): AttributePath {
+  const last = path.at(-1);
+
+  return last !== undefined && last !== EVERY_ITEM && isMarker(last) ? path.slice(0, -1) : path;
+}
+
 /** A path that says only that the part may be sensitive. */
 export function isMaybe(path: AttributePath): boolean {
   return path.at(-1) === MAYBE;

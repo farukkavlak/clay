@@ -1,5 +1,5 @@
 import type { AttributePath } from '@clay/provider';
-import { EVERY_ITEM, EXACT, isMarker, isMaybe, keyId, MAYBE, SOMEWHERE, stepId } from './markers';
+import { EVERY_ITEM, EXACT, isExact, isMarker, isMaybe, keyId, MAYBE, SOMEWHERE, stepId, stepsOf } from './markers';
 
 /** A path as it was given, and where it stood among them, so what is left of the paths keeps their order. */
 interface Entry {
@@ -112,7 +112,7 @@ export class Marks {
     const left = kept
       .sort((one, other) => one.seq - other.seq)
       .map(({ path }) => path.slice(this.depth))
-      .filter((path) => !(this.derived && path.length === 1 && path[0] === EXACT));
+      .filter((path) => !(this.derived && isExact(path) && stepsOf(path).length === 0));
 
     return this.wholeMaybe ? [...left, [MAYBE]] : left;
   }

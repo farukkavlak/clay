@@ -1,5 +1,5 @@
 import { AttributePath, containsUnknown, ExactNumber, isRecord, own, Type, typeAt, types, UNKNOWN } from '@clay/provider';
-import { EVERY_ITEM, isMaybe, Marks, marksOnly, Output } from '@clay/core';
+import { EVERY_ITEM, isMaybe, Marks, marksOnly, Output, stepsOf } from '@clay/core';
 
 /**
  * `data` is a string, an `ExactNumber`, a boolean, null, an array (list, set, tuple) or a record (map, object), with UNKNOWN at any depth.
@@ -36,7 +36,7 @@ function withMarks({ type, data, nullFrom }: Value, given: Marks): Value {
   if (marksOnly(paths).length === 0) return nullFrom === undefined ? { type, data } : { type, data, nullFrom };
 
   const marks = given.whole() ? Marks.of([[]]) : given;
-  const known = paths.filter((path) => isMaybe(path)).reduce((found, path) => unknownAt(found, path.slice(0, -1)), data);
+  const known = paths.filter((path) => isMaybe(path)).reduce((found, path) => unknownAt(found, stepsOf(path)), data);
   return { ...(nullFrom === undefined ? { type, data: known } : { type, data: known, nullFrom }), marks };
 }
 

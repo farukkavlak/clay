@@ -1,5 +1,5 @@
 import { AttributePath, isRecord, isUnknown, own, Type, typeAt, types, UNKNOWN } from '@clay/provider';
-import { EVERY_ITEM, EXACT, exactAt, isExact, isMarker, isMaybe, isSomewhere, MAYBE, marksOnly, sensitiveUnder, SOMEWHERE, stepId } from '@clay/core';
+import { EVERY_ITEM, EXACT, exactAt, isExact, isMarker, isMaybe, isSomewhere, MAYBE, marksOnly, sensitiveUnder, SOMEWHERE, stepId, stepsOf } from '@clay/core';
 
 import { PathTree } from './PathTree';
 import { everyItemPlaces, Pattern, Patterns } from './Patterns';
@@ -59,9 +59,7 @@ export function wholeOf(...values: Value[]): AttributePath[] {
 
 /** The same part, as one that may be sensitive: what is sensitive somewhere may be at any part of it. */
 function maybeOf(path: AttributePath): AttributePath {
-  if (isMaybe(path)) return path;
-
-  return [...(isSomewhere(path) ? path.slice(0, -1) : path), MAYBE];
+  return [...stepsOf(path), MAYBE];
 }
 
 /** Whether `exacts` say the step at `index` of `within` is exact, which a mark that may be so under every item does not reach. */
@@ -71,7 +69,7 @@ function exactStep(exacts: Patterns, within: AttributePath, index: number): bool
 
 /** Whether a mark found along `within`, of either kind, means every part there may be sensitive. Under every item, the item may be. */
 function coversMaybe(path: AttributePath, within: AttributePath, exacts: Patterns): boolean {
-  const marked = isMaybe(path) ? path.slice(0, -1) : path;
+  const marked = stepsOf(path);
   const everyItem = (index: number) => !(isMaybe(path) && exactStep(exacts, within, index));
 
   return marked.every((step, index) => step !== EVERY_ITEM || everyItem(index));
@@ -84,12 +82,12 @@ function coversMaybe(path: AttributePath, within: AttributePath, exacts: Pattern
 function coverers(marks: PathTree, at: AttributePath): AttributePath[] {
   if (isMaybe(at))
     return marks
-      .levels(at.slice(0, -1), true)
+      .levels(stepsOf(at), true)
       .flat()
       .flatMap((node) => [...node.paths, ...(node.child(MAYBE)?.paths ?? [])]);
 
   const somewhere = isSomewhere(at);
-  const levels = marks.levels(somewhere ? at.slice(0, -1) : at, false);
+  const levels = marks.levels(stepsOf(at), false);
   const inside = somewhere ? (levels.at(-1) ?? []).flatMap((node) => [...node.all()]) : [];
   return [...levels.flat().flatMap((node) => node.paths), ...inside];
 }
@@ -101,10 +99,10 @@ function coverers(marks: PathTree, at: AttributePath): AttributePath[] {
  */
 function covers(marks: PathTree, at: AttributePath, exacts: Patterns): boolean {
   const paths = coverers(marks, at).filter((path) => path !== at);
-  if (isMaybe(at)) return paths.some((path) => coversMaybe(path, at.slice(0, -1), exacts));
+  if (isMaybe(at)) return paths.some((path) => coversMaybe(path, stepsOf(at), exacts));
 
   const somewhere = isSomewhere(at);
-  const within = somewhere ? at.slice(0, -1) : at;
+  const within = stepsOf(at);
   return paths.some((path) => !isMaybe(path) && !(somewhere && path.slice(within.length).includes(EVERY_ITEM)));
 }
 
@@ -145,7 +143,9 @@ function beforeEveryItem(path: AttributePath): Pattern[] {
 
 /** Whether a mark that may be so under every item beside the exact key or place at `exact` would reach it, if not for that. */
 function keepsOut(exact: AttributePath, maybes: Patterns): boolean {
-  return exact.length >= 2 && maybes.has(exact.slice(0, -2), '');
+  const steps = stepsOf(exact);
+
+  return steps.length > 0 && maybes.has(steps.slice(0, -1), '');
 }
 
 /** Each once, none that another already covers, and no exact key or place that keeps nothing out. */
@@ -158,7 +158,8 @@ export function fewest(paths: AttributePath[]): AttributePath[] {
   const maybes = new Patterns([...unique.values()].filter((path) => isMaybe(path)).flatMap((path) => beforeEveryItem(path)));
   const once = [...unique.values()].filter((path) => !isExact(path) || keepsOut(path, maybes));
 
-  const exacts = new Patterns(once.filter((path) => isExact(path) && path.length >= 2).map((path): Pattern => [path.slice(0, -2), String(path.at(-2))]));
+  const held = once.filter((path) => isExact(path)).map((path) => stepsOf(path));
+  const exacts = new Patterns(held.filter((steps) => steps.length > 0).map((steps): Pattern => [steps.slice(0, -1), String(steps.at(-1))]));
   const marks = new PathTree(marksOnly(once));
   return once.filter((path) => !covers(marks, path, exacts));
 }
@@ -199,7 +200,7 @@ function maybeOfEach(values: Value[]): AttributePath[] {
 function exactSteps(values: Value[]): (string | number)[] {
   const steps = values.flatMap((value) =>
     sensitiveOf(value)
-      .filter((path) => path.length > 1 && isExact(path))
+      .filter((path) => isExact(path) && stepsOf(path).length > 0)
       .map(([step]) => step)
   );
 
