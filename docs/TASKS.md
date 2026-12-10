@@ -1356,6 +1356,14 @@ and one with an `alias` a second instance.
       and engine wording that reaches the user,
       `Data source "x" not found (or not resolved yet)` and
       `Invalid resource reference ...: Resource ... not found in state`
+- [ ] Text from outside Clay is quoted in messages three ways: raw as `"${text}"` in about
+      200 places, with `JSON.stringify` in about 16, and with `jsonText` in the rest. Raw, a
+      text with a `"` in it reads wrong, as in `Invalid address "${input}"`; with
+      `JSON.stringify`, two texts that differ only in a character that shows nothing print
+      alike. Most raw ones quote a checked name, which holds neither, but some take any
+      text: an address read from a state file before it is checked, a `for_each` key, the
+      name `--var` gives, a module `source` and its directory, an import id. One rule:
+      every text a message quotes goes through `jsonText`, one package per change
 - [ ] A parse error names no block: a bad attribute in a variable prints `on main.clay line 3:`
       where a resolve error adds `, in variable "region"`
 - [x] `apply` says a missing file is missing the same way twice. A missing plan file and a
