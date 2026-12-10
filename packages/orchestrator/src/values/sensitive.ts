@@ -64,22 +64,17 @@ function maybeOf(path: AttributePath): AttributePath {
   return [...(path.at(-1) === SOMEWHERE ? path.slice(0, -1) : path), MAYBE];
 }
 
-/** Whether a step of a mark reaches the step `at` names. Every item reaches no named one, which may not be there. */
-function reaches(step: string | number, at: string | number): boolean {
-  return stepId(step) === stepId(at);
-}
-
 /** Whether `exacts` say the step at `index` of `within` is exact, which a mark that may be so under every item does not reach. */
 function exactStep(exacts: Patterns, within: AttributePath, index: number): boolean {
   return named(within[index]) && exacts.has(within.slice(0, index), String(within[index]));
 }
 
-/** Whether a mark at `path`, of either kind, means every part at `within` may be sensitive. Under every item, the item may be. */
+/** Whether a mark found along `within`, of either kind, means every part there may be sensitive. Under every item, the item may be. */
 function coversMaybe(path: AttributePath, within: AttributePath, exacts: Patterns): boolean {
   const marked = isMaybe(path) ? path.slice(0, -1) : path;
   const everyItem = (index: number) => !(isMaybe(path) && exactStep(exacts, within, index));
 
-  return marked.length <= within.length && marked.every((step, index) => (step === EVERY_ITEM ? everyItem(index) : reaches(step, within[index])));
+  return marked.every((step, index) => step !== EVERY_ITEM || everyItem(index));
 }
 
 /**
@@ -110,9 +105,7 @@ function covers(marks: PathTree, at: AttributePath, exacts: Patterns): boolean {
 
   const somewhere = at.at(-1) === SOMEWHERE;
   const within = somewhere ? at.slice(0, -1) : at;
-  const fits = (path: AttributePath) => !isMaybe(path) && (somewhere ? !path.slice(within.length).includes(EVERY_ITEM) : path.length <= at.length);
-
-  return paths.some((path) => fits(path) && path.slice(0, within.length).every((step, index) => reaches(step, within[index])));
+  return paths.some((path) => !isMaybe(path) && !(somewhere && path.slice(within.length).includes(EVERY_ITEM)));
 }
 
 /** Where two marks part, the value is still sensitive somewhere in what both hold, if each mark is there for certain past the steps they share. */
