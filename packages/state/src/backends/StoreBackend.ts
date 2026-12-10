@@ -1,11 +1,11 @@
 import { emptyState, State, WrittenState } from '@clay/core';
 import { NoAnswer, Raced, StoredText, TextStore } from '@clay/provider';
 
-import { LockInfo, lockInfoFrom, LockNotHere, noLockAt, otherLockAt, StateLocked } from '../lockInfo';
+import { LockInfo, lockInfoFrom, noLockAt, notTakenAt, otherLockAt, StateLocked } from '../lockInfo';
 import { BackendChoice, DEFAULT_WORKSPACE, NamedWorkspace } from '../StateBackend';
 import { parseState, serializeState } from '../stateFile';
 import { mayHold, releasedLock } from './failedLock';
-import { refuseIfGone, workspaceKey, workspaceOfKey, workspacesPrefix } from './workspaces';
+import { noWorkspace, refuseIfGone, workspaceKey, workspaceOfKey, workspacesPrefix } from './workspaces';
 
 /** The state is one text of the store, and its lock another beside it, written only where none is. A named workspace has one of each of its own. */
 export class StoreBackend implements NamedWorkspace {
@@ -123,7 +123,7 @@ export class StoreBackend implements NamedWorkspace {
   }
 
   private missing(): Error {
-    return new Error(`Workspace "${this.workspaceName}" does not exist`);
+    return new Error(noWorkspace(this.workspaceName));
   }
 
   /** A try sent again, after the answer to one the store took was lost, finds the lock held by this run's own id. */
@@ -138,7 +138,7 @@ export class StoreBackend implements NamedWorkspace {
   }
 
   async unlock(id: string): Promise<void> {
-    await this.release(id, () => new LockNotHere(`${this.lockLocation} holds a lock this run did not take, so it is left in place`));
+    await this.release(id, () => notTakenAt(this.lockLocation));
   }
 
   async forceUnlock(id: string): Promise<void> {

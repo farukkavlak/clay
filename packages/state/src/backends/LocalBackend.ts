@@ -5,12 +5,12 @@ import path from 'node:path';
 
 import { emptyState, isWorkspaceName, State, WrittenState } from '@clay/core';
 
-import { LockInfo, lockInfoFrom, LockNotHere, noLockAt, otherLockAt, StateLocked } from '../lockInfo';
+import { LockInfo, lockInfoFrom, noLockAt, notTakenAt, otherLockAt, StateLocked } from '../lockInfo';
 import { BackendChoice, DEFAULT_WORKSPACE, NamedWorkspace, WORKSPACES_FOLDER } from '../StateBackend';
 import { Journal, parseState, serializeState } from '../stateFile';
 import { appendSynced, syncDir, writeSynced } from './durable';
 import { releasedLock } from './failedLock';
-import { refuseIfGone } from './workspaces';
+import { noWorkspace, refuseIfGone } from './workspaces';
 
 /** Undefined where nothing is there, or a file stands in the way of the path. */
 async function statOf(target: string): Promise<Stats | undefined> {
@@ -290,7 +290,7 @@ export class LocalBackend implements NamedWorkspace {
   }
 
   private missing(): Error {
-    return new Error(`Workspace "${this.workspaceName}" does not exist`);
+    return new Error(noWorkspace(this.workspaceName));
   }
 
   private async lockCreated(info: LockInfo, linked: () => void): Promise<boolean> {
@@ -333,7 +333,7 @@ export class LocalBackend implements NamedWorkspace {
 
   /** A lock already gone is released. One with another id is another run's, taken once this run's was removed. */
   async unlock(id: string): Promise<void> {
-    await this.release(id, () => new LockNotHere(`${this.lockFilePath} holds a lock this run did not take, so it is left in place`));
+    await this.release(id, () => notTakenAt(this.lockFilePath));
     await this.clearFolders();
   }
 

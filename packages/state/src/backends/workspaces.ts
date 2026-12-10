@@ -16,6 +16,8 @@ export function checkWorkspaceName(name: string, source: string): string {
   );
 }
 
+export const noWorkspace = (name: string) => `Workspace "${name}" does not exist`;
+
 /** What a backend that keeps only a lock beside each state must not name as a state. */
 export const LOCK_BESIDE = ['.lock'];
 
@@ -133,7 +135,7 @@ export async function workspaceBackend(backend: StateBackend, name: string): Pro
   if (name === DEFAULT_WORKSPACE) return backend;
 
   const named = namedWorkspace(backend, name);
-  if (!(await named.exists())) throw new Error(`Workspace "${name}" does not exist; run \`clay workspace new ${name}\` to make it`);
+  if (!(await named.exists())) throw new Error(`${noWorkspace(name)}; run \`clay workspace new ${name}\` to make it`);
 
   return named;
 }

@@ -1,4 +1,5 @@
 import { reasonOf } from '@clay/core';
+import { isRecord } from '@clay/provider';
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 
@@ -27,10 +28,6 @@ function userName(): string {
 
 export function newLockInfo(operation: string): LockInfo {
   return { id: randomUUID(), operation, who: userName(), host: os.hostname(), pid: process.pid, created: new Date().toISOString() };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** A pid of 0 or below names a process group to `kill`, not one process. */
@@ -100,6 +97,8 @@ export class LockNotHere extends Error {
 }
 
 export const noLockAt = (location: string) => new LockNotHere(`No lock is held at ${location}`);
+
+export const notTakenAt = (location: string) => new LockNotHere(`${location} holds a lock this run did not take, so it is left in place`);
 
 export function otherLockAt(location: string, holder: LockInfo | undefined, id: string): LockNotHere {
   const held = holder ? `lock ${holder.id}` : 'a lock that names no run';

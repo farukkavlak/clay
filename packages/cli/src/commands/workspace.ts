@@ -7,6 +7,7 @@ import {
   givenWorkspace,
   NamedWorkspace,
   namedWorkspace,
+  noWorkspace,
   selectedWorkspace,
   selectWorkspace,
   StateManager,
@@ -81,7 +82,7 @@ async function select(cwd: string, files: ConfigFiles, name: string): Promise<nu
   return 0;
 }
 
-const missing = (name: string) => new Error(`Workspace "${name}" does not exist`);
+const missing = (name: string) => new Error(noWorkspace(name));
 
 const holdsObjects = ({ resources, deposed }: State) => Object.keys(resources).length > 0 || Object.keys(deposed ?? {}).length > 0;
 
