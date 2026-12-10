@@ -56,6 +56,9 @@ export function show(value: unknown, marks = Marks.of([])): string {
   return jsonText(value);
 }
 
+/** An output's value as a command prints it, hidden where it is sensitive. */
+export const outputValue = ({ value, sensitive }: Output) => (sensitive ? SENSITIVE : jsonText(value));
+
 function showOr(value: unknown, whenAbsent: string, marks: Marks): string {
   return value === undefined ? whenAbsent : show(value, marks);
 }

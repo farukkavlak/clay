@@ -1,4 +1,4 @@
-import { Address, jsonText, Output, reasonOf, SENSITIVE } from '@clay/core';
+import { Address, Output, reasonOf } from '@clay/core';
 import { ConfigFiles, InMemoryFiles, RecordingFiles, RunEvent } from '@clay/orchestrator';
 import { changedOutside, parsePlanFile, Plan, PlanAction, PlanFile, VariableInput } from '@clay/planner';
 import { currentWorkspace, StateManager } from '@clay/state';
@@ -11,7 +11,7 @@ import { newOrchestrator } from '../engine';
 import { describeError } from '../describeError';
 import { fileName } from '../fileName';
 import { interruptible, stoppedAtOnce } from '../interruptible';
-import { actionLine, changesNothing, destroyedLine, displayPlan, readLine, shownType } from '../showPlan';
+import { actionLine, changesNothing, destroyedLine, displayPlan, outputValue, readLine, shownType } from '../showPlan';
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
 import { parallelismOption } from '../parallelismOption';
 import { messageOf, printable } from '../printable';
@@ -115,7 +115,7 @@ async function runAndReport(start: (signal: AbortSignal) => AsyncGenerator<RunEv
 
   if (outputs !== undefined && Object.keys(outputs).length > 0) {
     console.log(styleText('cyan', '\nOutputs:'));
-    for (const [key, { value, sensitive }] of Object.entries(outputs)) console.log(styleText('white', `  ${key} = ${sensitive ? SENSITIVE : jsonText(value)}`));
+    for (const [key, output] of Object.entries(outputs)) console.log(styleText('white', `  ${key} = ${outputValue(output)}`));
   }
   return 0;
 }

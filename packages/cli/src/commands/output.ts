@@ -1,10 +1,11 @@
-import { jsonText, Output, SENSITIVE } from '@clay/core';
+import { jsonText, Output } from '@clay/core';
 import { StateManager } from '@clay/state';
 import { Command } from 'commander';
 import { styleText } from 'node:util';
 
 import { printable } from '../printable';
 import { runHere } from '../runHere';
+import { outputValue } from '../showPlan';
 import { stateFile } from '../stateFile';
 
 /** JSON includes each type, so a script can tell a set from a list. */
@@ -17,7 +18,7 @@ function displayOutputs(outputs: Record<string, Output>, json: boolean): void {
   if (Object.keys(outputs).length === 0) console.log(styleText('yellow', 'No outputs found in state.'));
   else {
     console.log(styleText('bold', '\nOutputs:\n'));
-    for (const [key, { value, sensitive }] of Object.entries(outputs)) console.log(`${styleText('cyan', key)} = ${styleText('green', sensitive ? SENSITIVE : jsonText(value))}`);
+    for (const [key, output] of Object.entries(outputs)) console.log(`${styleText('cyan', key)} = ${styleText('green', outputValue(output))}`);
 
     console.log();
   }
