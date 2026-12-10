@@ -1,4 +1,4 @@
-import { Address, ModuleAddress, ModuleStep, State } from '@clay/core';
+import { Address, dependenciesCovering, movedDependency, State } from '@clay/core';
 
 /** Changes the dependencies of every resource and deposed object. */
 function mapDependencies(state: State, change: (dependencies: string[]) => string[]): void {
@@ -16,26 +16,7 @@ function dependenciesIn(state: State): Set<string> {
   return new Set(objects.flatMap((object) => object.dependencies ?? []));
 }
 
-/**
- * Each dependency that covers `object`: every module step with a key named with it or without, the resource with none. Spelled out, so
- * a dependency is looked up, not held against every object; two for each keyed module step, and modules are seldom nested deep.
- */
-function coveringSpellings(object: Address): string[] {
-  let paths: ModuleStep[][] = [[]];
-  for (const step of object.module.path)
-    paths = paths.flatMap((path) =>
-      step.key === undefined
-        ? [[...path, step]]
-        : [
-            [...path, step],
-            [...path, { name: step.name }],
-          ]
-    );
-
-  return paths.map((path) => new Address(new ModuleAddress(path), object.resourceType, object.name).toString());
-}
-
-const spellingsOf = (objects: Address[]) => new Set(objects.flatMap((object) => coveringSpellings(object)));
+const spellingsOf = (objects: Address[]) => new Set(objects.flatMap((object) => dependenciesCovering(object).map(String)));
 
 /** Every object state holds, current or deposed. */
 function objectsIn(state: State): Address[] {
@@ -50,20 +31,16 @@ export function forgetDependencies(state: State, removed: Address[]): void {
   mapDependencies(state, (dependencies) => dependencies.filter((dependency) => !covered.has(dependency) || left.has(dependency)));
 }
 
-/** `to`'s block, keyed only at the module steps where `dependency` names one instance, so it covers what `dependency` covered there. */
-function movedTo(dependency: Address, to: Address): string {
-  const path = to.module.path.map((step, index) => (dependency.module.path[index]?.key === undefined ? { name: step.name } : step));
-
-  return new Address(new ModuleAddress(path), to.resourceType, to.name).toString();
-}
-
 /** For each dependency that covers a moved object, the blocks that cover where it went the same way. */
 function movedDependencies(state: State, moves: [Address, Address][]): Map<string, Set<string>> {
   const present = dependenciesIn(state);
 
   const moved = new Map<string, Set<string>>();
   for (const [from, to] of moves)
-    for (const spelling of coveringSpellings(from)) if (present.has(spelling)) moved.set(spelling, (moved.get(spelling) ?? new Set()).add(movedTo(Address.parse(spelling), to)));
+    for (const dependency of dependenciesCovering(from)) {
+      const spelling = dependency.toString();
+      if (present.has(spelling)) moved.set(spelling, (moved.get(spelling) ?? new Set()).add(movedDependency(dependency, to).toString()));
+    }
 
   return moved;
 }

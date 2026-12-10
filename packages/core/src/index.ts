@@ -1,6 +1,6 @@
 export { Address, inAddressOrder, isAddress, isInstanceKey, isModulePath, ModuleAddress, parseDataAddress, parseMovable, spellKey } from './Address';
 export type { InstanceKey, ModuleStep } from './Address';
-export { covers } from './dependency';
+export { covers, dependenciesCovering, dependencyOn, movedDependency } from './dependency';
 export { checkFields, optional } from './fields';
 export type { Fields } from './fields';
 export { isName, isWorkspaceName, NAME, NAME_RULE, RESERVED_TYPES } from './name';

@@ -1,4 +1,4 @@
-import { Address, ModuleAddress, State } from '@clay/core';
+import { Address, covers, dependencyOn, ModuleAddress, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { DataBlock, spell } from '@clay/parser';
 
@@ -6,7 +6,7 @@ import { DependencyGraphBuilder } from '../graph/DependencyGraphBuilder';
 import { DataNode, GraphNode } from '../graph/nodes';
 import { Instances } from '../instances/Instances';
 import { ModuleInstances } from '../instances/ModuleInstances';
-import { DataInstance, enclosing, sharedModule } from '../keys';
+import { DataInstance } from '../keys';
 import { tryAt } from '../place';
 import { inOrder } from '../providers/Limit';
 import { Planned } from '../values/Planned';
@@ -82,14 +82,14 @@ export class DataPlanner {
   /** Only instances in the reader's own module instance: `module.a[0]` reads from `module.a[0]`, never `module.a[1]`. */
   private instancesOf(blocks: string[], reader: ModuleAddress): string[] {
     return blocks.flatMap((block) => {
-      const { module, resourceType, name } = Address.parse(block);
-      const shared = sharedModule(module, reader.withoutKeys());
-      const readerIn = enclosing(reader, shared).toString();
+      const read = Address.parse(block);
+      const dependency = dependencyOn(read, reader);
 
       return this.modules
-        .of(module)
-        .filter((instance) => enclosing(instance, shared).toString() === readerIn)
-        .flatMap((instance) => this.instancesIn(new Address(instance, resourceType, name)));
+        .of(read.module)
+        .map((instance) => new Address(instance, read.resourceType, read.name))
+        .filter((instance) => covers(dependency, instance))
+        .flatMap((instance) => this.instancesIn(instance));
     });
   }
 

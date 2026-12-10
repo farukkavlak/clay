@@ -1,5 +1,5 @@
 import { AttributePath, samePaths } from '@clay/provider';
-import { Address, DestroyProvisioner, ModuleAddress, Output, Resource, State } from '@clay/core';
+import { Address, dependencyOn, DestroyProvisioner, ModuleAddress, Output, Resource, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { AttributeValue, ImportBlock, ResourceBlock, spell } from '@clay/parser';
 import { DesiredResource, hasChanges } from '@clay/planner';
@@ -8,7 +8,7 @@ import { writtenAt } from '../values/conformValues';
 import { givenTo, outputAs } from '../values/declared';
 import { ignoredPaths } from './ignoredChanges';
 import { Instances } from '../instances/Instances';
-import { aliasIn, Context, contextIn, DataInstance, enclosing, scopeOf, sharedModule } from '../keys';
+import { aliasIn, Context, contextIn, DataInstance, scopeOf } from '../keys';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { Planned } from '../values/Planned';
 import { tryAt, withPlace } from '../place';
@@ -63,17 +63,9 @@ function changes(current: Resource | undefined, { after, replace }: ResourcePlan
   return !current || replace || hasChanges(current.attributes, after);
 }
 
-/**
- * One for each block read, so a delete can run after every object of it: keyed as far as the reader's module instance goes into the block's,
- * every instance below that. `module.a[0]` reads from `module.a[0]`, never `module.a[1]`.
- */
+/** One for each block read, so a delete can run after every object of it. */
 function dependenciesOf(blocks: string[], reader: ModuleAddress): string[] {
-  return blocks.map((block) => {
-    const { module, resourceType, name } = Address.parse(block);
-    const shared = enclosing(reader, sharedModule(module, reader.withoutKeys())).path;
-
-    return new Address(new ModuleAddress([...shared, ...module.path.slice(shared.length)]), resourceType, name).toString();
-  });
+  return blocks.map((block) => dependencyOn(Address.parse(block), reader).toString());
 }
 
 /**
