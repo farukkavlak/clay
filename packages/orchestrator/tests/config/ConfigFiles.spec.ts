@@ -52,6 +52,10 @@ describe('InMemoryFiles', () => {
     expect(files.list('.')).toEqual(['main.clay']);
     expect(files.list('a')).toEqual(['x.clay']);
   });
+
+  it.each([['constructor'], ['toString'], ['__proto__']])('reads no file named %s that it was not given', (name) => {
+    expect(new InMemoryFiles({ 'main.clay': '' }).read(name)).toBeUndefined();
+  });
 });
 
 describe('RecordingFiles', () => {
@@ -74,5 +78,16 @@ describe('RecordingFiles', () => {
     names = ['a.clay', 'b.clay'];
 
     expect(files.list('.')).toEqual(['a.clay']);
+  });
+
+  it.each([['__proto__']])('keeps a file named %s as any other', (name) => {
+    let content = 'first';
+    const files = new RecordingFiles({ read: () => content, list: () => [] });
+
+    files.read(name);
+    content = 'second';
+
+    expect(files.read(name)).toBe('first');
+    expect(Object.entries(files.snapshot())).toEqual([[name, 'first']]);
   });
 });

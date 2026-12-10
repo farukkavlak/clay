@@ -83,7 +83,7 @@ export class InMemoryFiles implements ConfigFiles {
   constructor(private readonly files: Record<string, string>) {}
 
   read(file: string): string | undefined {
-    return this.files[file];
+    return Object.hasOwn(this.files, file) ? this.files[file] : undefined;
   }
 
   list(dir: string): string[] {
@@ -95,16 +95,16 @@ export class InMemoryFiles implements ConfigFiles {
 
 /** Reads each file and lists each directory once, so a run and its errors see one version; a saved plan carries the files, and its listings follow from them. */
 export class RecordingFiles implements ConfigFiles {
-  private files: Record<string, string> = {};
+  private readonly files = new Map<string, string>();
   private readonly listings = new Map<string, string[]>();
 
   constructor(private readonly source: ConfigFiles) {}
 
   read(file: string): string | undefined {
-    if (Object.hasOwn(this.files, file)) return this.files[file];
+    if (this.files.has(file)) return this.files.get(file);
 
     const content = this.source.read(file);
-    if (content !== undefined) this.files[file] = content;
+    if (content !== undefined) this.files.set(file, content);
 
     return content;
   }
@@ -117,6 +117,6 @@ export class RecordingFiles implements ConfigFiles {
   }
 
   snapshot(): Record<string, string> {
-    return { ...this.files };
+    return Object.fromEntries(this.files);
   }
 }
