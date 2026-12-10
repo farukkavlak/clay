@@ -5,7 +5,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { calculateDiff } from './diff';
 import { DesiredResource, PlanAction } from './Plan';
 
-function instanceOf({ alias }: DesiredResource): Pick<PlanAction, 'alias'> {
+/** The provider instance its block names, left out for the default one. */
+function aliasOf({ alias }: DesiredResource): Pick<PlanAction, 'alias'> {
   return alias === undefined ? {} : { alias };
 }
 
@@ -61,34 +62,45 @@ function originOf(key: string, movedFrom?: MovedFrom, importedFrom?: ImportedFro
   return { ...(moved && { movedFrom: moved }), ...(imported && { importedFrom: imported }) };
 }
 
-function processExistingResource(actions: PlanAction[], desired: DesiredResource, currentResource: Resource, origin: Origin) {
-  const changes = calculateDiff(currentResource.attributes, desired.after);
+function createOf(desired: DesiredResource): PlanAction {
+  return {
+    type: 'CREATE',
+    ...desired.address.fields(),
+    ...aliasOf(desired),
+    planned: desired.attributes,
+    after: desired.after,
+    ...marked(desired),
+    ...protectedBy(desired),
+    dependencies: desired.dependencies,
+  };
+}
 
-  if (!changes && !desired.replace) {
-    actions.push({
+function changeOf(desired: DesiredResource, current: Resource, origin: Origin): PlanAction {
+  const changes = calculateDiff(current.attributes, desired.after);
+
+  if (!changes && !desired.replace)
+    return {
       type: 'NO_OP',
       ...desired.address.fields(),
-      ...instanceOf(desired),
+      ...aliasOf(desired),
       ...origin,
       ...marked(desired),
       ...protectedBy(desired),
-      ...keptChanges(desired, currentResource),
+      ...keptChanges(desired, current),
       dependencies: desired.dependencies,
-    });
-    return;
-  }
+    };
 
-  actions.push({
+  return {
     type: desired.replace ? 'REPLACE' : 'UPDATE',
     ...desired.address.fields(),
-    ...instanceOf(desired),
+    ...aliasOf(desired),
     ...origin,
     planned: desired.attributes,
     after: desired.after,
     ...carriedOver(desired),
     changes: changes ?? {},
     dependencies: desired.dependencies,
-  });
+  };
 }
 
 function deleteOf(resource: Resource, moved: string | undefined): PlanAction {
@@ -97,32 +109,16 @@ function deleteOf(resource: Resource, moved: string | undefined): PlanAction {
 
 /** `currentState` already has every move and import applied, each of which `movedFrom` or `importedFrom` knows. */
 export function plan(desiredResources: DesiredResource[], currentState: State, movedFrom?: MovedFrom, importedFrom?: ImportedFrom): PlanAction[] {
-  const actions: PlanAction[] = [];
-  const currentMap = new Map<string, Resource>(Object.entries(currentState.resources));
-  const desiredMap = new Map<string, DesiredResource>();
+  const current = new Map<string, Resource>(Object.entries(currentState.resources));
+  const desired = new Map(desiredResources.map((resource) => [resource.address.toString(), resource]));
 
-  for (const desired of desiredResources) desiredMap.set(desired.address.toString(), desired);
-
-  for (const [key, desired] of desiredMap.entries()) {
-    const currentResource = currentMap.get(key);
-    if (currentResource) processExistingResource(actions, desired, currentResource, originOf(key, movedFrom, importedFrom));
-    else
-      actions.push({
-        type: 'CREATE',
-        ...desired.address.fields(),
-        ...instanceOf(desired),
-        planned: desired.attributes,
-        after: desired.after,
-        ...marked(desired),
-        ...protectedBy(desired),
-        dependencies: desired.dependencies,
-      });
-  }
-
-  for (const [key, resource] of currentMap.entries()) if (!desiredMap.has(key)) actions.push(deleteOf(resource, movedFrom?.(key)));
-
+  const configured = [...desired].map(([key, resource]) => {
+    const held = current.get(key);
+    return held === undefined ? createOf(resource) : changeOf(resource, held, originOf(key, movedFrom, importedFrom));
+  });
+  const deleted = [...current].filter(([key]) => !desired.has(key)).map(([key, resource]) => deleteOf(resource, movedFrom?.(key)));
   // Whether or not the resource they were left by is still there. The move of that resource takes them with it.
-  for (const address of Object.keys(currentState.deposed ?? {})) actions.push({ type: 'DELETE', deposed: true, ...Address.parse(address).fields() });
+  const deposed = Object.keys(currentState.deposed ?? {}).map((address): PlanAction => ({ type: 'DELETE', deposed: true, ...Address.parse(address).fields() }));
 
-  return actions;
+  return [...configured, ...deleted, ...deposed];
 }
