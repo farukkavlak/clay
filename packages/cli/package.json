@@ -6,6 +6,9 @@
     "node": ">=22.15"
   },
   "main": "dist/index.js",
+  "exports": {
+    ".": "./dist/index.js"
+  },
   "bin": {
     "clay": "bin/clay.js"
   },
