@@ -66,7 +66,7 @@ describe('the http data source', () => {
 
 describe('the http data source checks', () => {
   it.each([
-    ['no address', 'nope', 'http "url" is "nope", which is no address'],
+    ['no address', 'nope', 'http "url" is "nope", which is not a URL'],
     ['another scheme', 'ftp://example.com', 'http "url" is "ftp://example.com"; it takes an http or https address'],
     ['a username and password', 'https://ann:pw@example.com', 'http "url" holds credentials, which would be printed wherever the address is'],
     ['a username', 'https://ann@example.com', 'http "url" holds credentials, which would be printed wherever the address is'],

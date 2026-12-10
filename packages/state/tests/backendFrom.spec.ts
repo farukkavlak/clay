@@ -151,7 +151,7 @@ describe('backendFrom', () => {
       ['a number', 'address = 1', 'address of backend "http" is a string written out'],
       ['nothing', 'address = ""', 'address of backend "http" must not be empty'],
       ['no URL', 'address = "state"', 'address of backend "http" is "state", which is not a URL'],
-      ['another scheme', 'address = "ftp://state.example/s"', 'address of backend "http" is "ftp://state.example/s", and only http and https are taken'],
+      ['another scheme', 'address = "ftp://state.example/s"', 'address of backend "http" is "ftp://state.example/s"; it takes an http or https address'],
       ['credentials', 'address = "https://me:secret@state.example/s"', 'address of backend "http" holds credentials, which would be printed wherever the address is'],
       ['a user alone', 'address = "https://me@state.example/s"', 'address of backend "http" holds credentials, which would be printed wherever the address is'],
     ])('refuses %s as an address, at the value', (_title, body, message) => {
@@ -196,9 +196,9 @@ describe('backendFrom', () => {
     it.each([
       ['a string', 'timeout = "30"', 'timeout of backend "http" is a number written out'],
       ['a fraction', 'timeout = 1.5', 'timeout of backend "http" is 1.5, which is not a whole number'],
-      ['no time', 'timeout = 0', 'timeout of backend "http" is 0, and it takes 1 to 3600 seconds'],
-      ['too long a wait', 'retry_wait_max = 3601', 'retry_wait_max of backend "http" is 3601, and it takes 0 to 3600 seconds'],
-      ['fewer than no tries', 'retry_max = -1', 'retry_max of backend "http" is -1, and it takes 0 to 100 tries'],
+      ['no time', 'timeout = 0', 'timeout of backend "http" is 0; it takes 1 to 3600 seconds'],
+      ['too long a wait', 'retry_wait_max = 3601', 'retry_wait_max of backend "http" is 3601; it takes 0 to 3600 seconds'],
+      ['fewer than no tries', 'retry_max = -1', 'retry_max of backend "http" is -1; it takes 0 to 100 tries'],
       ['a shortest wait above the longest', 'retry_wait_min = 10\n    retry_wait_max = 5', 'retry_wait_min of backend "http" is 10, longer than retry_wait_max, 5'],
     ])('refuses %s, at the value', (_title, body, message) => {
       const error = errorOf(http(`${ADDRESSES}\n    ${body}`));

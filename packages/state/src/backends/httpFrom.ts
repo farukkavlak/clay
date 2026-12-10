@@ -1,7 +1,7 @@
 import { RETRY_NAMES } from '@clay/http';
 
 import { HttpBackend } from './HttpBackend';
-import { credentialsFrom, PASSWORD, USERNAME } from './httpCredentials';
+import { authorizationFrom, PASSWORD, USERNAME } from './httpCredentials';
 import { retryFrom } from './httpRetry';
 import { caFrom, CLIENT_CERTIFICATE, CLIENT_KEY, clientFrom } from './httpTls';
 import { checkNames, checkNoSecrets, Environment, requiredText, Settings, urlOf } from './settings';
@@ -55,7 +55,7 @@ export function httpFrom(settings: Settings, workingDir: string, env: Environmen
     lockMethod: methodOf(settings, 'lock_method', 'LOCK'),
     unlockAddress,
     unlockMethod: methodOf(settings, 'unlock_method', 'UNLOCK'),
-    credentials: credentialsFrom(env),
+    authorization: authorizationFrom(env),
     retry: retryFrom(settings),
     ca: caFrom(settings, workingDir),
     client: clientFrom(env),

@@ -1,4 +1,6 @@
 export { clientCertificate, readCertificates, readText } from './certificates';
+export { basicAuthorization, checkedUrl, checkWaits, retryValue } from './checks';
+export type { BasicNames } from './checks';
 export type { Refuse } from './certificates';
 export { HandshakeFailed, NoReply, trusted, tryOnce } from './request';
 export type { ClientCertificate, Outgoing, Reply, Roots, Tls } from './request';

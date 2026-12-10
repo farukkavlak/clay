@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { forceUnlockWith, LockInfo, lockInfoFrom, newLockInfo, noLockAt, otherLockAt, StateLocked } from '../lockInfo';
 import { BackendChoice, StateBackend } from '../StateBackend';
 import { parseState, serializeState } from '../stateFile';
-import { authorization, Credentials, PASSWORD, USERNAME } from './httpCredentials';
+import { PASSWORD, USERNAME } from './httpCredentials';
 import { CaFile } from './httpTls';
 
 export interface HttpSettings {
@@ -17,7 +17,8 @@ export interface HttpSettings {
   readonly lockMethod: string;
   readonly unlockAddress: URL;
   readonly unlockMethod: string;
-  readonly credentials?: Credentials;
+  /** Basic auth's header, sent with every request where it is set. */
+  readonly authorization?: string;
   readonly retry: Retry;
   /** Trusted in place of the CAs Node and the system bring. */
   readonly ca?: CaFile;
@@ -88,8 +89,8 @@ export class HttpBackend implements StateBackend {
     private readonly sleep: Sleep = delay,
     roots: Roots = trusted()
   ) {
-    const { address, updateMethod, lockAddress, lockMethod, unlockAddress, unlockMethod, credentials, retry, ca, client } = settings;
-    this.authorization = credentials && authorization(credentials);
+    const { address, updateMethod, lockAddress, lockMethod, unlockAddress, unlockMethod, authorization, retry, ca, client } = settings;
+    this.authorization = authorization;
     this.tls = { ca: ca?.roots ?? roots, untrusted: untrustedHint(ca?.name), client };
     this.choice = {
       type: 'http',

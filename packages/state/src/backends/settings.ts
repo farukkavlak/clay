@@ -1,4 +1,5 @@
 import { ExactNumber } from '@clay/provider';
+import { checkedUrl } from '@clay/http';
 import { BackendBlock, ConfigError, spellBackend } from '@clay/parser';
 
 /** The process environment, passed in so a backend reads no global. */
@@ -116,33 +117,7 @@ export function checkNoSecrets(settings: Settings, secrets: ReadonlyMap<string, 
   }
 }
 
-function parsed(settings: Settings, value: string, name: string): URL {
-  try {
-    return new URL(value);
-  } catch (error) {
-    if (error instanceof TypeError) settings.refuse(`${name} of ${settings.backend} is "${value}", which is not a URL`, name);
-
-    throw error;
-  }
-}
-
-/** Credentials in the address would be printed in every message that names where the state is. */
-function urlProblem(url: URL): 'scheme' | 'credentials' | undefined {
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return 'scheme';
-  if (url.username !== '' || url.password !== '') return 'credentials';
-
-  return undefined;
-}
-
-/** The value is left out of the refusal of credentials, which would print them. */
-export function urlOf(settings: Settings, value: string, name: string): URL {
-  const url = parsed(settings, value, name);
-  const problem = urlProblem(url);
-  if (problem === 'scheme') settings.refuse(`${name} of ${settings.backend} is "${value}", and only http and https are taken`, name);
-  if (problem === 'credentials') settings.refuse(`${name} of ${settings.backend} holds credentials, which would be printed wherever the address is`, name);
-
-  return url;
-}
+export const urlOf = (settings: Settings, value: string, name: string): URL => checkedUrl(value, (problem) => settings.refuse(`${name} of ${settings.backend} ${problem}`, name));
 
 /** Refuses a setting the backend does not take. */
 export function checkNames(settings: Settings, takes: readonly string[]): void {

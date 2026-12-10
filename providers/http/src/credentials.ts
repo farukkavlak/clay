@@ -1,8 +1,12 @@
+import { basicAuthorization } from '@clay/http';
 import type { ProviderKit } from '@clay/provider';
 
 import { checkHeader } from './headers';
+import { refusing } from './refusing';
 
-const HEADERS = 'provider "http" "headers"';
+const PROVIDER = 'provider "http"';
+
+const HEADERS = `${PROVIDER} "headers"`;
 
 /** What every request to the API carries, or `later` where a value of it is not known until apply. */
 export type Credentials = { readonly headers: Record<string, string>; readonly query: Record<string, string> } | 'later';
@@ -31,22 +35,18 @@ function checkHeaders(set: Record<string, unknown>): Set<string> {
 }
 
 function checkQuery(asked: Record<string, unknown>): Record<string, unknown> {
-  if (Object.hasOwn(asked, '')) throw new Error('provider "http" "query" names a parameter ""; each takes a name');
+  if (Object.hasOwn(asked, '')) throw new Error(`${PROVIDER} "query" names a parameter ""; each takes a name`);
 
   return asked;
 }
 
-/** Basic auth cannot send a colon in a username, and sends a password only with one. */
+const textOr = (value: unknown) => (typeof value === 'string' ? value : undefined);
+
 function basicOf(username: unknown, password: unknown, hasAuthorization: boolean): string | undefined {
-  if (typeof username !== 'string') {
-    if (typeof password === 'string') throw new Error('provider "http" "password" is set and "username" is not; basic auth sends a password only with a username');
+  const basic = basicAuthorization(textOr(username), textOr(password), { username: '"username"', password: '"password"' }, refusing(PROVIDER));
+  if (basic !== undefined && hasAuthorization) throw new Error(`${PROVIDER} sets "username" and an Authorization header in "headers"; give the credentials one way`);
 
-    return undefined;
-  }
-  if (username.includes(':')) throw new Error('provider "http" "username" holds a colon, which basic auth cannot send in a username');
-  if (hasAuthorization) throw new Error(`provider "http" sets "username" and an Authorization header in "headers"; give the credentials one way`);
-
-  return `Basic ${Buffer.from(`${username}:${typeof password === 'string' ? password : ''}`, 'utf8').toString('base64')}`;
+  return basic;
 }
 
 /** Each value known is checked; a request waits for the rest, since one sent without them would be answered as for no one. */

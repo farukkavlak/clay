@@ -1,8 +1,10 @@
 import type { ProviderKit, RunPlace } from '@clay/provider';
 
 import { clientCertificate, readCertificates, readText, trusted } from '@clay/http';
-import type { ClientCertificate, Refuse, Roots, Tls } from '@clay/http';
+import type { ClientCertificate, Roots, Tls } from '@clay/http';
 import path from 'node:path';
+
+import { refusing } from './refusing';
 
 const NAMES = ['ca_certificate', 'client_certificate', 'client_key'] as const;
 
@@ -10,12 +12,6 @@ const NAMES = ['ca_certificate', 'client_certificate', 'client_key'] as const;
 export type TlsSettings = Tls | 'later';
 
 const settingOf = (name: string) => `provider "http" "${name}"`;
-
-const refusing =
-  (named: string): Refuse =>
-  (problem) => {
-    throw new Error(`${named} ${problem}`);
-  };
 
 const isSet = (value: unknown) => value !== undefined && value !== null;
 

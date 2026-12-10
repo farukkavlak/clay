@@ -1,6 +1,8 @@
-import { NoReply, RETRY_LIMITS, trusted, tryAgain } from '@clay/http';
+import { checkedUrl, NoReply, RETRY_LIMITS, trusted, tryAgain } from '@clay/http';
 import type { Outgoing, Reply, Retry, Sleep, Tls } from '@clay/http';
 import { setTimeout as delay } from 'node:timers/promises';
+
+import { refusing } from './refusing';
 
 /** What a request was answered, after how many tries. */
 export interface Answer extends Reply {
@@ -36,13 +38,4 @@ export class Client {
 export const isSuccess = (status: number) => status >= 200 && status < 300;
 
 /** `named` is how a message names the setting, as `http "url"`. */
-export function urlOf(text: string, named: string): URL {
-  if (!URL.canParse(text)) throw new Error(`${named} is ${JSON.stringify(text)}, which is no address`);
-
-  const url = new URL(text);
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new Error(`${named} is ${JSON.stringify(text)}; it takes an http or https address`);
-  // Node would send the username and password as basic auth, and every message that names the address would print them.
-  if (url.username !== '' || url.password !== '') throw new Error(`${named} holds credentials, which would be printed wherever the address is`);
-
-  return url;
-}
+export const urlOf = (text: string, named: string): URL => checkedUrl(text, refusing(named));

@@ -291,7 +291,7 @@ describe('rest_object without its address', () => {
   });
 
   it.each([
-    ['no address', 'nope', 'provider "http" "url" is "nope", which is no address'],
+    ['no address', 'nope', 'provider "http" "url" is "nope", which is not a URL'],
     ['another scheme', 'ftp://example.com', 'provider "http" "url" is "ftp://example.com"; it takes an http or https address'],
     ['credentials', 'https://ann:pw@example.com', 'provider "http" "url" holds credentials, which would be printed wherever the address is'],
     ['a query', 'https://example.com/?a=1', 'provider "http" "url" is "https://example.com/?a=1"; it takes an address with no "?", and a query in "query"'],
