@@ -163,6 +163,104 @@ describe('the marks a value may have', () => {
     ],
     ['one that may be under one for certain', [['a', 'b', MAYBE], ['a']], [['a']]],
     ['one for certain under one for certain', [['a'], ['a', 'b']], [['a']]],
+    [
+      'one under a key spelled as every item, under that key',
+      [
+        ['a', '-1'],
+        ['a', '-1', 'x'],
+      ],
+      [['a', '-1']],
+    ],
+    [
+      'a key spelled as every item beside every item',
+      [
+        ['a', '-1'],
+        ['a', EVERY_ITEM],
+      ],
+      [
+        ['a', '-1'],
+        ['a', EVERY_ITEM],
+      ],
+    ],
+    [
+      'one under every item beside a key spelled as every item',
+      [
+        ['a', '-1'],
+        ['a', EVERY_ITEM, 'x'],
+      ],
+      [
+        ['a', '-1'],
+        ['a', EVERY_ITEM, 'x'],
+      ],
+    ],
+    [
+      'one under a key spelled as every item beside one under every item',
+      [
+        ['a', EVERY_ITEM, 'x'],
+        ['a', '-1', 'x'],
+      ],
+      [
+        ['a', EVERY_ITEM, 'x'],
+        ['a', '-1', 'x'],
+      ],
+    ],
+    [
+      'a key spelled as somewhere, beside somewhere above it',
+      [
+        ['a', '-2'],
+        ['a', SOMEWHERE],
+      ],
+      [['a', '-2']],
+    ],
+    [
+      'one under a key spelled as somewhere, beside somewhere above it',
+      [
+        ['a', '-2', 'x'],
+        ['a', SOMEWHERE],
+      ],
+      [['a', '-2', 'x']],
+    ],
+    [
+      'a key spelled as may be, beside one that may be',
+      [
+        ['a', '-3'],
+        ['a', MAYBE],
+      ],
+      [
+        ['a', '-3'],
+        ['a', MAYBE],
+      ],
+    ],
+    [
+      'one under a key spelled as may be, beside one that may be at that key',
+      [
+        ['a', '-3', 'x'],
+        ['a', '-3', MAYBE],
+      ],
+      [
+        ['a', '-3', 'x'],
+        ['a', '-3', MAYBE],
+      ],
+    ],
+    [
+      'an exact key under a key spelled as exact, which keeps nothing out',
+      [
+        ['a', '-4'],
+        ['a', '-4', EXACT],
+      ],
+      [['a', '-4']],
+    ],
+    [
+      'an exact key under a key spelled as exact, beside every item that may be',
+      [
+        ['a', EVERY_ITEM, MAYBE],
+        ['a', '-4', EXACT],
+      ],
+      [
+        ['a', EVERY_ITEM, MAYBE],
+        ['a', '-4', EXACT],
+      ],
+    ],
   ])('keep, of the fewest, %s', (_, paths, kept) => {
     expect(fewest(paths)).toEqual(kept);
   });
