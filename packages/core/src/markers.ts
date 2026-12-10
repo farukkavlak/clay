@@ -20,6 +20,16 @@ export function isMarker(step: string | number): boolean {
   return step === EVERY_ITEM || step === SOMEWHERE || step === MAYBE || step === EXACT;
 }
 
+/** A key or index meets any spelled alike, so 1 meets "1", and "-1" is no marker. */
+export function keyId(step: string | number): string {
+  return `key ${String(step)}`;
+}
+
+/** A marker meets only itself; a key or index meets any spelled alike. */
+export function stepId(step: string | number): string {
+  return isMarker(step) ? `marker ${step}` : keyId(step);
+}
+
 /** A path that says only that the part may be sensitive. */
 export function isMaybe(path: AttributePath): boolean {
   return path.at(-1) === MAYBE;

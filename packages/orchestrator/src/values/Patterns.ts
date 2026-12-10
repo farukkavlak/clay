@@ -1,5 +1,5 @@
 import { AttributePath } from '@clay/provider';
-import { EVERY_ITEM, isMarker } from '@clay/core';
+import { EVERY_ITEM, stepId } from '@clay/core';
 
 /** Steps to match, and the text the step after them must equal. */
 export type Pattern = [AttributePath, string];
@@ -11,13 +11,8 @@ interface Group {
 
 export const everyItemPlaces = (steps: AttributePath) => [...steps.keys()].filter((at) => steps[at] === EVERY_ITEM);
 
-/** A marker meets only itself; a key or index meets any spelled alike. */
-function spelled(step: string | number): string {
-  return isMarker(step) ? `marker ${step}` : `key ${String(step)}`;
-}
-
 function keyOf(steps: AttributePath, wild: ReadonlySet<number>, tail: string): string {
-  return JSON.stringify([...steps.map((step, at) => (wild.has(at) ? '*' : spelled(step))), tail]);
+  return JSON.stringify([...steps.map((step, at) => (wild.has(at) ? '*' : stepId(step))), tail]);
 }
 
 /**

@@ -261,6 +261,14 @@ describe('the marks a value may have', () => {
         ['a', '-4', EXACT],
       ],
     ],
+    [
+      'one that may be at a key spelled as every item, under every item that may be',
+      [
+        ['a', EVERY_ITEM, MAYBE],
+        ['a', '-1', MAYBE],
+      ],
+      [['a', EVERY_ITEM, MAYBE]],
+    ],
   ])('keep, of the fewest, %s', (_, paths, kept) => {
     expect(fewest(paths)).toEqual(kept);
   });

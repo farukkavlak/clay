@@ -10,7 +10,7 @@ export { isAttributePaths, isSensitivePaths, readPaths } from './readPaths';
 export { isDependencies, isMarks, readDeposed, readResources } from './readState';
 export { heldReasons, readable, reasonOf } from './reasonOf';
 export { Marks } from './marks';
-export { EVERY_ITEM, EXACT, isExact, isMarker, isMaybe, MAYBE, SOMEWHERE } from './markers';
+export { EVERY_ITEM, EXACT, isExact, isMarker, isMaybe, MAYBE, SOMEWHERE, stepId } from './markers';
 export { exactAt, holdsFirst, marksOnly, SENSITIVE, sensitiveUnder, touchesSensitive } from './sensitive';
 export { emptyState, isOutput, isWritten, STATE_VERSION } from './State';
 export type { DeposedObject, DestroyProvisioner, Output, Resource, State, WrittenState } from './State';

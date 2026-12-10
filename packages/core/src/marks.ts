@@ -1,5 +1,5 @@
 import type { AttributePath } from '@clay/provider';
-import { EVERY_ITEM, EXACT, isMarker, isMaybe, MAYBE, SOMEWHERE } from './markers';
+import { EVERY_ITEM, EXACT, isMarker, isMaybe, keyId, MAYBE, SOMEWHERE, stepId } from './markers';
 
 /** A path as it was given, and where it stood among them, so what is left of the paths keeps their order. */
 interface Entry {
@@ -7,21 +7,18 @@ interface Entry {
   readonly path: AttributePath;
 }
 
-/** A marker is no key, though a key may be spelled as one. */
-const stepKey = (step: string | number) => (isMarker(step) ? `m${step}` : `s${String(step)}`);
-
 class Node {
   readonly children = new Map<string, Node>();
   /** The paths whose last step leads here. */
   readonly ends: Entry[] = [];
 
   child(step: string | number): Node | undefined {
-    return this.children.get(stepKey(step));
+    return this.children.get(stepId(step));
   }
 
   /** The key or place `step` names, even where it is spelled as a marker. */
   named(step: string | number): Node | undefined {
-    return this.children.get(`s${String(step)}`);
+    return this.children.get(keyId(step));
   }
 
   /** Whether a path ends at the step under this one. */
@@ -62,7 +59,7 @@ export class Marks {
     for (const [seq, path] of paths.entries()) {
       let node = root;
       for (const step of path) {
-        const key = stepKey(step);
+        const key = stepId(step);
         const next = node.children.get(key) ?? new Node();
         node.children.set(key, next);
         node = next;

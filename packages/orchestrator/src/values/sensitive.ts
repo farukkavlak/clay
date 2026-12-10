@@ -1,5 +1,5 @@
 import { AttributePath, isRecord, isUnknown, own, Type, typeAt, types, UNKNOWN } from '@clay/provider';
-import { EVERY_ITEM, EXACT, exactAt, isExact, isMarker, isMaybe, MAYBE, marksOnly, sensitiveUnder, SOMEWHERE } from '@clay/core';
+import { EVERY_ITEM, EXACT, exactAt, isExact, isMarker, isMaybe, MAYBE, marksOnly, sensitiveUnder, SOMEWHERE, stepId } from '@clay/core';
 
 import { PathTree } from './PathTree';
 import { everyItemPlaces, Pattern, Patterns } from './Patterns';
@@ -66,7 +66,7 @@ function maybeOf(path: AttributePath): AttributePath {
 
 /** Whether a step of a mark reaches the step `at` names. Every item reaches no named one, which may not be there. */
 function reaches(step: string | number, at: string | number): boolean {
-  return isMarker(step) || isMarker(at) ? step === at : String(step) === String(at);
+  return stepId(step) === stepId(at);
 }
 
 /** Whether `exacts` say the step at `index` of `within` is exact, which a mark that may be so under every item does not reach. */
@@ -159,7 +159,7 @@ function keepsOut(exact: AttributePath, maybes: Patterns): boolean {
 export function fewest(paths: AttributePath[]): AttributePath[] {
   const unique = new Map<string, AttributePath>();
   for (const path of paths) {
-    const key = JSON.stringify(path.map((step) => (isMarker(step) ? step : String(step))));
+    const key = JSON.stringify(path.map((step) => stepId(step)));
     if (!unique.has(key)) unique.set(key, path);
   }
   const maybes = new Patterns([...unique.values()].filter((path) => isMaybe(path)).flatMap((path) => beforeEveryItem(path)));

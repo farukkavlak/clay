@@ -1,9 +1,9 @@
 import { AttributePath } from '@clay/provider';
-import { EVERY_ITEM } from '@clay/core';
+import { EVERY_ITEM, stepId } from '@clay/core';
 
 /**
  * Paths by their steps, so a path is found by walking its own steps and not by holding it against every other.
- * Steps meet by how they are spelled, so a walk may find more than it asked for, never less.
+ * A marker meets only itself, so a key spelled "-1" is not found under every item, nor every item under it.
  */
 export class PathTree {
   private readonly ends: AttributePath[] = [];
@@ -19,7 +19,7 @@ export class PathTree {
   }
 
   child(step: string | number): PathTree | undefined {
-    return this.children.get(String(step));
+    return this.children.get(stepId(step));
   }
 
   /** Every path that ends here or below. */
@@ -37,7 +37,7 @@ export class PathTree {
   }
 
   private next(step: string | number, everyItem: boolean): PathTree[] {
-    const every = everyItem && String(step) !== String(EVERY_ITEM) ? this.child(EVERY_ITEM) : undefined;
+    const every = everyItem && step !== EVERY_ITEM ? this.child(EVERY_ITEM) : undefined;
 
     return [this.child(step), every].filter((node): node is PathTree => node !== undefined);
   }
@@ -49,7 +49,7 @@ export class PathTree {
       return;
     }
 
-    const step = String(path[depth]);
+    const step = stepId(path[depth]);
     const child = this.children.get(step) ?? new PathTree();
     this.children.set(step, child);
     child.add(path, depth + 1);
