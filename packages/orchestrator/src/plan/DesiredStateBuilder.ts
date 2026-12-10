@@ -1,5 +1,5 @@
 import { AttributePath, samePaths } from '@clay/provider';
-import { Address, dependencyOn, DestroyProvisioner, ModuleAddress, Output, Resource, State } from '@clay/core';
+import { Address, DataAddress, dependencyOn, DestroyProvisioner, ModuleAddress, Output, Resource, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { AttributeValue, ImportBlock, ResourceBlock, spell } from '@clay/parser';
 import { DesiredResource, hasChanges } from '@clay/planner';
@@ -8,7 +8,7 @@ import { writtenAt } from '../values/conformValues';
 import { givenTo, outputAs } from '../values/declared';
 import { ignoredPaths } from './ignoredChanges';
 import { Instances } from '../instances/Instances';
-import { aliasIn, Context, contextIn, DataInstance, scopeOf } from '../keys';
+import { aliasIn, Context, contextIn, scopeOf } from '../keys';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { Planned } from '../values/Planned';
 import { tryAt, withPlace } from '../place';
@@ -185,7 +185,7 @@ export class DesiredStateBuilder {
     return desired;
   }
 
-  private recordRead(desired: DesiredState, at: DataInstance, read: Record<string, Value>): void {
+  private recordRead(desired: DesiredState, at: DataAddress, read: Record<string, Value>): void {
     const address = at.toString();
     desired.dataSources[address] = carried(read);
 

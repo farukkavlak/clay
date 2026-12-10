@@ -1,5 +1,5 @@
 import { Type, types } from '@clay/provider';
-import { Address, ModuleAddress } from '@clay/core';
+import { Address, DataAddress, ModuleAddress } from '@clay/core';
 import { VariableInput } from '@clay/planner';
 import { ConfigError, ModuleBlock, ModuleFile, OutputBlock, parseModule, ResourceBlock, Statement, spell, VariableBlock } from '@clay/parser';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import path from 'node:path';
 import { ConfigFiles, moduleFiles } from './ConfigFiles';
 import { withGiven } from './givenValues';
 import { required } from '../values/declared';
-import { blockKey, callKey, DataInstance, dataSourceKey, ModuleCall, scopeOf } from '../keys';
+import { blockKey, callKey, dataSourceKey, ModuleCall, scopeOf } from '../keys';
 import { ScopeManager } from './ScopeManager';
 import { providerSlice } from './providerSlice';
 
@@ -199,7 +199,7 @@ export class ModuleLoader {
       if (stmt.type === 'Data')
         this.scopeManager.declareBlock(dataSourceKey(scopeOf(address), stmt.dataSourceType, stmt.name), {
           block: stmt,
-          context: new DataInstance(address, stmt.dataSourceType, stmt.name),
+          context: new DataAddress(address, stmt.dataSourceType, stmt.name),
         });
       if (stmt.type === 'Module') this.scopeManager.declareCall(callKey(address.child(stmt.name)), { block: stmt, context: address });
     }

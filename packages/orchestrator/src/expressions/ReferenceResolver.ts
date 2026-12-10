@@ -1,5 +1,5 @@
 import { AttributePath, ExactNumber, MAX_NESTING, typeNestingOf, types, UNKNOWN } from '@clay/provider';
-import { Address, emptyState, ModuleAddress, State } from '@clay/core';
+import { Address, DataAddress, emptyState, ModuleAddress, State } from '@clay/core';
 import {
   AttributeValue,
   BoundNode,
@@ -24,7 +24,7 @@ import {
 
 import { Instances } from '../instances/Instances';
 import { functionCalled } from './functions';
-import { Context, DataInstance, ImportItem, instanceKeyOf, ModuleCall, moduleOf, scopeOf } from '../keys';
+import { Context, dataBlockIn, ImportItem, instanceKeyOf, ModuleCall, moduleOf, scopeOf } from '../keys';
 import { tryAt } from '../place';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { checkBoolean } from './operators';
@@ -266,7 +266,8 @@ export class ReferenceResolver {
 
   private eachValue(where: Context, key: string): Value | undefined {
     if (where instanceof ModuleCall) return this.modules.eachValue(where.call, key);
-    if (where instanceof DataInstance || where instanceof ImportItem) return this.instances.eachValue(where.block, key);
+    if (where instanceof DataAddress) return this.instances.eachValue(dataBlockIn(where), key);
+    if (where instanceof ImportItem) return this.instances.eachValue(where.block, key);
     if (where instanceof Address) return this.instances.eachValue(where.withoutKey().toString(), key);
 
     return undefined;

@@ -43,35 +43,14 @@ export function dataSourceKey(scope: string, type: string, name: string): string
   return scope ? `${scope}.data:${type}.${name}` : `data:${type}.${name}`;
 }
 
-/** One data source instance in one module instance; its key is `count.index` or `each.key`. */
-export class DataInstance {
-  public readonly module: ModuleAddress;
-  public readonly type: string;
-  public readonly name: string;
-  public readonly key?: InstanceKey;
+/** A data source's block in its module instance, where its count or for_each is read; shared by every instance it makes there. */
+export function dataBlockIn(at: DataAddress): string {
+  return dataSourceKey(at.module.toString(), at.type, at.name);
+}
 
-  constructor(module: ModuleAddress, type: string, name: string, key?: InstanceKey) {
-    this.module = module;
-    this.type = type;
-    this.name = name;
-    this.key = key;
-  }
-
-  /** Its block in its module instance, where its count or for_each is read; shared by every instance it makes there. */
-  get block(): string {
-    return dataSourceKey(this.module.toString(), this.type, this.name);
-  }
-
-  /** One for each key its count or for_each gives, or itself where it has neither. */
-  instances(keys: InstanceKey[] | undefined): DataInstance[] {
-    if (keys === undefined) return [this];
-
-    return keys.map((key) => new DataInstance(this.module, this.type, this.name, key));
-  }
-
-  toString(): string {
-    return new DataAddress(this.module, this.type, this.name, this.key).toString();
-  }
+/** One instance of the data source at `at` for each key its count or for_each gave. */
+export function dataInstancesOf(at: DataAddress, keys: readonly InstanceKey[]): DataAddress[] {
+  return keys.map((key) => new DataAddress(at.module, at.type, at.name, key));
 }
 
 /** Module inputs are read in the caller, for one module instance, whose key is `count.index` or `each.key`. */
@@ -102,10 +81,10 @@ export class ImportItem {
 }
 
 /** A resource instance, a data source instance, a module (its variables, locals and outputs), a module call, or an item an import reads. */
-export type Context = Address | DataInstance | ModuleAddress | ModuleCall | ImportItem;
+export type Context = Address | DataAddress | ModuleAddress | ModuleCall | ImportItem;
 
 export function moduleOf(context: Context): ModuleAddress {
-  if (context instanceof Address || context instanceof DataInstance) return context.module;
+  if (context instanceof Address || context instanceof DataAddress) return context.module;
   if (context instanceof ImportItem) return ModuleAddress.root;
 
   return context instanceof ModuleCall ? context.caller : context;
@@ -121,7 +100,7 @@ export function instanceKeyOf(context: Context): InstanceKey | undefined {
   if (context instanceof ModuleCall) return context.instance.path.at(-1)?.key;
   if (context instanceof ImportItem) return context.key;
 
-  return context instanceof Address || context instanceof DataInstance ? context.key : undefined;
+  return context instanceof Address || context instanceof DataAddress ? context.key : undefined;
 }
 
 /** `module.a[1]` for `module.a[1].module.b[0]` and `module.a`. */

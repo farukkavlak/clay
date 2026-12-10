@@ -1,4 +1,4 @@
-import { Address, ModuleAddress, Output, SENSITIVE, State } from '@clay/core';
+import { Address, DataAddress, ModuleAddress, Output, SENSITIVE, State } from '@clay/core';
 import { AttributeValue, DataBlock, ResourceBlock, spell } from '@clay/parser';
 import { offPlan, PlanAction } from '@clay/planner';
 
@@ -10,7 +10,7 @@ import { countFrom } from '../instances/count';
 import { eachFrom } from '../instances/forEach';
 import { Instances } from '../instances/Instances';
 import { ModuleInstances } from '../instances/ModuleInstances';
-import { Context, contextIn, DataInstance, moduleOf } from '../keys';
+import { Context, contextIn, dataBlockIn, dataInstancesOf, moduleOf } from '../keys';
 import { tryAt, withPlace } from '../place';
 import { DataSourceReader } from '../plan/DataSourceReader';
 import { shown } from '../shown';
@@ -127,17 +127,19 @@ export class ApplyVisitor {
   }
 
   /** count and for_each are read again at apply, after what they read has run, as a resource's are. */
-  private dataInstances(block: DataBlock, module: ModuleAddress, state: State): DataInstance[] {
-    const at = new DataInstance(module, block.dataSourceType, block.name);
+  private dataInstances(block: DataBlock, module: ModuleAddress, state: State): DataAddress[] {
+    const at = new DataAddress(module, block.dataSourceType, block.name);
     const read = <T>(value: AttributeValue, from: (value: Value) => T) => tryAt(value.position, spell(block), at, () => from(this.resolver.resolveValue(value, state, at)));
 
-    if (block.count) this.instances.setCount(at.block, read(block.count, countFrom));
-    if (block.forEach) this.instances.setEach(at.block, read(block.forEach, eachFrom));
+    if (!block.count && !block.forEach) return [at];
 
-    return at.instances(this.instances.keysOf(at.block));
+    const blockIn = dataBlockIn(at);
+    if (block.count) this.instances.setCount(blockIn, read(block.count, countFrom));
+    if (block.forEach) this.instances.setEach(blockIn, read(block.forEach, eachFrom));
+    return dataInstancesOf(at, this.instances.keysOf(blockIn) ?? []);
   }
 
-  private resolveInputs(block: DataBlock, state: State, at: DataInstance): Record<string, Value> {
+  private resolveInputs(block: DataBlock, state: State, at: DataAddress): Record<string, Value> {
     const declaration = spell(block);
 
     return Object.fromEntries(

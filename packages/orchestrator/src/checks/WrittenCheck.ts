@@ -1,5 +1,5 @@
 import { Schema } from '@clay/provider';
-import { Address, ModuleAddress } from '@clay/core';
+import { Address, DataAddress, ModuleAddress } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { AttributeValue, DataBlock, ModuleBlock, OutputBlock, Position, ProvisionerBlock, ResourceBlock, spell, VariableBlock } from '@clay/parser';
 
@@ -7,7 +7,7 @@ import { converted } from '../values/conformValues';
 import { countFrom } from '../instances/count';
 import { declaredOf, givenTo } from '../values/declared';
 import { eachFrom } from '../instances/forEach';
-import { Context, DataInstance, ModuleCall, scopeOf } from '../keys';
+import { Context, ModuleCall, scopeOf } from '../keys';
 import { NotKnownYet } from '../instances/NotKnownYet';
 import { tryAt, withPlace } from '../place';
 import { hidingReason } from '../providers/providerResult';
@@ -102,7 +102,7 @@ export class WrittenCheck {
 
     this.checkRepetition(block, declaration, module);
     // In the block, so `each.value` finds its for_each.
-    const given = this.checkAttributes(block.dataSourceType, block.attributes, schema, declaration, new DataInstance(module, block.dataSourceType, block.name));
+    const given = this.checkAttributes(block.dataSourceType, block.attributes, schema, declaration, new DataAddress(module, block.dataSourceType, block.name));
     return this.askProvider(block, block.dataSourceType, given, schema, module, (type, config) => this.providers.reader(type).validateDataSource(type, config));
   }
 

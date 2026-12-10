@@ -1,5 +1,5 @@
 import { AttributePath, Schema, Type, types, UNKNOWN } from '@clay/provider';
-import { Address, EVERY_ITEM, ModuleAddress } from '@clay/core';
+import { Address, DataAddress, EVERY_ITEM, ModuleAddress } from '@clay/core';
 import {
   AttributeValue,
   CountReference,
@@ -21,7 +21,7 @@ import {
 import { converted } from '../../values/conformValues';
 import { declaredOf, givenTo } from '../../values/declared';
 import { Instances, Repetition } from '../../instances/Instances';
-import { blockKey, callKey, Context, DataInstance, dataSourceKey, ModuleCall, moduleOf, scopeOf } from '../../keys';
+import { blockKey, callKey, Context, dataSourceKey, ModuleCall, moduleOf, scopeOf } from '../../keys';
 import { ModuleInstances } from '../../instances/ModuleInstances';
 import { placed } from '../../place';
 import { DeclaredBlock, ScopeManager } from '../../config/ScopeManager';
@@ -128,7 +128,7 @@ export class WrittenTypes {
   /** The block `where` is in, and where its for_each is read; the graph refuses `each` anywhere else first. */
   private repeated(where: Context): DeclaredBlock<ResourceBlock | DataBlock | ModuleBlock> {
     if (where instanceof ModuleCall) return this.scopeManager.declaredCall(callKey(where.call.withoutKeys()));
-    if (where instanceof DataInstance) return this.scopeManager.declaredBlock(dataSourceKey(scopeOf(where.module.withoutKeys()), where.type, where.name));
+    if (where instanceof DataAddress) return this.scopeManager.declaredBlock(dataSourceKey(scopeOf(where.module.withoutKeys()), where.type, where.name));
     if (where instanceof Address) return this.scopeManager.declaredBlock(blockKey(where));
 
     throw new Error('each.value was read outside a block');

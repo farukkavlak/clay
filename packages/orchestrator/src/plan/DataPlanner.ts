@@ -1,4 +1,4 @@
-import { Address, covers, dependencyOn, ModuleAddress, State } from '@clay/core';
+import { Address, covers, DataAddress, dependencyOn, ModuleAddress, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { DataBlock, spell } from '@clay/parser';
 
@@ -6,7 +6,7 @@ import { DependencyGraphBuilder } from '../graph/DependencyGraphBuilder';
 import { DataNode, GraphNode } from '../graph/nodes';
 import { Instances } from '../instances/Instances';
 import { ModuleInstances } from '../instances/ModuleInstances';
-import { DataInstance } from '../keys';
+import { dataBlockIn, dataInstancesOf } from '../keys';
 import { tryAt } from '../place';
 import { inOrder } from '../providers/Limit';
 import { Planned } from '../values/Planned';
@@ -16,7 +16,7 @@ import { PlanReader, Walk } from './PlanReader';
 
 /** What a data source instance read, or nothing where it waits for the apply. */
 export interface DataRead {
-  at: DataInstance;
+  at: DataAddress;
   read?: Record<string, Value>;
 }
 
@@ -45,7 +45,7 @@ export class DataPlanner {
     return inOrder(this.dataInstances(node.block, instance, state, walk).map((at) => this.readData(node, at, state, waits)));
   }
 
-  private async readData(node: DataNode, at: DataInstance, state: State, waits: boolean): Promise<DataRead> {
+  private async readData(node: DataNode, at: DataAddress, state: State, waits: boolean): Promise<DataRead> {
     const inputs = this.resolveInputs(node.block, state, at);
     if (!waits) return { at, read: await this.reader.read(node, inputs, at) };
 
@@ -54,12 +54,13 @@ export class DataPlanner {
   }
 
   /** Its count or for_each is read in its module instance before any instance exists. */
-  private dataInstances(block: DataBlock, module: ModuleAddress, state: State, walk: Walk): DataInstance[] {
-    const at = new DataInstance(module, block.dataSourceType, block.name);
+  private dataInstances(block: DataBlock, module: ModuleAddress, state: State, walk: Walk): DataAddress[] {
+    const at = new DataAddress(module, block.dataSourceType, block.name);
     if (!block.count && !block.forEach) return [at];
 
-    this.reads.setKeys(walk, at.block, block, at, state);
-    return at.instances(this.instances.keysOf(at.block) ?? []);
+    const blockIn = dataBlockIn(at);
+    this.reads.setKeys(walk, blockIn, block, at, state);
+    return dataInstancesOf(at, this.instances.keysOf(blockIn) ?? []);
   }
 
   /**
@@ -71,7 +72,7 @@ export class DataPlanner {
   }
 
   /** One value at a time, so an error points at the value, not the block. */
-  private resolveInputs(block: DataBlock, state: State, at: DataInstance): Record<string, Value> {
+  private resolveInputs(block: DataBlock, state: State, at: DataAddress): Record<string, Value> {
     const declaration = spell(block);
 
     return Object.fromEntries(

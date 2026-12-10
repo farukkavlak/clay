@@ -1,10 +1,10 @@
 import { AttributePath, UNKNOWN } from '@clay/provider';
-import { Output, sensitiveUnder } from '@clay/core';
+import { DataAddress, Output, sensitiveUnder } from '@clay/core';
 import { DataBlock, spell } from '@clay/parser';
 
 import { conformed, writtenAt } from '../values/conformValues';
-import { DataInstance } from '../keys';
 import { DataNode } from '../graph/nodes';
+import { dataBlockIn } from '../keys';
 import { checkDataSourceGiven, checkDataSourceRead, heldBy, hidingReason } from '../providers/providerResult';
 import { Limit } from '../providers/Limit';
 import { ProviderInstances } from '../providers/ProviderInstances';
@@ -31,7 +31,7 @@ export class DataSourceReader {
     private limit: Limit
   ) {}
 
-  async read({ block: stmt, alias }: DataNode, inputs: Record<string, Value>, at: DataInstance): Promise<Record<string, Value>> {
+  async read({ block: stmt, alias }: DataNode, inputs: Record<string, Value>, at: DataAddress): Promise<Record<string, Value>> {
     const schema = this.dataSchemas.get(stmt.dataSourceType);
 
     try {
@@ -61,7 +61,7 @@ export class DataSourceReader {
   }
 
   /** Not read now: what the configuration gives is known and checked, and the rest is unknown. */
-  async defer(stmt: DataBlock, inputs: Record<string, Value>, at: DataInstance): Promise<Record<string, Value>> {
+  async defer(stmt: DataBlock, inputs: Record<string, Value>, at: DataAddress): Promise<Record<string, Value>> {
     const schema = this.dataSchemas.get(stmt.dataSourceType);
 
     try {
@@ -78,14 +78,14 @@ export class DataSourceReader {
   }
 
   /** What a plan read, so the apply reads it no more, with the parts the plan found sensitive. */
-  use(at: DataInstance, saved: Record<string, Output>, sensitive: readonly AttributePath[] = []): void {
+  use(at: DataAddress, saved: Record<string, Output>, sensitive: readonly AttributePath[] = []): void {
     this.keep(at, Object.fromEntries(Object.entries(saved).map(([name, { type, value }]) => [name, withSensitive(valueOf(type, value), sensitiveUnder(sensitive, name))])));
   }
 
   /** By the instance's address, as a plan names it. */
-  private keep(at: DataInstance, values: Record<string, Value>): Record<string, Value> {
+  private keep(at: DataAddress, values: Record<string, Value>): Record<string, Value> {
     this.dataSources.set(at.toString(), values);
-    this.versions.changed(at.block);
+    this.versions.changed(dataBlockIn(at));
     return values;
   }
 }
