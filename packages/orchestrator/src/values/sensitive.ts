@@ -220,6 +220,9 @@ function partLater(value: Value, step: string | number): Value {
 
 /** A known collection holds its keys and places itself, so no item the plan cannot name may take one. */
 function heldKnown({ data }: Value, step: string | number): boolean {
+  // A marker is no key it holds, though a key may be spelled like one.
+  if (isMarker(step)) return false;
+
   return Array.isArray(data) ? typeof step === 'number' && step >= 0 && step < data.length : isRecord(data) && Object.hasOwn(data, String(step));
 }
 

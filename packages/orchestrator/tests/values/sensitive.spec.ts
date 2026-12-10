@@ -580,6 +580,34 @@ describe('the marks some values all have', () => {
   it.each([
     ['none where one value has none', [marked(['a']), written({ a: 'x', b: 'y' })], []],
     ['a part every value marks', [marked(['a']), marked(['a'], ['b'])], [['a']]],
+    [
+      'no exact key at every item, where each value holds a key spelled as it',
+      [
+        withSensitive(written({ '-1': { k: 'x' } }), [
+          [EVERY_ITEM, 'k', EXACT],
+          [EVERY_ITEM, 'k'],
+        ]),
+        withSensitive(written({ '-1': { k: 'y' } }), [
+          [EVERY_ITEM, 'k', EXACT],
+          [EVERY_ITEM, 'k'],
+        ]),
+      ],
+      [[EVERY_ITEM, 'k']],
+    ],
+    [
+      'an exact key under every item, beside one that may be under every item of every item',
+      [
+        withSensitive(valueOf(types.map(types.map(types.string)), UNKNOWN), [
+          [EVERY_ITEM, EVERY_ITEM, MAYBE],
+          [EVERY_ITEM, 'c', EXACT],
+        ]),
+        withSensitive(valueOf(types.map(types.map(types.string)), UNKNOWN), [
+          [EVERY_ITEM, EVERY_ITEM, MAYBE],
+          [EVERY_ITEM, 'c', EXACT],
+        ]),
+      ],
+      [[EVERY_ITEM, 'c', EXACT]],
+    ],
     ['a part one value marks and another holds in one marked whole', [marked(['a']), allSensitive(written({ a: 'x' }))], [['a']]],
     ['the whole where every value is sensitive as a whole', [allSensitive(written('x')), allSensitive(written('y'))], [[]]],
     [
