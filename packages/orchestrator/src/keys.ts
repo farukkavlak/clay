@@ -35,7 +35,7 @@ export function providerKey(name: string, alias: string | undefined): string {
 
 /** Shared by every instance of the resource, in every instance of its module. */
 export function blockKey(address: Address): string {
-  return new Address(address.module.withoutKeys(), address.resourceType, address.name).toString();
+  return address.withoutKeys().toString();
 }
 
 /** Apart from a resource's key, since a data source and a resource may share a type and a name. */

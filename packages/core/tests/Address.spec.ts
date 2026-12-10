@@ -139,6 +139,15 @@ describe('Address', () => {
     });
   });
 
+  describe('withoutKeys', () => {
+    it.each([
+      ['an instance in a module instance', new Address(ModuleAddress.root.child('app', 0).child('db', 'x'), 'local_file', 'a', 2), 'module.app.module.db.local_file.a'],
+      ['a resource at the root with no key', Address.root('local_file', 'a'), 'local_file.a'],
+    ])('drops every key of %s', (_, address, written) => {
+      expect(address.withoutKeys().toString()).toBe(written);
+    });
+  });
+
   describe('countCounterparts', () => {
     it.each([
       ['a resource with no key', 'local_file.a', ['local_file.a[0]']],

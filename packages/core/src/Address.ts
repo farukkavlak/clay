@@ -27,6 +27,11 @@ export class Address {
     return new Address(this.module, this.resourceType, this.name);
   }
 
+  /** The resource as the configuration writes it: no key on it or on any module it is in. */
+  withoutKeys(): Address {
+    return new Address(this.module.withoutKeys(), this.resourceType, this.name);
+  }
+
   /**
    * Where state may hold this instance if count was added or removed on the resource or a module above it since.
    * `a` for `a[0]`, `a[0]` for `a`, and `module.m[0].a[0]`, `module.m.a` or `module.m.a[0]` for `module.m[0].a`. `[1]` and `["x"]` have none.

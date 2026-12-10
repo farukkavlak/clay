@@ -1,13 +1,9 @@
 import { Address, State } from '@clay/core';
 
+import { blockKey } from '../keys';
 import { inOrder, Limit } from '../providers/Limit';
 import { ReadBack } from './imports';
 import { Moves } from './moves';
-
-function blockOf(key: string): string {
-  const { module, resourceType, name } = Address.parse(key);
-  return new Address(module.withoutKeys(), resourceType, name).toString();
-}
 
 /**
  * Reads each object the state holds back from its provider once: as the walk reaches its block, after everything the block waits for, and
@@ -29,7 +25,7 @@ export class Refresh {
   begin(state: State): void {
     this.pending = new Map();
     for (const key of Object.keys(state.resources)) {
-      const block = blockOf(key);
+      const block = blockKey(Address.parse(key));
       const keys = this.pending.get(block);
       if (keys) keys.push(key);
       else this.pending.set(block, [key]);
