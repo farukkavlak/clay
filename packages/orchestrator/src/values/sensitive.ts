@@ -1,5 +1,5 @@
 import { AttributePath, isRecord, isUnknown, own, Type, typeAt, types, UNKNOWN } from '@clay/provider';
-import { EVERY_ITEM, EXACT, exactAt, isExact, isMarker, isMaybe, MAYBE, marksOnly, sensitiveUnder, SOMEWHERE, stepId } from '@clay/core';
+import { EVERY_ITEM, EXACT, exactAt, isExact, isMarker, isMaybe, isSomewhere, MAYBE, marksOnly, sensitiveUnder, SOMEWHERE, stepId } from '@clay/core';
 
 import { PathTree } from './PathTree';
 import { everyItemPlaces, Pattern, Patterns } from './Patterns';
@@ -61,7 +61,7 @@ export function wholeOf(...values: Value[]): AttributePath[] {
 function maybeOf(path: AttributePath): AttributePath {
   if (isMaybe(path)) return path;
 
-  return [...(path.at(-1) === SOMEWHERE ? path.slice(0, -1) : path), MAYBE];
+  return [...(isSomewhere(path) ? path.slice(0, -1) : path), MAYBE];
 }
 
 /** Whether `exacts` say the step at `index` of `within` is exact, which a mark that may be so under every item does not reach. */
@@ -88,7 +88,7 @@ function coverers(marks: PathTree, at: AttributePath): AttributePath[] {
       .flat()
       .flatMap((node) => [...node.paths, ...(node.child(MAYBE)?.paths ?? [])]);
 
-  const somewhere = at.at(-1) === SOMEWHERE;
+  const somewhere = isSomewhere(at);
   const levels = marks.levels(somewhere ? at.slice(0, -1) : at, false);
   const inside = somewhere ? (levels.at(-1) ?? []).flatMap((node) => [...node.all()]) : [];
   return [...levels.flat().flatMap((node) => node.paths), ...inside];
@@ -103,7 +103,7 @@ function covers(marks: PathTree, at: AttributePath, exacts: Patterns): boolean {
   const paths = coverers(marks, at).filter((path) => path !== at);
   if (isMaybe(at)) return paths.some((path) => coversMaybe(path, at.slice(0, -1), exacts));
 
-  const somewhere = at.at(-1) === SOMEWHERE;
+  const somewhere = isSomewhere(at);
   const within = somewhere ? at.slice(0, -1) : at;
   return paths.some((path) => !isMaybe(path) && !(somewhere && path.slice(within.length).includes(EVERY_ITEM)));
 }
@@ -190,7 +190,7 @@ function certainShared(values: Value[]): AttributePath[] {
 function maybeOfEach(values: Value[]): AttributePath[] {
   return values.flatMap((value) =>
     marksOnly(sensitiveOf(value))
-      .filter((path) => path.at(-1) !== SOMEWHERE)
+      .filter((path) => !isSomewhere(path))
       .map((path) => maybeOf(path))
   );
 }

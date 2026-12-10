@@ -35,6 +35,11 @@ export function isMaybe(path: AttributePath): boolean {
   return path.at(-1) === MAYBE;
 }
 
+/** A path that says the part is sensitive somewhere the plan cannot name yet. */
+export function isSomewhere(path: AttributePath): boolean {
+  return path.at(-1) === SOMEWHERE;
+}
+
 /** A path that marks nothing itself, and only keeps from a key or place the marks that may be so under every item. */
 export function isExact(path: AttributePath): boolean {
   return path.at(-1) === EXACT;
