@@ -90,6 +90,7 @@ export class StateManager {
 
   private inTurn(save: () => Promise<void>): Promise<void> {
     const turn = this.writing.then(save);
+    // A failed write is the caller's to see through turn; the next write still takes its turn.
     this.writing = turn.catch(() => {});
 
     return turn;
