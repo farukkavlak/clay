@@ -1,7 +1,7 @@
 import { inspect } from 'node:util';
 import { describe, expect, it } from 'vitest';
 
-import { asError } from '../src/asError';
+import { asError } from '../../src/run/asError';
 
 describe('asError', () => {
   it('gives an error as it is', () => {

@@ -3,7 +3,7 @@ import { Graph } from '@clay/graph';
 import { changesState, PlanAction } from '@clay/planner';
 import { moveResources, StateManager } from '@clay/state';
 
-import { asError } from '../asError';
+import { asError } from './asError';
 import { GraphNode } from '../graph/nodes';
 import { Instances } from '../instances/Instances';
 import { blockKey } from '../keys';
