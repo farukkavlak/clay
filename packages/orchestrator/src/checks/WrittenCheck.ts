@@ -56,11 +56,9 @@ export class WrittenCheck {
 
     try {
       for (const key of graph.passing(isProvider(graph))) asked.push(this.checkNode(graph.getNode(key)));
-    } catch (error) {
+    } finally {
       await inOrder(asked);
-      throw error;
     }
-    await inOrder(asked);
   }
 
   /** The provider's answer, once the rest is checked. */
