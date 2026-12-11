@@ -50,9 +50,13 @@ export function serializeState(state: State): string {
   return jsonText(inOrder(state), 2);
 }
 
+/** An editor may put a byte order mark before JSON, and RFC 8259 lets a reader skip it. */
+const BYTE_ORDER_MARK = '\uFEFF';
+
 /** The state's counters are plain numbers; every other number is a value and stays exact. */
 function readState(content: string): unknown {
-  const read = ExactNumber.readJSON(content);
+  const text = content.startsWith(BYTE_ORDER_MARK) ? content.slice(1) : content;
+  const read = ExactNumber.readJSON(text);
 
   if (!isRecord(read)) return read;
 

@@ -135,6 +135,12 @@ describe('reading a state file', () => {
     expect(read({ version: STATE_VERSION, serial: 1.5, resources: {} })).toThrow('clay.state.json is not valid state: its serial: 1.5 is not a whole number');
   });
 
+  it('reads a state that starts with a byte order mark, which an editor may add', () => {
+    const state = { ...emptyState(), lineage: 'lineage', serial: 3 };
+
+    expect(parseState(`\uFEFF${serializeState(state)}`, 'clay.state.json')).toEqual(state);
+  });
+
   it('names the file when the text is not json', () => {
     expect(read('{oops')).toThrow('clay.state.json is not valid state: it is not JSON');
   });

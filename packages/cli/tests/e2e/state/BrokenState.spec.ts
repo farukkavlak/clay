@@ -231,6 +231,13 @@ describe('a state file that is not valid state', () => {
     expect(output).not.toContain('will be destroyed');
   });
 
+  it('reads a state that starts with a byte order mark, which an editor may add', async () => {
+    const output = await planWith(`\uFEFF{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{}}`);
+
+    expect(output).toContain('local_file.a will be created');
+    expect(output).not.toContain('is not valid state');
+  });
+
   it('refuses a state a newer Clay wrote', async () => {
     expect(await planWith('{"version":99,"serial":0,"lineage":"lineage","resources":{}}')).toContain('was written by a newer Clay, version 99');
   });

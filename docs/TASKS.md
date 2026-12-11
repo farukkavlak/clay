@@ -550,6 +550,9 @@ change each.
       place and line. A lock that is not UTF-8 names no run
 - [ ] A state that an `http` backend holds is read with U+FFFD in place of each bad byte,
       and written back so on the next save
+- [x] A state that starts with a byte order mark, as an editor may add, was refused as
+      not JSON on disk and in `s3`, and read in `azurerm` and `http`. Every backend reads it
+      now, as RFC 8259 lets a reader skip the mark
 
 ## 1. Language
 

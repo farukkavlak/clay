@@ -65,6 +65,12 @@ describe('a state kept in Azure Blob storage', () => {
     expect(await backendOn().exists()).toBe(false);
   });
 
+  it('reads a state that starts with a byte order mark', async () => {
+    put('env/state.json', `\uFEFF${serializeState(stateWith(1))}`);
+
+    expect(await backendOn().read()).toEqual(stateWith(1));
+  });
+
   it('refuses a state that is not UTF-8, as it holds it', async () => {
     server.put('state/env/state.json', Buffer.from([0x7b, 0x0a, 0xff, 0x0a, 0x7d]));
 
