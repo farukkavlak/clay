@@ -128,7 +128,7 @@ export class Orchestrator {
     );
     checkPreventDestroy(actions, desiredResources, currentState.resources);
     await checkSameObjects(actions, desiredResources, currentState, run.providers, limit);
-    checkApplyOrder(graph, actions, currentState, desiredResources);
+    checkApplyOrder(graph, actions, currentState, desiredResources, readAtApply);
     // The refresh only drops resources, so prior has no type prevRun lacks.
     const types = [...actions, ...Object.values(prevRun.resources)].map((resource) => resource.resourceType);
 

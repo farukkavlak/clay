@@ -58,7 +58,7 @@ export class PlanRunner {
     Object.assign(state.resources, copyResources(saved.imported));
     this.executor.expect(actions, state);
 
-    const order = applyGraph(graph, actions, state);
+    const order = applyGraph(graph, actions, state, saved.readAtApply);
     // The refreshed resources, the moves and the imports, which no action records.
     await this.stateManager.write(state);
 

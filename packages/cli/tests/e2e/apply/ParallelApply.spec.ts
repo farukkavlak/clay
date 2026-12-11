@@ -10,6 +10,9 @@ import { start } from '../start';
 
 const blocks = (...names: string[]) => names.map((name) => `resource "slow" "${name}" {\n  name = "${name}"\n}`).join('\n');
 
+/** Blocks slow.s, `count` of them, and a data source that reads after them. */
+const counted = (count: number) => `resource "slow" "s" {\n  count = ${count}\n  name  = "s\${count.index}"\n}\ndata "slow" "d" {\n  name       = "d"\n  depends_on = [slow.s]\n}`;
+
 describe('resources an apply runs together', () => {
   let dir: string;
   let provider: Slow;
@@ -118,6 +121,20 @@ describe('resources an apply runs together', () => {
 
     expect(provider.most).toBe(3);
     expect(await held()).toEqual([]);
+  });
+
+  // A delete takes a moment and a read none, so a read not held back would end first.
+  it('reads a data source at apply once the objects of what it reads that go are destroyed', async () => {
+    await run(counted(3));
+
+    const order: string[] = [];
+    for await (const event of start(engine, counted(1))) {
+      if (event.type === 'read') order.push(event.address);
+      if (event.type === 'applied' && event.action.type === 'DELETE') order.push(`deleted s[${String(event.action.key)}]`);
+    }
+
+    expect(order.at(-1)).toBe('data.slow.d');
+    expect(order.slice(0, -1).sort()).toEqual(['deleted s[1]', 'deleted s[2]']);
   });
 
   // `long` is made only once `b` is; a run that waited for `long` would make it a second later.

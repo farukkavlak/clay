@@ -1,12 +1,12 @@
-import { Address, covers, State } from '@clay/core';
+import { Address, covers, DataAddress, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { spell } from '@clay/parser';
 import { PlanAction } from '@clay/planner';
 
-import { GraphNode, spellNode } from '../graph/nodes';
+import { GraphNode, resourceDependencies, spellNode } from '../graph/nodes';
 import { ConfiguredResource } from './DesiredStateBuilder';
 import { append } from '../append';
-import { blockKey } from '../keys';
+import { blockKey, dataSourceKey, scopeOf } from '../keys';
 import { withPlace } from '../place';
 import { Queue } from '../Queue';
 
@@ -217,22 +217,62 @@ function reachedFrom(stepsFrom: (at: string) => string[], from: string): Set<str
   return seen;
 }
 
+/** A reader that stays, and the node that destroys the object it reads. The node waits for the reader. */
+interface Wait {
+  reader: string;
+  node: string;
+  /** Set for the old object of a create-first replace, which always waits. */
+  madeBy?: string;
+}
+
+function waitsOf(going: Map<string, Going>, nodeOf: (key: string) => string, readers: Readers): Wait[] {
+  return [...going].flatMap(([key, { action, madeBy }]) => readersOf(readers, Address.of(action)).map((reader) => ({ reader, node: nodeOf(key), madeBy })));
+}
+
+/** By the node each edge leaves, the nodes that are to wait for it. */
+type Edges = Map<string, string[]>;
+
 /**
- * What stays and reads an object is updated before the node that destroys it.
- * The old object of a create-first replace waits first, always. Any other wait that would close a loop is dropped: what stays reads the replace the object goes before.
- * A wait to a node that does not reach its reader opens no way into the reader, so what reaches a reader is found once for all its waits.
+ * Each edge but one that would close a loop. An edge from a node that does not reach the node it goes to opens no way back,
+ * so what a node reaches is found once for all its edges.
  */
-function addWaits(graph: Graph<ApplyNode>, going: Map<string, Going>, nodeOf: (key: string) => string, readers: Readers): void {
-  const waits = [...going].flatMap(([key, { action, madeBy }]) => readersOf(readers, Address.of(action)).map((reader) => ({ reader, node: nodeOf(key), madeBy })));
-  for (const { reader, node } of waits.filter(({ madeBy }) => madeBy)) graph.addEdge(reader, node);
-
-  const byReader = new Map<string, string[]>();
-  for (const { reader, node } of waits.filter(({ madeBy }) => !madeBy)) append(byReader, reader, node);
-
-  for (const [reader, nodes] of byReader) {
-    const reaching = reachedFrom((at) => graph.dependenciesOf(at), reader);
-    for (const node of nodes) if (!reaching.has(node)) graph.addEdge(reader, node);
+function addOpen(graph: Graph<ApplyNode>, edges: Edges): void {
+  for (const [from, tos] of edges) {
+    const reaching = reachedFrom((at) => graph.dependenciesOf(at), from);
+    for (const to of tos) if (!reaching.has(to)) graph.addEdge(from, to);
   }
+}
+
+/** Each data source read at apply waits for every object going away of a block it reads, so it sees what the apply leaves. */
+function readsAfter(config: Graph<GraphNode>, going: Map<string, Going>, nodeOf: (key: string) => string, readAtApply: readonly string[]): Edges {
+  const byBlock = goingByBlock(going);
+  const dataBlocks = new Set(
+    readAtApply.map((address) => {
+      const { module, type, name } = DataAddress.parse(address);
+      return dataSourceKey(scopeOf(module.withoutKeys()), type, name);
+    })
+  );
+
+  const edges: Edges = new Map();
+  for (const data of dataBlocks) for (const block of resourceDependencies(config, data)) for (const key of byBlock.get(block) ?? []) append(edges, nodeOf(key), data);
+
+  return edges;
+}
+
+/**
+ * What stays and reads an object is updated before the node that destroys it, and a data source read at apply reads after it.
+ * The old object of a create-first replace waits first, always, so what stays moves to the new object before the old one goes.
+ * Then the reads, then the other waits, each dropped where it would close a loop. A read is dropped where what stays and reads
+ * the data source already waits for the old object of a create-first replace; a wait is dropped where what stays reads the
+ * replace the object goes before.
+ */
+function addWaits(graph: Graph<ApplyNode>, waits: Wait[], reads: Edges): void {
+  for (const { reader, node } of waits.filter(({ madeBy }) => madeBy)) graph.addEdge(reader, node);
+  addOpen(graph, reads);
+
+  const byReader: Edges = new Map();
+  for (const { reader, node } of waits.filter(({ madeBy }) => !madeBy)) append(byReader, reader, node);
+  addOpen(graph, byReader);
 }
 
 function spellApply(key: string, node: GraphNode | DestroyNode): string {
@@ -274,8 +314,9 @@ function refuseLoop(graph: Graph<ApplyNode>, going: Map<string, Going>): void {
  * A replace whose object reads nothing it has to go before is destroyed by its block, after what the block reads, so the new values are checked before the old object goes.
  * Every object going away waits for what stays and reads it to be updated, so nothing outlives what it reads, unless what stays needs the replace made first.
  * The old object of a replace that makes the new one first always waits for what stays and reads it. A loop there is refused before anything runs.
+ * A data source `readAtApply` names reads after the objects going away of the blocks it reads, except where that would close a loop.
  */
-export function applyGraph(config: Graph<GraphNode>, actions: PlanAction[], state: State): Graph<ApplyNode> {
+export function applyGraph(config: Graph<GraphNode>, actions: PlanAction[], state: State, readAtApply: readonly string[]): Graph<ApplyNode> {
   const graph = new Graph<ApplyNode>();
   for (const [key, node] of config.entries()) graph.addNode(key, node);
   for (const [key] of config.entries()) for (const dependent of config.dependentsOf(key)) graph.addEdge(key, dependent);
@@ -296,16 +337,16 @@ export function applyGraph(config: Graph<GraphNode>, actions: PlanAction[], stat
   for (const [key, object] of going) if (!byBlock(key)) addDestroy(graph, key, object, providers(object));
   for (const key of next.keys()) if (isWait(key)) graph.addNode(key, { kind: 'wait' });
   for (const [key, reads] of next) for (const read of reads) graph.addEdge(nodeOf(key), nodeOf(read));
-  addWaits(graph, going, nodeOf, readersOfBlocks(actions, state));
+  addWaits(graph, waitsOf(going, nodeOf, readersOfBlocks(actions, state)), readsAfter(config, going, nodeOf, readAtApply));
   refuseLoop(graph, going);
 
   return graph;
 }
 
 /** Run at plan too, so a loop is refused before the plan is approved, at the block to change. */
-export function checkApplyOrder(config: Graph<GraphNode>, actions: PlanAction[], state: State, desired: ConfiguredResource[]): void {
+export function checkApplyOrder(config: Graph<GraphNode>, actions: PlanAction[], state: State, desired: ConfiguredResource[], readAtApply: readonly string[]): void {
   try {
-    applyGraph(config, actions, state);
+    applyGraph(config, actions, state, readAtApply);
   } catch (error) {
     if (!(error instanceof NoApplyOrder)) throw error;
 

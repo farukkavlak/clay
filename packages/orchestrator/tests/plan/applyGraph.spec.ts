@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ApplyNode, applyGraph, checkApplyOrder } from '../../src/plan/applyGraph';
 import { GraphNode } from '../../src/graph/nodes';
-import { resourceBlock } from '../ast';
+import { dataBlock, resourceBlock } from '../ast';
 
 /** Resource blocks `rec.<name>`, each edge from what is read to what reads it. */
 function config(names: string[], reads: [string, string][] = []): Graph<GraphNode> {
@@ -56,12 +56,23 @@ const waitsForItself = () => ({
   state: stateOf([held('a'), held('x', 'a'), held('r', 'a', 'x')]),
 });
 
+/** Blocks a and b, b reading a, and a data source in `module` reading a. */
+const reading = (module: ModuleAddress, key: string) => {
+  const graph = config(['a', 'b'], [['a', 'b']]);
+  graph.addNode(key, { kind: 'data', module, block: dataBlock('rec', 'd') });
+  graph.addEdge('rec.a', key);
+  return graph;
+};
+/** rec.a[1] goes, and rec.b, which read rec.a, stays. */
+const dropped = () => [going('rec.a[1]'), act('NO_OP', 'b', { dependencies: ['rec.a'] })];
+const dropState = () => holding(object('rec.a[0]'), object('rec.a[1]'), object('rec.b', 'rec.a'));
+
 describe('applyGraph', () => {
   it('destroys an object after the provider of its type is configured', () => {
     const graph = config([]);
     graph.addNode('provider:rec', { kind: 'provider', name: 'rec', resources: ['rec'], module: ModuleAddress.root });
 
-    expect(applyGraph(graph, [going('rec.a')], holding(object('rec.a'))).dependentsOf('provider:rec')).toEqual(['destroy:rec.a']);
+    expect(applyGraph(graph, [going('rec.a')], holding(object('rec.a')), []).dependentsOf('provider:rec')).toEqual(['destroy:rec.a']);
   });
 
   // A move may have taken the object from the address it is destroyed at, so which instance made it is not looked up there.
@@ -70,19 +81,19 @@ describe('applyGraph', () => {
     graph.addNode('provider:rec', { kind: 'provider', name: 'rec', resources: ['rec'], module: ModuleAddress.root });
     graph.addNode('provider:rec.west', { kind: 'provider', name: 'rec', alias: 'west', resources: ['rec'], module: ModuleAddress.root });
 
-    const order = applyGraph(graph, [going('rec.a')], holding(object('rec.a')));
+    const order = applyGraph(graph, [going('rec.a')], holding(object('rec.a')), []);
 
     expect([order.dependentsOf('provider:rec'), order.dependentsOf('provider:rec.west')]).toEqual([['destroy:rec.a'], ['destroy:rec.a']]);
   });
 
   it('leaves a replace that reads nothing going away to its block', () => {
-    const graph = applyGraph(config(['a', 'b'], [['a', 'b']]), [act('REPLACE', 'a'), act('UPDATE', 'b')], stateOf([held('a'), held('b', 'a')]));
+    const graph = applyGraph(config(['a', 'b'], [['a', 'b']]), [act('REPLACE', 'a'), act('UPDATE', 'b')], stateOf([held('a'), held('b', 'a')]), []);
 
     expect(layers(graph)).toEqual([['rec.a'], ['rec.b']]);
   });
 
   it('destroys a replaced reader of a replace apart, before both blocks', () => {
-    const graph = applyGraph(config(['a', 'b'], [['a', 'b']]), [act('REPLACE', 'a'), act('REPLACE', 'b', { dependencies: ['rec.a'] })], stateOf([held('a'), held('b', 'a')]));
+    const graph = applyGraph(config(['a', 'b'], [['a', 'b']]), [act('REPLACE', 'a'), act('REPLACE', 'b', { dependencies: ['rec.a'] })], stateOf([held('a'), held('b', 'a')]), []);
 
     expect(layers(graph)).toEqual([['destroy:rec.b'], ['rec.a'], ['rec.b']]);
   });
@@ -91,7 +102,8 @@ describe('applyGraph', () => {
     const graph = applyGraph(
       config(['x', 'y'], [['x', 'y']]),
       [act('REPLACE', 'x', { createBeforeDestroy: true }), act('UPDATE', 'y', { dependencies: ['rec.x'] })],
-      stateOf([held('x'), held('y', 'x')])
+      stateOf([held('x'), held('y', 'x')]),
+      []
     );
 
     expect(layers(graph)).toEqual([['rec.x'], ['rec.y'], ['destroy:rec.x (deposed)']]);
@@ -99,7 +111,7 @@ describe('applyGraph', () => {
   });
 
   it('destroys the old object of a create-first replace before a replace it read only in state', () => {
-    const graph = applyGraph(config(['a', 'x']), [act('REPLACE', 'a'), act('REPLACE', 'x', { createBeforeDestroy: true })], stateOf([held('a'), held('x', 'a')]));
+    const graph = applyGraph(config(['a', 'x']), [act('REPLACE', 'a'), act('REPLACE', 'x', { createBeforeDestroy: true })], stateOf([held('a'), held('x', 'a')]), []);
 
     expect(layers(graph)).toEqual([['rec.x'], ['destroy:rec.x (deposed)'], ['rec.a']]);
   });
@@ -108,7 +120,8 @@ describe('applyGraph', () => {
     const graph = applyGraph(
       config(['a', 'x', 'y'], [['x', 'y']]),
       [act('REPLACE', 'a'), act('REPLACE', 'x', { createBeforeDestroy: true }), act('UPDATE', 'y', { dependencies: ['rec.x'] })],
-      stateOf([held('a'), held('x', 'a'), held('y', 'x')])
+      stateOf([held('a'), held('x', 'a'), held('y', 'x')]),
+      []
     );
 
     expect(layers(graph)).toEqual([['rec.x'], ['rec.y'], ['destroy:rec.x (deposed)'], ['rec.a']]);
@@ -124,20 +137,21 @@ describe('applyGraph', () => {
         ]
       ),
       [act('REPLACE', 'a'), act('REPLACE', 'x', { createBeforeDestroy: true }), act(type, 'r', { dependencies: ['rec.a', 'rec.x'] })],
-      stateOf([held('a'), held('x', 'a'), held('r')])
+      stateOf([held('a'), held('x', 'a'), held('r')]),
+      []
     );
 
     expect(layers(graph)).toEqual([['rec.x'], ['destroy:rec.x (deposed)'], ['rec.a'], ['rec.r']]);
   });
 
   it('destroys what a create-first replace leaves after its block, where an older deposed object is planned first', () => {
-    const graph = applyGraph(config(['x']), [act('DELETE', 'x', { deposed: true }), act('REPLACE', 'x', { createBeforeDestroy: true })], stateOf([held('x')], { x: [] }));
+    const graph = applyGraph(config(['x']), [act('DELETE', 'x', { deposed: true }), act('REPLACE', 'x', { createBeforeDestroy: true })], stateOf([held('x')], { x: [] }), []);
 
     expect(layers(graph)).toEqual([['rec.x'], ['destroy:rec.x (deposed)']]);
   });
 
   it('runs the block of a replace destroyed apart after its destroy', () => {
-    const graph = applyGraph(config(['a', 'b']), [act('REPLACE', 'a'), act('REPLACE', 'b')], stateOf([held('a'), held('b', 'a')]));
+    const graph = applyGraph(config(['a', 'b']), [act('REPLACE', 'a'), act('REPLACE', 'b')], stateOf([held('a'), held('b', 'a')]), []);
 
     expect(layers(graph)).toEqual([['destroy:rec.b'], ['rec.a', 'rec.b']]);
   });
@@ -145,13 +159,15 @@ describe('applyGraph', () => {
   it('refuses an order that waits for itself, naming each step', () => {
     const { graph, actions, state } = waitsForItself();
 
-    expect(() => applyGraph(graph, actions, state)).toThrow('No order applies this plan: rec.a waits for destroying the old rec.x, which waits for rec.r, which waits for rec.a');
+    expect(() => applyGraph(graph, actions, state, [])).toThrow(
+      'No order applies this plan: rec.a waits for destroying the old rec.x, which waits for rec.r, which waits for rec.a'
+    );
   });
 
   it('says it is a bug where the create-first replace in a refused order has no block', () => {
     const { graph, actions, state } = waitsForItself();
 
-    expect(() => checkApplyOrder(graph, actions, state, [])).toThrow(new Error('no block plans rec.x, a create-first replace, which is a bug'));
+    expect(() => checkApplyOrder(graph, actions, state, [], [])).toThrow(new Error('no block plans rec.x, a create-first replace, which is a bug'));
   });
 
   it('names a replace destroyed apart in a refused order', () => {
@@ -165,31 +181,31 @@ describe('applyGraph', () => {
     const actions = [act('REPLACE', 'a'), act('REPLACE', 'b'), act('REPLACE', 'x', { createBeforeDestroy: true }), act('UPDATE', 'k', { dependencies: ['rec.b', 'rec.x'] })];
     const state = stateOf([held('a'), held('b', 'a'), held('x', 'b'), held('k', 'b', 'x')]);
 
-    expect(() => applyGraph(graph, actions, state)).toThrow(
+    expect(() => applyGraph(graph, actions, state, [])).toThrow(
       'No order applies this plan: rec.b waits for destroying rec.b, which waits for destroying the old rec.x, which waits for rec.k, which waits for rec.b'
     );
   });
 
   it('destroys a delete after what stays and read it is updated', () => {
-    const graph = applyGraph(config(['b']), [act('DELETE', 'a'), act('UPDATE', 'b')], stateOf([held('a'), held('b', 'a')]));
+    const graph = applyGraph(config(['b']), [act('DELETE', 'a'), act('UPDATE', 'b')], stateOf([held('a'), held('b', 'a')]), []);
 
     expect(layers(graph)).toEqual([['rec.b'], ['destroy:rec.a']]);
   });
 
   it('destroys a delete that reads a replace before it, after what stays and read the delete is updated', () => {
-    const graph = applyGraph(config(['a', 'k']), [act('REPLACE', 'a'), act('DELETE', 'd'), act('UPDATE', 'k')], stateOf([held('a'), held('d', 'a'), held('k', 'd')]));
+    const graph = applyGraph(config(['a', 'k']), [act('REPLACE', 'a'), act('DELETE', 'd'), act('UPDATE', 'k')], stateOf([held('a'), held('d', 'a'), held('k', 'd')]), []);
 
     expect(layers(graph)).toEqual([['rec.k'], ['destroy:rec.d'], ['rec.a']]);
   });
 
   it('runs a replace after what stays and read it only in state is updated', () => {
-    const graph = applyGraph(config(['a', 'b']), [act('REPLACE', 'a'), act('UPDATE', 'b')], stateOf([held('a'), held('b', 'a')]));
+    const graph = applyGraph(config(['a', 'b']), [act('REPLACE', 'a'), act('UPDATE', 'b')], stateOf([held('a'), held('b', 'a')]), []);
 
     expect(layers(graph)).toEqual([['rec.b'], ['rec.a']]);
   });
 
   it('destroys a replace apart after what stays and read it only in state is updated', () => {
-    const graph = applyGraph(config(['a', 'b', 'k']), [act('REPLACE', 'a'), act('REPLACE', 'b'), act('UPDATE', 'k')], stateOf([held('a'), held('b', 'a'), held('k', 'b')]));
+    const graph = applyGraph(config(['a', 'b', 'k']), [act('REPLACE', 'a'), act('REPLACE', 'b'), act('UPDATE', 'k')], stateOf([held('a'), held('b', 'a'), held('k', 'b')]), []);
 
     expect(layers(graph)).toEqual([['rec.k'], ['destroy:rec.b'], ['rec.a', 'rec.b']]);
   });
@@ -211,7 +227,8 @@ describe('applyGraph', () => {
         act('UPDATE', 'k', { dependencies: ['rec.x'] }),
         act('UPDATE', 'j', { dependencies: ['rec.y', 'rec.b'] }),
       ],
-      stateOf([held('x'), held('y'), held('b', 'x'), held('k', 'x', 'y'), held('j', 'y', 'b')])
+      stateOf([held('x'), held('y'), held('b', 'x'), held('k', 'x', 'y'), held('j', 'y', 'b')]),
+      []
     );
 
     expect(layers(graph)).toEqual([['rec.b', 'rec.y'], ['rec.j'], ['destroy:rec.b (deposed)'], ['rec.x'], ['rec.k']]);
@@ -221,32 +238,33 @@ describe('applyGraph', () => {
     const graph = applyGraph(
       config(['a', 'k'], [['a', 'k']]),
       [act('REPLACE', 'a'), act('DELETE', 'd'), act('UPDATE', 'k', { dependencies: ['rec.a'] })],
-      stateOf([held('a'), held('d', 'a'), held('k', 'd')])
+      stateOf([held('a'), held('d', 'a'), held('k', 'd')]),
+      []
     );
 
     expect(layers(graph)).toEqual([['destroy:rec.d'], ['rec.a'], ['rec.k']]);
   });
 
   it('runs a delete nothing orders as soon as it can', () => {
-    const graph = applyGraph(config(['a', 'b'], [['a', 'b']]), [act('DELETE', 'c'), act('UPDATE', 'a'), act('UPDATE', 'b')], stateOf([held('a'), held('b', 'a'), held('c')]));
+    const graph = applyGraph(config(['a', 'b'], [['a', 'b']]), [act('DELETE', 'c'), act('UPDATE', 'a'), act('UPDATE', 'b')], stateOf([held('a'), held('b', 'a'), held('c')]), []);
 
     expect(layers(graph)).toEqual([['destroy:rec.c', 'rec.a'], ['rec.b']]);
   });
 
   it('destroys what reads an address before the objects it left', () => {
-    const graph = applyGraph(config([]), [act('DELETE', 'b', { deposed: true }), act('DELETE', 'c')], stateOf([held('c', 'b')], { b: [] }));
+    const graph = applyGraph(config([]), [act('DELETE', 'b', { deposed: true }), act('DELETE', 'c')], stateOf([held('c', 'b')], { b: [] }), []);
 
     expect(layers(graph)).toEqual([['destroy:rec.c'], ['destroy:rec.b (deposed)']]);
   });
 
   it('drops a read that closes a loop among objects left at different times', () => {
-    const graph = applyGraph(config([]), [act('DELETE', 'a', { deposed: true }), act('DELETE', 'b', { deposed: true })], stateOf([], { a: ['b'], b: ['a'] }));
+    const graph = applyGraph(config([]), [act('DELETE', 'a', { deposed: true }), act('DELETE', 'b', { deposed: true })], stateOf([], { a: ['b'], b: ['a'] }), []);
 
     expect(layers(graph)).toEqual([['destroy:rec.a (deposed)'], ['destroy:rec.b (deposed)']]);
   });
 
   it('drops a read of an object of its own block', () => {
-    const graph = applyGraph(config([]), [act('DELETE', 'a', { deposed: true }), act('DELETE', 'a')], stateOf([held('a', 'a')], { a: ['a'] }));
+    const graph = applyGraph(config([]), [act('DELETE', 'a', { deposed: true }), act('DELETE', 'a')], stateOf([held('a', 'a')], { a: ['a'] }), []);
 
     expect(layers(graph)).toEqual([['destroy:rec.a (deposed)'], ['destroy:rec.a']]);
   });
@@ -258,10 +276,54 @@ describe('applyGraph', () => {
     const graph = applyGraph(
       config([]),
       names.map((name) => act('DELETE', name)),
-      stateOf(resources)
+      stateOf(resources),
+      []
     );
 
     expect(layers(graph).map(([key]) => key)).toEqual(names.map((name) => `destroy:rec.${name}`).reverse());
+  });
+
+  describe('with a data source', () => {
+    it('reads at apply after an object of a block it reads is destroyed', () => {
+      const graph = applyGraph(reading(ModuleAddress.root, 'data:rec.d'), dropped(), dropState(), ['data.rec.d']);
+
+      expect(layers(graph)).toEqual([['rec.a'], ['rec.b'], ['destroy:rec.a[1]'], ['data:rec.d']]);
+    });
+
+    it('reads in each module instance after an object of a block it reads is destroyed', () => {
+      const graph = applyGraph(reading(ModuleAddress.root.child('m'), 'module.m.data:rec.d'), dropped(), dropState(), ['module.m[0].data.rec.d']);
+
+      expect(layers(graph)).toEqual([['rec.a'], ['rec.b'], ['destroy:rec.a[1]'], ['module.m.data:rec.d']]);
+    });
+
+    it('updates what stays and reads the data source after the destroy, where the wait to update it first would close a loop', () => {
+      const graph = config(['a', 'r']);
+      graph.addNode('data:rec.d', { kind: 'data', module: ModuleAddress.root, block: dataBlock('rec', 'd') });
+      graph.addEdge('rec.a', 'data:rec.d');
+      graph.addEdge('data:rec.d', 'rec.r');
+
+      const applied = applyGraph(graph, [going('rec.a[1]'), act('UPDATE', 'r', { dependencies: ['rec.a'] })], holding(object('rec.a[1]'), object('rec.r', 'rec.a')), [
+        'data.rec.d',
+      ]);
+
+      expect(layers(applied)).toEqual([['destroy:rec.a[1]', 'rec.a'], ['data:rec.d'], ['rec.r']]);
+    });
+
+    it('reads before the old object of a create-first replace is destroyed, where what stays reads the data source and waits for that destroy', () => {
+      const graph = config(['a', 'b']);
+      graph.addNode('data:rec.d', { kind: 'data', module: ModuleAddress.root, block: dataBlock('rec', 'd') });
+      graph.addEdge('rec.a', 'data:rec.d');
+      graph.addEdge('data:rec.d', 'rec.b');
+      const actions = [act('REPLACE', 'a', { createBeforeDestroy: true }), act('UPDATE', 'b', { dependencies: ['rec.a'] })];
+
+      expect(layers(applyGraph(graph, actions, stateOf([held('a'), held('b', 'a')]), ['data.rec.d']))).toEqual([['rec.a'], ['data:rec.d'], ['rec.b'], ['destroy:rec.a (deposed)']]);
+    });
+
+    it('waits for no destroy where it was read at plan', () => {
+      const graph = applyGraph(reading(ModuleAddress.root, 'data:rec.d'), dropped(), dropState(), []);
+
+      expect(layers(graph)).toEqual([['rec.a'], ['data:rec.d', 'rec.b'], ['destroy:rec.a[1]']]);
+    });
   });
 
   describe('with a dependency on a block', () => {
@@ -271,7 +333,8 @@ describe('applyGraph', () => {
       const graph = applyGraph(
         new Graph<GraphNode>(),
         ['rec.a[0]', 'rec.a[1]', 'rec.b[0]', 'rec.b[1]'].map((address) => going(address)),
-        state
+        state,
+        []
       );
 
       expect(layers(graph)).toEqual([
@@ -286,7 +349,8 @@ describe('applyGraph', () => {
       const graph = applyGraph(
         new Graph<GraphNode>(),
         ['rec.a[0]', 'rec.a[1]', 'rec.b[0]', 'rec.b[1]'].map((address) => going(address)),
-        state
+        state,
+        []
       );
 
       expect([graph.dependentsOf('destroy:rec.b[0]'), graph.dependentsOf('destroy:rec.b[1]')]).toEqual([['wait:rec.a'], ['wait:rec.a']]);
@@ -301,7 +365,8 @@ describe('applyGraph', () => {
       const graph = applyGraph(
         new Graph<GraphNode>(),
         [read, other, 'module.p[0].rec.r'].map((address) => going(address)),
-        state
+        state,
+        []
       );
 
       expect(layers(graph)).toEqual([['destroy:module.p[0].rec.r', `destroy:${other}`], [`destroy:${read}`]]);
@@ -314,7 +379,7 @@ describe('applyGraph', () => {
       const state = holding(object(other), object('module.p[0].rec.r', 'module.p[0].module.q.rec.a'));
 
       const reader = { ...act('NO_OP', 'r'), ...Address.parse('module.p[0].rec.r').fields(), dependencies: ['module.p[0].module.q.rec.a'] };
-      const applied = applyGraph(graph, [going(other), reader], state);
+      const applied = applyGraph(graph, [going(other), reader], state, []);
 
       expect(layers(applied)).toEqual([[`destroy:${other}`, 'module.p.rec.r']]);
     });
@@ -322,7 +387,7 @@ describe('applyGraph', () => {
     it('updates what stays and reads the block before an instance of it is destroyed', () => {
       const state = holding(object('rec.a[0]'), object('rec.a[1]'), object('rec.b', 'rec.a'));
 
-      const graph = applyGraph(config(['a', 'b'], [['a', 'b']]), [going('rec.a[1]'), act('NO_OP', 'b', { dependencies: ['rec.a'] })], state);
+      const graph = applyGraph(config(['a', 'b'], [['a', 'b']]), [going('rec.a[1]'), act('NO_OP', 'b', { dependencies: ['rec.a'] })], state, []);
 
       expect(layers(graph)).toEqual([['rec.a'], ['rec.b'], ['destroy:rec.a[1]']]);
     });

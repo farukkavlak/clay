@@ -16,7 +16,7 @@ function replaced(size: number): number {
   const resources = Object.fromEntries(addresses.map((address) => [address.toString(), { ...address.fields(), attributes: {}, dependencies: [] }]));
 
   const started = performance.now();
-  applyGraph(config, actions, { version: STATE_VERSION, serial: 0, resources });
+  applyGraph(config, actions, { version: STATE_VERSION, serial: 0, resources }, []);
   return performance.now() - started;
 }
 
