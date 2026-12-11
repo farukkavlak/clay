@@ -1,5 +1,6 @@
 import { checkedUrl, NoReply, RETRY_LIMITS, trusted, tryAgain } from '@clay/http';
 import type { Outgoing, Reply, Retry, Sleep, Tls } from '@clay/http';
+import { isUtf8 } from 'node:buffer';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { refusing } from './refusing';
@@ -37,6 +38,13 @@ export class Client {
 
 /** The decoder drops a byte order mark, and puts U+FFFD for a byte that is no UTF-8. */
 export const textIn = (body: Buffer) => new TextDecoder().decode(body);
+
+/** JSON is UTF-8, and a byte that is not would reach the state as U+FFFD. `said` names the request, as "GET <url> answered". */
+export function jsonTextIn(body: Buffer, said: string): string {
+  if (!isUtf8(body)) throw new Error(`${said} a body that is not UTF-8, which JSON must be`);
+
+  return textIn(body);
+}
 
 export const isSuccess = (status: number) => status >= 200 && status < 300;
 

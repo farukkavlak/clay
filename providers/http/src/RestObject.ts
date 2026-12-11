@@ -2,7 +2,7 @@ import type { Retry, Tls } from '@clay/http';
 import { isRecord, MAX_NESTING, nestingOf } from '@clay/provider';
 import type { CreateRequest, PlannedChange, PlanRequest, ProviderKit, ResourceHandler, Schema, UpdateRequest } from '@clay/provider';
 
-import { Answer, Client, isSuccess, textIn, triedOf } from './Client';
+import { Answer, Client, isSuccess, jsonTextIn, textIn, triedOf } from './Client';
 
 /** The API, from the provider's configuration; asked only when a request is sent. */
 export interface Api {
@@ -187,8 +187,8 @@ export class RestObject implements ResourceHandler {
 
   /** Numbers stay exact, as a configuration's do. */
   private objectIn(method: string, url: URL, answer: Answer): Record<string, unknown> {
-    const body = textIn(answer.body);
     const said = `${method} ${url.href} answered`;
+    const body = jsonTextIn(answer.body, said);
     let plain: unknown;
     try {
       plain = JSON.parse(body);

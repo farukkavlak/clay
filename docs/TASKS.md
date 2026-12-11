@@ -1298,8 +1298,9 @@ and one with an `alias` a second instance.
       A GET or HEAD may follow one, up to a limit it names
 - [ ] The `http` data source reads a body that is no UTF-8 with U+FFFD in place of each
       bad byte, so a binary file cannot be read. Terraform gives `response_body_base64`
-- [ ] `rest_object` and the OAuth2 token answer read JSON that is no UTF-8 with U+FFFD in
-      place of each bad byte, so a value the server never sent lands in the state
+- [x] `rest_object` and the OAuth2 token answer read JSON that is no UTF-8 with U+FFFD in
+      place of each bad byte, so a value the server never sent landed in the state. Such
+      an answer is refused now, as JSON must be UTF-8
 - [ ] `local_file`, the resource and the data source, reads a file that is no UTF-8 with
       U+FFFD in place of each bad byte, so a binary file cannot be read
 - [ ] `rest_object` takes its `id` only from the `id` key at the top of what a POST

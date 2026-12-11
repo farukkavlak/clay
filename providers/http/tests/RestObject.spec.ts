@@ -92,6 +92,13 @@ describe('rest_object', () => {
     await expect(create()).rejects.toThrow(`POST ${server.url}/things answered 422: {"error":"name is taken"}`);
   });
 
+  it('reads JSON after a byte order mark', async () => {
+    server.answers('/things', { body: Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from('{"id":7}')]) }, 'POST');
+    server.answers('/things/7', { body: '{"id":7}' }, 'GET');
+
+    expect(await create()).toMatchObject({ id: '7' });
+  });
+
   it('cuts a long reason short', async () => {
     server.answers('/things', { status: 500, body: 'x'.repeat(300) }, 'POST');
 
@@ -100,6 +107,7 @@ describe('rest_object', () => {
 
   it.each([
     ['no JSON', 'oops', 'answered no JSON: '],
+    ['JSON that is not UTF-8', Buffer.concat([Buffer.from('{"id":"'), Buffer.from([0xff]), Buffer.from('"}')]), 'answered a body that is not UTF-8, which JSON must be'],
     ['a JSON array', '[1]', 'answered an array, where Clay takes a JSON object'],
     ['JSON nested too deep', `${'{"a":'.repeat(101)}1${'}'.repeat(101)}`, 'answered JSON nested more than 100 levels deep, which Clay cannot hold'],
     ['a number out of reach', '{"id":1e2000}', 'answered a number Clay cannot hold: "1e2000" is out of range'],

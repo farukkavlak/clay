@@ -68,6 +68,15 @@ describe('a rest_object, from the package that comes with Clay', () => {
     expect(server.asked[0].body).toBe('{"name":"a","size":3}');
   });
 
+  it('refuses an object the server reads back that is not UTF-8, so no U+FFFD reaches the state', async () => {
+    await configure(`provider "http" {\n  url = "${server.url}"\n}\n${THING}`);
+    await clayOutput(dir, 'init');
+    await clayOutput(dir, 'apply', '--yes');
+    server.answers('/things/7', { body: Buffer.concat([Buffer.from('{"id":7,"name":"'), Buffer.from([0xff]), Buffer.from('","size":3}')]) }, 'GET');
+
+    expect(await refusal('plan')).toContain(`GET ${server.url}/things/7 answered a body that is not UTF-8, which JSON must be`);
+  });
+
   it('sends new data in a PATCH where update_method says so', async () => {
     await configure(`provider "http" {\n  url = "${server.url}"\n}\n${patched('a')}`);
     await clayOutput(dir, 'init');

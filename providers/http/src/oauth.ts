@@ -2,7 +2,7 @@ import type { Retry, Tls } from '@clay/http';
 import { isRecord } from '@clay/provider';
 import type { ProviderKit } from '@clay/provider';
 
-import { Client, isSuccess, textIn, triedOf, urlOf } from './Client';
+import { Client, isSuccess, jsonTextIn, textIn, triedOf, urlOf } from './Client';
 
 /** What the client credentials grant of OAuth2 asks for a token with. */
 export interface OAuth {
@@ -142,7 +142,7 @@ export class Tokens {
     }
     if (!isSuccess(answer.status)) throw new Error(`POST ${shown(oauth.tokenUrl)} answered ${answer.status}${triedOf(answer.tries)}${errorIn(textIn(answer.body))}`);
 
-    return this.heldIn(oauth, textIn(answer.body));
+    return this.heldIn(oauth, answer.body);
   }
 
   private async post(oauth: OAuth, retry: Retry, tls: Tls) {
@@ -151,8 +151,9 @@ export class Tokens {
     return await this.client.send(oauth.tokenUrl, { method: 'POST', headers, body: formOf(oauth, this.inBody) }, { retry, repeatable: true, tls });
   }
 
-  private heldIn({ tokenUrl }: OAuth, body: string): Held {
+  private heldIn({ tokenUrl }: OAuth, bytes: Buffer): Held {
     const said = `POST ${shown(tokenUrl)} answered`;
+    const body = jsonTextIn(bytes, said);
     let read: unknown;
     try {
       read = JSON.parse(body);

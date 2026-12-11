@@ -102,6 +102,7 @@ describe('rest_object with OAuth2 client credentials', () => {
 
   it.each([
     ['no JSON', 'nope', 'answered no JSON'],
+    ['JSON that is not UTF-8', Buffer.concat([Buffer.from('{"access_token":"t'), Buffer.from([0xff]), Buffer.from('"}')]), 'answered a body that is not UTF-8, which JSON must be'],
     ['no token', '{"token_type":"Bearer"}', 'answered no "access_token"'],
     ['another type of token', '{"access_token":"t1","token_type":"mac"}', 'answered a token of type "mac", where Clay sends a bearer token'],
   ])('refuses a token answer with %s', async (_title, body, said) => {
