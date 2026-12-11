@@ -266,8 +266,14 @@ export class ActionExecutor {
     }
     const attributes = this.returned(sending, created);
 
-    this.keep(action, currentState, sending, attributes, replacing);
-    this.holdToPlan(action.resourceType, sending, created, attributes);
+    const kept = this.keep(action, currentState, sending, attributes, replacing);
+    try {
+      this.holdToPlan(action.resourceType, sending, created, attributes);
+    } catch (error) {
+      // Not what the plan approved, so the next plan replaces it.
+      kept.tainted = true;
+      throw error;
+    }
     if (resource) await this.provisioners.provision({ address: Address.of(action), declaration: spell(resource), print }, resource, currentState);
   }
 

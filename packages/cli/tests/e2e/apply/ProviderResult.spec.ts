@@ -244,7 +244,7 @@ describe('what an apply returns, held to the plan', () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
-  it('stops the run at a resource its provider made otherwise than planned, and keeps what it made in state', async () => {
+  it('stops the run at a resource its provider made otherwise than planned, and keeps what it made in state, tainted', async () => {
     const failures: Error[] = [];
     for await (const event of start(newOrchestrator(), config())) if (event.type === 'failed') failures.push(event.error);
 
@@ -252,9 +252,13 @@ describe('what an apply returns, held to the plan', () => {
       'loud returned what the plan did not show, which is a bug in the provider:\n  label = "QUIET", where the plan showed "quiet"\n  volume = "high", which the plan did not have',
     ]);
     const state = await new LocalBackend(dir).read();
-    expect(state.resources['loud.a'].attributes).toEqual({ label: 'QUIET', volume: 'high' });
+    expect(state.resources['loud.a']).toMatchObject({ attributes: { label: 'QUIET', volume: 'high' }, tainted: true });
     expect(Object.keys(state.resources)).toEqual(['loud.a']);
     await expect(fs.access(file)).rejects.toMatchObject({ code: 'ENOENT' });
+
+    // No refresh: a read gives back the value outside the schema, which the refresh refuses.
+    const plan = await newOrchestrator().plan(config(), { refresh: false });
+    expect(plan.actions.map(({ type, name }) => `${type} ${name}`)).toEqual(['REPLACE a', 'CREATE copy']);
   });
 
   it('stops the run at a resource made with an id other than the plan showed', async () => {
