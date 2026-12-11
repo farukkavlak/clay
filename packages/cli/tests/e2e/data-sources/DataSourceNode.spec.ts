@@ -20,6 +20,9 @@ const counted = (count: number) => `
   output "sites" { value = [for site in module.site : site.read] }
 `;
 
+const pageModules = (count: number) =>
+  `module "page" {\n  count  = ${count}\n  source = "./page"\n  i      = count.index\n}\ndata "local_file" "read" { path = module.page[0].path }\noutput "read" { value = data.local_file.read.content }`;
+
 // Only a data source, so a plan that does not match is refused at it and not at a resource before it.
 const READER = 'variable "path" {}\ndata "local_file" "read" { path = var.path }';
 
@@ -82,6 +85,12 @@ describe('a data source in the graph', () => {
     await fs.writeFile(path.join(dir, name, 'main.clay'), content, 'utf8');
   };
 
+  // Each page writes the file its index names.
+  const page = (index: string) => `path = "${dir}/page-${index}.txt"\n  content = "page ${index}"`;
+  const countedPages = (count: number) => `resource "local_file" "page" {\n  count = ${count}\n  ${page('${count.index}')}\n}`;
+  const readsPages = (count: number) =>
+    `${countedPages(count)}\ndata "local_file" "read" {\n  path       = "${dir}/page-0.txt"\n  depends_on = [local_file.page]\n}\noutput "read" { value = data.local_file.read.content }`;
+
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-data-node-'));
     file = path.join(dir, 'a.txt');
@@ -123,6 +132,48 @@ describe('a data source in the graph', () => {
 
     expect(plan.readAtApply).toEqual(['data.local_file.read']);
     expect(outputs.read).toBe('new');
+  });
+
+  describe('beside an object the apply destroys', () => {
+    it('waits for the apply where a count drops an instance of what it reads', async () => {
+      await apply(readsPages(2));
+
+      const plan = await newOrchestrator().plan(readsPages(1));
+      const outputs = await run(plan, readsPages(1));
+
+      expect(plan.readAtApply).toEqual(['data.local_file.read']);
+      expect(outputs.read).toBe('page 0');
+    });
+
+    it('is read at plan where the apply destroys only what it does not read', async () => {
+      await apply(`${writesAndReads('same')}\n${countedPages(2)}`);
+
+      const plan = await newOrchestrator().plan(`${writesAndReads('same')}\n${countedPages(1)}`);
+
+      expect(plan.readAtApply).toEqual([]);
+      expect(plan.dataSources['data.local_file.read'].content.value).toBe('same');
+    });
+
+    it('waits for the apply where a module instance that holds what it reads is gone', async () => {
+      await writeModule('page', `variable "i" {}\nresource "local_file" "page" {\n  ${page('${var.i}')}\n}\noutput "path" { value = local_file.page.path }`);
+      await apply(pageModules(2));
+
+      const plan = await newOrchestrator().plan(pageModules(1));
+
+      expect(plan.readAtApply).toEqual(['data.local_file.read']);
+    });
+
+    it('waits for the apply where what it reads has a deposed object to destroy', async () => {
+      await apply(writesAndReads('same'));
+      const held = JSON.parse(await fs.readFile(path.join(dir, 'clay.state.json'), 'utf8')) as Record<string, unknown>;
+      const old = path.join(dir, 'old.txt');
+      held.deposed = { 'local_file.a': [{ attributes: { path: old, content: 'old', id: old } }] };
+      await fs.writeFile(path.join(dir, 'clay.state.json'), JSON.stringify(held), 'utf8');
+
+      const plan = await newOrchestrator().plan(writesAndReads('same'));
+
+      expect(plan.readAtApply).toEqual(['data.local_file.read']);
+    });
   });
 
   it('is read at apply from a plan saved to a file', async () => {

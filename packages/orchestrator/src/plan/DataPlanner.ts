@@ -20,6 +20,14 @@ export interface DataRead {
   read?: Record<string, Value>;
 }
 
+/** Each object the state holds that the configuration no longer makes, and each deposed one, is destroyed by the apply. */
+function destroysAny(blocks: string[], module: ModuleAddress, made: ReadonlySet<string>, state: State): boolean {
+  const dependencies = blocks.map((block) => dependencyOn(Address.parse(block), module));
+  const left = [...Object.keys(state.resources).filter((key) => !made.has(key)), ...Object.keys(state.deposed ?? {})];
+
+  return left.some((key) => dependencies.some((dependency) => covers(dependency, Address.parse(key))));
+}
+
 /** Reads each data source at plan, or leaves it to the apply where what it reads changes. */
 export class DataPlanner {
   constructor(
@@ -40,7 +48,7 @@ export class DataPlanner {
   }
 
   private async readIn(node: DataNode, blocks: string[], instance: ModuleAddress, state: State, walk: Walk): Promise<DataRead[]> {
-    const waits = walk === 'check' || this.waitsForApply(blocks, instance);
+    const waits = walk === 'check' || this.waitsForApply(blocks, instance, state);
 
     return inOrder(this.dataInstances(node.block, instance, state, walk).map((at) => this.readData(node, at, state, waits)));
   }
@@ -64,11 +72,13 @@ export class DataPlanner {
   }
 
   /**
-   * Read now, it would see the world before the apply changes a resource it reads, even through a variable, a local or an output.
+   * Read now, it would see the world before the apply changes or destroys a resource it reads, even through a variable, a local or an output.
    * A value not known yet comes only from such a change, so its inputs are known whenever it is read now.
    */
-  private waitsForApply(blocks: string[], module: ModuleAddress): boolean {
-    return this.instancesOf(blocks, module).some((instance) => this.planned.get(instance)?.changes === true);
+  private waitsForApply(blocks: string[], module: ModuleAddress, state: State): boolean {
+    const made = this.instancesOf(blocks, module);
+
+    return made.some((instance) => this.planned.get(instance)?.changes === true) || destroysAny(blocks, module, new Set(made), state);
   }
 
   /** One value at a time, so an error points at the value, not the block. */
