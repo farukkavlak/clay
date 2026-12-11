@@ -1281,9 +1281,11 @@ and one with an `alias` a second instance.
       certificate, so an API behind a company CA or one that asks who the client is cannot
       be reached. The `provider "http"` block now names `ca_certificate`, and
       `client_certificate` and `client_key`, as files
-- [ ] The `provider "http"` block takes certificates only as files. Terraform's restapi
+- [x] The `provider "http"` block took certificates only as files. Terraform's restapi
       also takes the PEM text, in `cert_string`, `key_string` and `root_ca_string`, which
-      a CI run can pass in a variable
+      a CI run can pass in a variable. The block now takes the text, in
+      `ca_certificate_pem`, `client_certificate_pem` and `client_key_pem`, and `file()`
+      reads one from a file
 - [x] A provider cannot say that a reason it gives holds no value, so where a sensitive
       value is sent every reason is hidden. A `password` set with no `username` is
       refused with no word of why, though the reason names only settings. A provider

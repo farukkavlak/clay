@@ -1,6 +1,6 @@
 import { RETRY_NAMES } from '@clay/http';
 import type { Retry, Tls } from '@clay/http';
-import type { ProviderKit, RunPlace, Schema } from '@clay/provider';
+import type { ProviderKit, Schema } from '@clay/provider';
 
 import { Client, urlOf } from './Client';
 import { Credentials, credentialsIn } from './credentials';
@@ -32,12 +32,11 @@ export class HttpApi implements Api {
 
   constructor(
     private readonly kit: ProviderKit,
-    private readonly place: RunPlace,
     private readonly client: Client
   ) {
     this.tokens = new Tokens(client);
     this.retries = retryIn(kit, {});
-    this.settings = tlsIn(kit, place, {});
+    this.settings = tlsIn(kit, {});
   }
 
   schema(): Schema {
@@ -53,9 +52,9 @@ export class HttpApi implements Api {
       oauth_client_secret: { type: types.string, sensitive: true },
       oauth_scopes: { type: types.list(types.string) },
       oauth_params: { type: types.map(types.string) },
-      ca_certificate: { type: types.string },
-      client_certificate: { type: types.string },
-      client_key: { type: types.string },
+      ca_certificate_pem: { type: types.string },
+      client_certificate_pem: { type: types.string },
+      client_key_pem: { type: types.string, sensitive: true },
       ...Object.fromEntries(RETRY_NAMES.map((name) => [name, { type: types.number }])),
     };
   }
@@ -73,7 +72,7 @@ export class HttpApi implements Api {
     this.retries = retryIn(this.kit, config);
     this.given = credentialsIn(this.kit, config);
     this.oauth = oauthIn(this.kit, config);
-    this.settings = tlsIn(this.kit, this.place, config);
+    this.settings = tlsIn(this.kit, config);
     this.tokens = new Tokens(this.client);
     this.address = undefined;
     if (this.kit.isUnknown(url)) this.address = 'unknown';
@@ -93,7 +92,7 @@ export class HttpApi implements Api {
   }
 
   tls(): Tls {
-    if (this.settings === 'later') throw new this.kit.NamesNoValue('provider "http" names certificate files not known until apply, so rest_object cannot reach its API yet');
+    if (this.settings === 'later') throw new this.kit.NamesNoValue('provider "http" sets certificates not known until apply, so rest_object cannot reach its API yet');
 
     return this.settings;
   }

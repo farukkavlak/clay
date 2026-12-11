@@ -3,8 +3,8 @@
  * other. A provider throws the kit's, since a copy it brings itself is another class.
  */
 export class NamesNoValue extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, options);
     this.name = 'NamesNoValue';
   }
 }

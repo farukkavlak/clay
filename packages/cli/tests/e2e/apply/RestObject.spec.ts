@@ -319,13 +319,12 @@ describe('a rest_object over TLS', () => {
   let dir: string;
   let server: AnsweringServer;
 
-  const configure = (lines: string[]) => fs.writeFile(path.join(dir, 'main.clay'), `${USE}provider "http" {\n  url = "${server.url}"\n${lines.join('\n')}\n}\n${THING}`);
+  const configure = (lines: string[], url = server.url) => fs.writeFile(path.join(dir, 'main.clay'), `${USE}provider "http" {\n  url = "${url}"\n${lines.join('\n')}\n}\n${THING}`);
 
   beforeEach(async () => {
-    // The path a refusal prints is the real one, as the run's own directory is.
-    dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'clay-rest-object-tls-')));
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-rest-object-tls-'));
     await fs.mkdir(path.join(dir, 'certs'));
-    for (const name of ['ca.pem', 'client.pem', 'client.key']) await fs.copyFile(fixture(name), path.join(dir, 'certs', name));
+    for (const name of ['ca.pem', 'client.pem', 'client.key', 'server.key']) await fs.copyFile(fixture(name), path.join(dir, 'certs', name));
     server = await AnsweringServer.start({ tls: true, askClient: true });
     server.answers('/things', { status: 201, body: '{"id":7}' }, 'POST');
     server.answers('/things/7', { body: '{"id":7,"name":"a","size":3}' }, 'GET');
@@ -336,8 +335,12 @@ describe('a rest_object over TLS', () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
-  it('trusts the CA and shows the client certificate the provider block names', async () => {
-    await configure(['  ca_certificate     = "certs/ca.pem"', '  client_certificate = "certs/client.pem"', '  client_key         = "certs/client.key"']);
+  it('trusts the CA and shows the client certificate the provider block gives, read with file()', async () => {
+    await configure([
+      '  ca_certificate_pem     = file("certs/ca.pem")',
+      '  client_certificate_pem = file("certs/client.pem")',
+      '  client_key_pem         = file("certs/client.key")',
+    ]);
     await clayOutput(dir, 'init');
 
     const applied = await clayOutput(dir, 'apply', '--yes');
@@ -346,13 +349,45 @@ describe('a rest_object over TLS', () => {
     expect(server.asked.map(({ method }) => method)).toEqual(['POST', 'GET']);
   });
 
-  it('refuses a CA file that cannot be read, with the position of the provider block', async () => {
-    await configure(['  ca_certificate = "certs/gone.pem"']);
+  const CA = '  ca_certificate_pem     = file("certs/ca.pem")';
+  const CERT = '  client_certificate_pem = file("certs/client.pem")';
+  const KEY = '  client_key_pem         = file("certs/client.key")';
+
+  it.each([
+    [
+      'a key that is not the certificate’s',
+      [CA, CERT, '  client_key_pem = file("certs/server.key")'],
+      'provider "http" "client_key_pem" is not the key of the first certificate in provider "http" "client_certificate_pem"',
+    ],
+    ['a file name in place of the key', [CA, CERT, '  client_key_pem = "certs/client.key"'], 'provider "http" "client_key_pem" holds no PEM text; give the text itself'],
+    ['a key with no certificate', [CA, KEY], 'provider "http" "client_key_pem" is set and "client_certificate_pem" is not'],
+    ['a CA that is a key', ['  ca_certificate_pem = file("certs/client.key")', CERT, KEY], 'provider "http" "ca_certificate_pem" holds a PRIVATE KEY block'],
+  ])('says why it refuses %s, though the key is sensitive', async (_title, lines, reason) => {
+    await configure(lines);
     await clayOutput(dir, 'init');
 
     const { stderr } = await failureIn(dir, 'plan');
 
-    expect(stderr).toContain(`provider "http" "ca_certificate" (${path.join(dir, 'certs', 'gone.pem')}) cannot be read (ENOENT)`);
+    expect(stderr).toContain(reason);
+    expect(server.asked).toEqual([]);
+  });
+
+  it('says why it refuses a client certificate where no address is https, though the key is sensitive', async () => {
+    await configure([CERT, KEY], 'http://127.0.0.1:1');
+    await clayOutput(dir, 'init');
+
+    const { stderr } = await failureIn(dir, 'plan');
+
+    expect(stderr).toContain('provider "http" "client_certificate_pem" is set, and neither "url" nor "oauth_token_url" is https, so it would never be used');
+  });
+
+  it('refuses a file name given in place of the CA text, with the position of the provider block', async () => {
+    await configure(['  ca_certificate_pem = "certs/ca.pem"']);
+    await clayOutput(dir, 'init');
+
+    const { stderr } = await failureIn(dir, 'plan');
+
+    expect(stderr).toContain('provider "http" "ca_certificate_pem" holds no PEM text; give the text itself, which file() reads from a file');
     expect(stderr).toContain('on main.clay line 4, in provider "http":');
     expect(server.asked).toEqual([]);
   });

@@ -24,7 +24,7 @@ const codeOf = (error: unknown): string => {
 };
 
 /** Every block is read, as Node would skip one it cannot read and trust the rest. Text between blocks, as openssl prints, is left. */
-function certificates(text: string, refuse: Refuse): string[] {
+export function certificatesIn(text: string, refuse: Refuse): string[] {
   const blocks = [...text.matchAll(BLOCK)];
   if (blocks.length === 0) refuse('holds no PEM certificate');
   if (blocks.length !== text.match(BEGIN)?.length) refuse('holds a PEM block with no END line');
@@ -41,7 +41,7 @@ function certificates(text: string, refuse: Refuse): string[] {
 }
 
 /** What a file holds, as UTF-8. */
-export function readText(file: string, refuse: Refuse): string {
+function readText(file: string, refuse: Refuse): string {
   let text: string;
   try {
     text = readFileSync(file, 'utf8');
@@ -53,24 +53,27 @@ export function readText(file: string, refuse: Refuse): string {
 }
 
 /** The certificates a file holds, each one checked. */
-export const readCertificates = (file: string, refuse: Refuse): string[] => certificates(readText(file, refuse), refuse);
+export const readCertificates = (file: string, refuse: Refuse): string[] => certificatesIn(readText(file, refuse), refuse);
+
+/** Makes the error a refusal is thrown as. */
+export type MakeRefusal = (message: string, cause?: unknown) => Error;
 
 /** Clay asks for no passphrase, which a run in CI could not give. */
-function keyOf(text: string, named: string): KeyObject {
-  if (text.includes('ENCRYPTED')) throw new Error(`${named} holds an encrypted key; Clay asks for no passphrase, so give the key unencrypted`);
+function keyOf(text: string, named: string, refused: MakeRefusal): KeyObject {
+  if (text.includes('ENCRYPTED')) throw refused(`${named} holds an encrypted key; Clay asks for no passphrase, so give the key unencrypted`);
   try {
     return createPrivateKey(text);
   } catch (error) {
-    throw new Error(`${named} holds no private key Clay can read (${codeOf(error)})`, { cause: error });
+    throw refused(`${named} holds no private key Clay can read (${codeOf(error)})`, error);
   }
 }
 
-/** A key that is not the certificate's would fail only at the handshake, as a server refusing the client. */
-export function clientCertificate(cert: string, key: string, named: ClientNames): ClientCertificate {
-  const [leaf] = certificates(cert, (problem) => {
-    throw new Error(`${named.cert} ${problem}`);
+/** A key that is not the certificate's would fail only at the handshake, as a server refusing the client. No message quotes the key. */
+export function clientCertificate(cert: string, key: string, named: ClientNames, refused: MakeRefusal = (message, cause) => new Error(message, { cause })): ClientCertificate {
+  const [leaf] = certificatesIn(cert, (problem) => {
+    throw refused(`${named.cert} ${problem}`);
   });
-  if (!new X509Certificate(leaf).checkPrivateKey(keyOf(key, named.key))) throw new Error(`${named.key} is not the key of the first certificate in ${named.cert}`);
+  if (!new X509Certificate(leaf).checkPrivateKey(keyOf(key, named.key, refused))) throw refused(`${named.key} is not the key of the first certificate in ${named.cert}`);
 
   return { cert, key };
 }

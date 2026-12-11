@@ -189,15 +189,16 @@ again 30 seconds before the `expires_in` it came with. `oauth_client_secret` is 
 and a message about the token names only the `error` the server gave. OAuth2 beside
 `username` or an `Authorization` header is refused.
 
-For an API whose certificate a company CA signed, `ca_certificate` names a PEM file of the
-CAs to trust, in place of the ones Node and the system trust. `client_certificate` and
-`client_key` name the PEM files of a certificate shown to a server that asks who the
-client is, and are given together. A relative name is read from the root module's
-directory. The files are read as the provider is configured, so a wrong one is refused at
-the block before any request. An encrypted key, or a key that is not the certificate's,
-is refused, and so is any of the three where neither `url` nor `oauth_token_url` is https.
-They serve the token request too. There is no setting that turns the check of the server's certificate
-off.
+For an API whose certificate a company CA signed, `ca_certificate_pem` holds the PEM text
+of the CAs to trust, in place of the ones Node and the system trust.
+`client_certificate_pem` and `client_key_pem` hold the PEM text of a certificate shown to
+a server that asks who the client is, and are given together. `client_key_pem` is
+sensitive. Read a file with `file("certs/ca.pem")`, or pass the text in a variable from
+CI. The text is read as the provider is configured, so a wrong one is refused at the block
+before any request; a file name given in place of the text is refused too. An encrypted
+key, or a key that is not the certificate's, is refused, and so is any of the three where
+neither `url` nor `oauth_token_url` is https. They serve the token request too. There is
+no setting that turns the check of the server's certificate off.
 
 An `import` block takes over an object the API already has. Its `id` is the server's id
 for the object, and the block's `path`, which must be known at plan, says where it is. The
