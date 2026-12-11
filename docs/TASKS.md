@@ -1284,9 +1284,11 @@ and one with an `alias` a second instance.
 - [ ] The `provider "http"` block takes certificates only as files. Terraform's restapi
       also takes the PEM text, in `cert_string`, `key_string` and `root_ca_string`, which
       a CI run can pass in a variable
-- [ ] A provider cannot say that a reason it gives holds no value, so where a sensitive
+- [x] A provider cannot say that a reason it gives holds no value, so where a sensitive
       value is sent every reason is hidden. A `password` set with no `username` is
-      refused with no word of why, though the reason names only settings
+      refused with no word of why, though the reason names only settings. A provider
+      now throws the kit's `NamesNoValue` for such a reason, and Clay shows it unless it
+      holds a sensitive value sent
 - [x] `rest_object` cannot send a query, as an API that takes its key there asks: `url`
       refuses a `?`. Terraform's restapi sets one on each resource, in `query_string`,
       which a state keeps. The `provider "http"` block now sets `query`, added to every

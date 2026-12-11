@@ -404,7 +404,9 @@ backend of Clay's own:
    is what a configuration calls it, such as `local`. Its `resources` and `dataSources`
    list the types it handles. `getConfigSchema` names what a `provider` block for it may
    set, and `configure` is given those values. `validateConfig` checks them first, in
-   `clay validate` too, where a value may not be known yet.
+   `clay validate` too, where a value may not be known yet. Clay hides why a call failed
+   where a sensitive value was sent, so throw the kit's `NamesNoValue` for a reason that
+   names settings and no value given: Clay shows it, unless it holds a sensitive value.
 2. Install the package in a project with npm and name it in the root module:
    `clay { providers = { cloud = "clay-provider-cloud" } }`. The key is the provider's
    `name`. CommonJS and ESM both work; a package with `exports` gives its entry under

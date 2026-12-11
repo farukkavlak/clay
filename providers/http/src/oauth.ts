@@ -21,16 +21,17 @@ const OWN_PARAMS = new Set(['grant_type', 'scope', 'client_id', 'client_secret']
 
 const named = (name: string) => `provider "http" "${name}"`;
 
-function checkParams(params: Record<string, unknown>): void {
+/** `taken` is one of Clay's own names, so the reason quotes nothing given. */
+function checkParams({ NamesNoValue }: ProviderKit, params: Record<string, unknown>): void {
   const taken = Object.keys(params).find((name) => OWN_PARAMS.has(name));
-  if (taken !== undefined) throw new Error(`${named('oauth_params')} sets "${taken}", which Clay sends itself`);
+  if (taken !== undefined) throw new NamesNoValue(`${named('oauth_params')} sets "${taken}", which Clay sends itself`);
 }
 
 /** One way of signing in: a username, or an Authorization header, would be sent beside the token. */
-function checkAlone({ username, headers }: Record<string, unknown>): void {
-  if (typeof username === 'string') throw new Error('provider "http" sets "username" and OAuth2; give the credentials one way');
+function checkAlone({ NamesNoValue }: ProviderKit, { username, headers }: Record<string, unknown>): void {
+  if (typeof username === 'string') throw new NamesNoValue('provider "http" sets "username" and OAuth2; give the credentials one way');
   if (isRecord(headers) && Object.keys(headers).some((name) => name.toLowerCase() === 'authorization'))
-    throw new Error('provider "http" sets an Authorization header in "headers" and OAuth2; give the credentials one way');
+    throw new NamesNoValue('provider "http" sets an Authorization header in "headers" and OAuth2; give the credentials one way');
 }
 
 /** A scope is sent in one string, each apart from the next by a space. */
@@ -42,18 +43,20 @@ function checkScopes(scopes: unknown[]): void {
 const stringsIn = (values: unknown): string[] => (Array.isArray(values) ? values.filter((value): value is string => typeof value === 'string') : []);
 
 /** Undefined where the block sets none of it; `later` where a value is not known until apply. Each value known is checked first. */
-export function oauthIn({ isUnknown }: ProviderKit, config: Record<string, unknown>): OAuth | 'later' | undefined {
+export function oauthIn(kit: ProviderKit, config: Record<string, unknown>): OAuth | 'later' | undefined {
+  const { isUnknown } = kit;
   const set = NAMES.filter((name) => config[name] !== null && config[name] !== undefined);
   if (set.length === 0) return undefined;
 
   const missing = REQUIRED.filter((name) => !set.includes(name));
-  if (missing.length > 0) throw new Error(`provider "http" sets ${set.map((name) => `"${name}"`).join(', ')}; OAuth2 also needs ${missing.map((name) => `"${name}"`).join(', ')}`);
-  checkAlone(config);
+  if (missing.length > 0)
+    throw new kit.NamesNoValue(`provider "http" sets ${set.map((name) => `"${name}"`).join(', ')}; OAuth2 also needs ${missing.map((name) => `"${name}"`).join(', ')}`);
+  checkAlone(kit, config);
   const { oauth_token_url: url, oauth_client_id: clientId, oauth_client_secret: clientSecret, oauth_scopes: scopes, oauth_params: params } = config;
   if (typeof url === 'string') urlOf(url, named('oauth_token_url'));
   if (Array.isArray(scopes)) checkScopes(scopes);
   const given = isRecord(params) && !isUnknown(params) ? params : {};
-  checkParams(given);
+  checkParams(kit, given);
 
   const values = [url, clientId, clientSecret, scopes, params, ...(Array.isArray(scopes) ? scopes : []), ...Object.values(given)];
   if (values.some((value) => isUnknown(value))) return 'later';

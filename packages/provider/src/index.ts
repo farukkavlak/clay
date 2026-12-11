@@ -4,6 +4,7 @@ export type { AttributePath } from './AttributePath';
 export { ExactNumber, NumberError } from './ExactNumber';
 export { isRecord } from './isRecord';
 export { MAX_NESTING, NestingError, nestingOf, typeNestingOf } from './nesting';
+export { NamesNoValue } from './NamesNoValue';
 export { planFromSchema } from './Provider';
 export { kit } from './ProviderKit';
 export type { ProviderKit, ProviderPackage, RunPlace, StoresPackage } from './ProviderKit';

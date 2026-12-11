@@ -4,7 +4,7 @@ import { ProvisionerBlock } from '@clay/parser';
 
 import { conformed, writtenAt } from '../values/conformValues';
 import { Context } from '../keys';
-import { hidingReason, sendsSensitive } from './providerResult';
+import { HiddenReason, hidingReason, sendsSensitive } from './providerResult';
 import { Limit } from './Limit';
 import { marksOf } from '../values/schemaMarks';
 import { plainOf, Value } from '../values/Value';
@@ -70,9 +70,9 @@ export class Provisioning {
         'to run'
       );
     } catch (error) {
-      // Whatever it throws, the step failed, and the message says which one.
+      // Whatever it throws, the step failed, and the message says which one; a hidden reason says so itself.
       const message = reasonOf(error);
-      throw new ProvisionerFailed(hidden ? message : `${type} failed: ${message}`, { cause: error });
+      throw new ProvisionerFailed(error instanceof HiddenReason ? message : `${type} failed: ${message}`, { cause: error });
     }
   }
 }

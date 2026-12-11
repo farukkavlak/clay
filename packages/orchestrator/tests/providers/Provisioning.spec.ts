@@ -1,4 +1,4 @@
-import { Provisioner } from '@clay/provider';
+import { NamesNoValue, Provisioner } from '@clay/provider';
 import { describe, expect, it } from 'vitest';
 
 import { Limit } from '../../src/providers/Limit';
@@ -51,5 +51,17 @@ describe('Provisioning', () => {
       /^shell failed to run; a value given to it is sensitive, so the reason is not shown$/
     );
     expect(printed).toEqual(['a value given to it is sensitive, so what it prints is not shown']);
+  });
+
+  it('names itself before a reason it says names no value, where a sensitive value is set', async () => {
+    const plain = {
+      ...quoting,
+      run: async () => {
+        throw new NamesNoValue('"token" is refused');
+      },
+    };
+    const provisioning = new Provisioning({ get: () => plain } as Pick<ProvisionerRegistry, 'get'> as ProvisionerRegistry, new Limit(1));
+
+    await expect(provisioning.run('shell', { config: { token: 's3cret' }, sensitive: [['token']] }, () => {})).rejects.toThrow(/^shell failed: "token" is refused$/);
   });
 });

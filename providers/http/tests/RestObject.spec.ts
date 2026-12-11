@@ -469,7 +469,7 @@ describe('rest_object credentials', () => {
     await configure(settings);
 
     await expect(provider.read('rest_object', { path: '/things', data: {}, id: '7', response: {} })).rejects.toThrow(
-      new Error('provider "http" sets credentials not known until apply, so rest_object cannot reach its API yet')
+      new kit.NamesNoValue('provider "http" sets credentials not known until apply, so rest_object cannot reach its API yet')
     );
     expect(server.asked).toEqual([]);
   });
@@ -515,24 +515,27 @@ describe('provider "http" credential settings', () => {
   const provider = httpProvider(kit, { root: '/' });
 
   it.each([
-    ['a password alone', { password: 'pw' }, 'provider "http" "password" is set and "username" is not; basic auth sends a password only with a username'],
-    ['a username with a colon', { username: 'a:b' }, 'provider "http" "username" holds a colon, which basic auth cannot send in a username'],
+    ['a password alone', { password: 'pw' }, 'provider "http" "password" is set and "username" is not; basic auth sends a password only with a username', kit.NamesNoValue],
+    ['a username with a colon', { username: 'a:b' }, 'provider "http" "username" holds a colon, which basic auth cannot send in a username', kit.NamesNoValue],
     [
       'a username beside an Authorization header',
       { username: 'ann', headers: { authorization: 'Bearer t' } },
       'provider "http" sets "username" and an Authorization header in "headers"; give the credentials one way',
+      kit.NamesNoValue,
     ],
     [
       'a username beside an Authorization header not known yet',
       { username: 'ann', headers: { Authorization: UNKNOWN } },
       'provider "http" sets "username" and an Authorization header in "headers"; give the credentials one way',
+      kit.NamesNoValue,
     ],
-    ['a query parameter with no name', { query: { '': 'x' } }, 'provider "http" "query" names a parameter ""; each takes a name'],
-    ['Content-Length', { headers: { 'Content-Length': '3' } }, 'provider "http" "headers" sets Content-Length, which Clay works out from the body it sends'],
-    ['a header twice', { headers: { 'X-A': '1', 'x-a': '2' } }, 'provider "http" "headers" sets X-A and x-a, which name the same header'],
-    ['a header name that is no token', { headers: { 'X A': '1' } }, 'provider "http" "headers": Header name must be a valid HTTP token ["X A"]'],
-  ])('refuses %s', async (_title, config, message) => {
-    await expect(provider.validateConfig!(config)).rejects.toThrow(new Error(message));
+    ['a query parameter with no name', { query: { '': 'x' } }, 'provider "http" "query" names a parameter ""; each takes a name', kit.NamesNoValue],
+    // A reason that names a header, which a sensitive map would hide, is a plain error, hidden beside a sensitive value.
+    ['Content-Length', { headers: { 'Content-Length': '3' } }, 'provider "http" "headers" sets Content-Length, which Clay works out from the body it sends', Error],
+    ['a header twice', { headers: { 'X-A': '1', 'x-a': '2' } }, 'provider "http" "headers" sets X-A and x-a, which name the same header', Error],
+    ['a header name that is no token', { headers: { 'X A': '1' } }, 'provider "http" "headers": Header name must be a valid HTTP token ["X A"]', Error],
+  ])('refuses %s', async (_title, config, message, Kind) => {
+    await expect(provider.validateConfig!(config)).rejects.toThrow(new Kind(message));
   });
 
   it('leaves values not known yet to the apply', async () => {

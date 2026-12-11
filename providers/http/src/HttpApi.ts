@@ -81,8 +81,9 @@ export class HttpApi implements Api {
   }
 
   base(): URL {
-    if (this.address === undefined) throw new Error('rest_object needs the address of its API: set "url" in a provider "http" block');
-    if (this.address === 'unknown') throw new Error('provider "http" "url" is not known until apply, so rest_object cannot reach its API yet');
+    const { NamesNoValue } = this.kit;
+    if (this.address === undefined) throw new NamesNoValue('rest_object needs the address of its API: set "url" in a provider "http" block');
+    if (this.address === 'unknown') throw new NamesNoValue('provider "http" "url" is not known until apply, so rest_object cannot reach its API yet');
 
     return this.address;
   }
@@ -92,14 +93,14 @@ export class HttpApi implements Api {
   }
 
   tls(): Tls {
-    if (this.settings === 'later') throw new Error('provider "http" names certificate files not known until apply, so rest_object cannot reach its API yet');
+    if (this.settings === 'later') throw new this.kit.NamesNoValue('provider "http" names certificate files not known until apply, so rest_object cannot reach its API yet');
 
     return this.settings;
   }
 
   async credentials(): Promise<Exclude<Credentials, 'later'>> {
     const { given, oauth } = this;
-    if (given === 'later' || oauth === 'later') throw new Error('provider "http" sets credentials not known until apply, so rest_object cannot reach its API yet');
+    if (given === 'later' || oauth === 'later') throw new this.kit.NamesNoValue('provider "http" sets credentials not known until apply, so rest_object cannot reach its API yet');
     if (oauth === undefined) return given;
 
     return { ...given, headers: { ...given.headers, authorization: await this.tokens.bearer(oauth, this.retries, this.tls()) } };

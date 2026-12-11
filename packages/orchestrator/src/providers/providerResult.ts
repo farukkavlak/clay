@@ -1,11 +1,13 @@
 import {
   AttributePath,
   containsUnknown,
+  ExactNumber,
   Identity,
   isRecord,
   isType,
   isUnknown,
   MAX_NESTING,
+  NamesNoValue,
   nestingOf,
   Schema,
   SCHEMA_FLAGS,
@@ -13,7 +15,7 @@ import {
   typeNestingOf,
   unknownPaths,
 } from '@clay/provider';
-import { touchesSensitive } from '@clay/core';
+import { readable, touchesSensitive } from '@clay/core';
 import { Mismatch, offFinal } from '@clay/planner';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -240,12 +242,50 @@ const holdsValue = ({ sensitive, values }: Sent): boolean =>
 /** Whether what a provider is sent holds a sensitive value it could quote. */
 export const sendsSensitive = (sent: readonly Sent[]): boolean => sent.some((part) => holdsValue(part));
 
-/** A provider words what it throws itself, a string too, and may quote what it was given, so with a sensitive value sent none of it is shown. */
+/** The texts a value holds, keys too; an empty one is in every message, and tells nothing. */
+function textsIn(value: unknown): string[] {
+  if (typeof value === 'string') return value === '' ? [] : [value];
+  if (value instanceof ExactNumber || typeof value === 'boolean') return [String(value)];
+  if (Array.isArray(value)) return value.flatMap((item) => textsIn(item));
+  if (isRecord(value)) return Object.entries(value).flatMap(([key, item]) => [...textsIn(key), ...textsIn(item)]);
+
+  return [];
+}
+
+/** Read from the whole attribute a sensitive path is in, as a part of it may be quoted. */
+const sensitiveTexts = ({ sensitive, values }: Sent): string[] =>
+  values.flatMap((given) => sensitive.flatMap(([name]) => (typeof name === 'string' && Object.hasOwn(given, name) ? textsIn(given[name]) : [])));
+
+/**
+ * A provider's word that its reason names no value is taken where the reason holds none of the sensitive values sent. The message is read
+ * once, as reading it runs the provider's code, and what is shown is the text checked.
+ */
+function plainReason(error: unknown, sent: readonly Sent[]): string | undefined {
+  if (!(error instanceof NamesNoValue)) return undefined;
+
+  const reason = readable(() => error.message);
+  return sent.flatMap((part) => sensitiveTexts(part)).some((text) => reason.includes(text)) ? undefined : reason;
+}
+
+/** Why a call failed, left out as a value given to it is sensitive; the message says which call. */
+export class HiddenReason extends Error {
+  constructor(type: string, doing: string) {
+    super(`${type} failed ${doing}; a value given to it is sensitive, so the reason is not shown`);
+    this.name = 'HiddenReason';
+  }
+}
+
+/**
+ * A provider words what it throws itself, a string too, and may quote what it was given, so with a sensitive value sent none of it is
+ * shown, but a reason the provider says names no value.
+ */
 export async function hidingReason<T>(type: string, sent: readonly Sent[], ask: () => Promise<T>, doing = 'on its configuration'): Promise<T> {
   try {
     return await ask();
   } catch (error) {
     if (!sendsSensitive(sent)) throw error;
-    throw new Error(`${type} failed ${doing}; a value given to it is sensitive, so the reason is not shown`);
+
+    const reason = plainReason(error, sent);
+    throw reason === undefined ? new HiddenReason(type, doing) : new NamesNoValue(reason);
   }
 }

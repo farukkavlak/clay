@@ -292,13 +292,13 @@ describe('a rest_object, from the package that comes with Clay', () => {
     ]);
   });
 
-  it('refuses in validate a password with no username, with its position', async () => {
+  it('refuses in validate a password with no username, saying why though the password is sensitive', async () => {
     await configure(`provider "http" {\n  url      = "${server.url}"\n  password = "pw"\n}\n${THING}`);
     await clayOutput(dir, 'init');
 
     const refused = await refusal('validate');
 
-    expect(refused).toContain('provider "http" failed on its configuration; a value given to it is sensitive, so the reason is not shown');
+    expect(refused).toContain('provider "http" "password" is set and "username" is not; basic auth sends a password only with a username');
     expect(refused).toContain('on main.clay line 4, in provider "http":');
   });
 
