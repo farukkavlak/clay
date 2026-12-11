@@ -3,7 +3,7 @@ import { Marks } from '@clay/core';
 import { ConfigError } from '@clay/parser';
 import { describe, expect, it } from 'vitest';
 
-import { arithmetic, asNumber, checkBoolean, equality, negated, negative, NumberValue, ordering } from '../../src/expressions/operators';
+import { arithmetic, asBoolean, asNumber, equality, negated, negative, NumberValue, ordering } from '../../src/expressions/operators';
 import { allSensitive, inferred, Value, valueOf, withSensitive } from '../../src/values/Value';
 
 const position = { file: 'main.clay', line: 1, column: 5 };
@@ -128,12 +128,29 @@ describe('==', () => {
 
 describe('a boolean operand', () => {
   it.each([
-    ['a string', written('true'), '&& takes a boolean, not a string'],
+    ['a boolean', bool(true), bool(true)],
+    ['a string that spells true', written('true'), bool(true)],
+    ['a string that spells false', written('false'), bool(false)],
+    ['a boolean not known yet', bool(UNKNOWN), bool(UNKNOWN)],
+    ['a string not known yet', valueOf(types.string, UNKNOWN), bool(UNKNOWN)],
+    ['a value of no type not known yet', valueOf(types.dynamic, UNKNOWN), bool(UNKNOWN)],
+    ['a boolean of no type', valueOf(types.dynamic, false), bool(false)],
+    ['a sensitive string', allSensitive(written('true')), allSensitive(bool(true))],
+  ])('takes %s', (_, value, taken) => {
+    expect(asBoolean('&&', value, position)).toEqual(taken);
+  });
+
+  it.each([
+    ['a string that spells none', written('yes'), '&& takes a boolean, and "yes" is not "true" or "false"'],
+    ['a string in another case', written('True'), '&& takes a boolean, and "True" is not "true" or "false"'],
+    ['a sensitive string that spells none', allSensitive(written('yes')), '&& takes a boolean, and (sensitive value) is not "true" or "false"'],
+    ['a number', valueOf(types.number, number('1')), '&& takes a boolean, not a number'],
+    ['a number of no type', valueOf(types.dynamic, number('1')), '&& takes a boolean, not a number'],
     ['null', nullOf, '&& takes a boolean, not null'],
     ['a null read through a reference', { ...nullOf, nullFrom: 'var.on' }, '&& takes a boolean, not null, and var.on, which it reads, is null'],
-    ['a sensitive string', allSensitive(written('x')), '&& takes a boolean, not a string'],
+    ['a sensitive tuple', allSensitive(written([])), '&& takes a boolean, not a tuple'],
   ])('refuses %s', (_, value, message) => {
-    const error = refusal(() => checkBoolean('&&', value, position));
+    const error = refusal(() => asBoolean('&&', value, position));
 
     expect(error.message).toBe(message);
     expect(error.position).toEqual(position);

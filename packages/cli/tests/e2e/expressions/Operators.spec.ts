@@ -93,6 +93,33 @@ describe('operators and the conditional', () => {
     expect(await outputs()).toMatchObject({ o: { value: [] } });
   });
 
+  it('reads a string that spells a boolean as one, wherever an operator wants a boolean', async () => {
+    const on = variable('on', 'string', '"true"');
+    const off = variable('off', 'string', '"false"');
+    await apply(`${on}${off}output "not" { value = !var.on }
+output "and" { value = var.on && var.off }
+output "or" { value = var.off || var.on }
+output "picked" { value = var.on ? "a" : "b" }
+output "kept" { value = [for x in [var.on, var.off] : x if x] }
+`);
+
+    expect(await outputs()).toMatchObject({ not: { value: false }, and: { value: false }, or: { value: true }, picked: { value: 'a' }, kept: { value: ['true'] } });
+  });
+
+  it.each([
+    ['a conditional', 'var.on ? 1 : 2', 'A condition'],
+    ['!', '!var.on', '!'],
+    ['&&', 'var.on && true', '&&'],
+    ['the if of a for', '[for x in [1] : x if var.on]', 'The if of a for'],
+  ])('refuses a string that spells no boolean in %s at plan', async (_, value, who) => {
+    const config = `${variable('on', 'string', '"yes"')}output "o" { value = ${value} }\n`;
+
+    await expect(newOrchestrator().plan(config)).rejects.toMatchObject({
+      message: `${who} takes a boolean, and "yes" is not "true" or "false"`,
+      position: placeOf(config, 'var.on'),
+    });
+  });
+
   it('takes a variable of no type as a boolean', async () => {
     await apply('variable "on" { default = true }\noutput "o" { value = !var.on }\n');
 
@@ -170,8 +197,8 @@ output "right" { value = random_string.r.result == "x" && false }
         '==',
         '== compares a number with a string, which are never equal',
       ],
-      ['a condition that is not a boolean', `${variable('name', 'string', '"a"')}output "o" { value = var.name ? 1 : 2 }`, 'var.name', 'A condition takes a boolean, not a string'],
-      ['a negated string', `${variable('name', 'string', '"a"')}output "o" { value = !var.name }`, 'var.name', '! takes a boolean, not a string'],
+      ['a condition that is not a boolean', `${variable('port', 'number', '80')}output "o" { value = var.port ? 1 : 2 }`, 'var.port', 'A condition takes a boolean, not a number'],
+      ['a negated number', `${variable('port', 'number', '80')}output "o" { value = !var.port }`, 'var.port', '! takes a boolean, not a number'],
       [
         'results that join into no type, though one is never picked',
         'output "o" { value = true ? 1 : [1] }',
@@ -184,7 +211,12 @@ output "right" { value = random_string.r.result == "x" && false }
         '[1]',
         'The two results of a conditional cannot join a tuple and a number into one type',
       ],
-      ['a right side of && that is not a boolean, though it is never read', 'output "o" { value = false && "yes" }', '"yes"', '&& takes a boolean, not a string'],
+      [
+        'a right side of && that is not a boolean, though it is never read',
+        'output "o" { value = false && "yes" }',
+        '"yes"',
+        '&& takes a boolean, and "yes" is not "true" or "false"',
+      ],
     ])('%s', async (_, config, needle, message) => {
       await expect(newOrchestrator().validate(config)).rejects.toMatchObject({ message, position: placeOf(config, needle) });
     });
@@ -198,6 +230,12 @@ output "right" { value = random_string.r.result == "x" && false }
 
   describe('sensitive values', () => {
     const secret = 'variable "secret" {\n  default = "s"\n  sensitive = true\n}\n';
+
+    it('keeps the mark of a sensitive string it reads as a boolean', async () => {
+      const config = 'variable "on" {\n  default = "true"\n  sensitive = true\n}\noutput "o" { value = !var.on }\n';
+
+      await expect(newOrchestrator().plan(config)).rejects.toThrow(REFUSED);
+    });
 
     it.each([
       ['the result a sensitive condition picks', 'var.secret == "s" ? local_file.f[0].path : "n"'],

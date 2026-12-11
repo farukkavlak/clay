@@ -25,6 +25,10 @@ const port = (value: string) => `variable "port" {\n  type    = number\n  defaul
 
 const checked = `variable "port" {\n  type = number\n${rules('port')}\n}\noutput "port" { value = var.port }`;
 
+/** A variable whose rule is the string it holds. */
+const spelled = (value: string) =>
+  `variable "on" {\n  type    = string\n  default = ${value}\n  validation {\n    condition     = var.on\n    error_message = "on must be true"\n  }\n}\noutput "on" { value = var.on }`;
+
 async function failure(run: () => Promise<unknown>): Promise<ConfigError> {
   try {
     await run();
@@ -78,6 +82,18 @@ describe('a variable with validation', () => {
     expect(error.message).toBe('variable "port": port must be below 65536, not 70000');
     expect(error.position).toMatchObject(placeOf(config, '70000'));
     expect(error.block).toBe('variable "port"');
+  });
+
+  it('takes a condition that is a string spelling true', async () => {
+    await apply(spelled('"true"'));
+
+    expect(await outputs()).toEqual({ on: { value: 'true', type: types.string } });
+  });
+
+  it('refuses where a condition is a string spelling false', async () => {
+    const error = await planError(spelled('"false"'));
+
+    expect(error.message).toBe('variable "on": on must be true');
   });
 
   it('checks a variable nothing reads', async () => {

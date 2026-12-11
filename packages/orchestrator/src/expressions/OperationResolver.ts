@@ -4,7 +4,7 @@ import { AttributeValue, BinaryNode, ConditionalNode, ConfigError, NegateNode, N
 
 import { converted } from '../values/conformValues';
 import { Context } from '../keys';
-import { Arithmetic, arithmetic, asNumber, checkBoolean, equality, isOrdering, negated, negative, NumberValue, Ordering, ordering } from './operators';
+import { Arithmetic, arithmetic, asBoolean, asNumber, equality, isOrdering, negated, negative, NumberValue, Ordering, ordering } from './operators';
 import { unified, unifiedLater, Unjoinable, unjoined } from '../values/unify';
 import { allSensitiveIf, mayBeSensitive, Value, valueOf, withSensitive } from '../values/Value';
 import { isSensitive, marksOfWhole, sharedMarks, wholeOf } from '../values/sensitive';
@@ -89,7 +89,7 @@ export class OperationResolver {
 
     const left = this.evaluate.boolean(node.left, operator, state, context, reading);
     if (left.data === deciding) {
-      checkBoolean(operator, this.evaluate.byType(node.right, context, reading), node.right.position);
+      asBoolean(operator, this.evaluate.byType(node.right, context, reading), node.right.position);
       return decided(left);
     }
 

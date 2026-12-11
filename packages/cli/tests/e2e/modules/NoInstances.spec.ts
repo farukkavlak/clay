@@ -205,7 +205,7 @@ describe('a module called with count = 0', () => {
 
     const error = await planError();
 
-    expect(error.message).toBe('! takes a boolean, not a string');
+    expect(error.message).toBe('! takes a boolean, and "a" is not "true" or "false"');
     expect([error.block, error.module]).toEqual(['output "size"', 'module.m.module.n']);
     expect(error.position).toMatchObject({ file: path.join('m', 'n', 'main.clay'), ...placeOf(inner, '"a"') });
   });

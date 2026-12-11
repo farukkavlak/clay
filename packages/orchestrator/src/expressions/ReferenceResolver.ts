@@ -27,7 +27,7 @@ import { functionCalled } from './functions';
 import { Context, dataBlockIn, ImportItem, instanceKeyOf, ModuleCall, moduleOf, scopeOf } from '../keys';
 import { tryAt } from '../place';
 import { ModuleInstances } from '../instances/ModuleInstances';
-import { checkBoolean } from './operators';
+import { asBoolean } from './operators';
 import { Planned } from '../values/Planned';
 import { Versions } from '../values/Versions';
 import { ScopeManager } from '../config/ScopeManager';
@@ -320,10 +320,7 @@ export class ReferenceResolver {
   }
 
   private boolean(node: AttributeValue, who: string, state: State, context: Context | undefined, reading: Reading): Value {
-    const value = this.resolveItem(node, state, context, reading);
-    checkBoolean(who, value, node.position);
-
-    return value;
+    return asBoolean(who, this.resolveItem(node, state, context, reading), node.position);
   }
 
   /** Every name, local and call is unknown, so what fails only for the value it would be read with is not refused. */

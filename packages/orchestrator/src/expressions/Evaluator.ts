@@ -27,7 +27,7 @@ export interface Evaluator {
   resolveIn(node: AttributeValue, state: State, context: Context | undefined, reading: Reading): Value;
   /** At plan time a part only the apply knows becomes UNKNOWN by itself, so the rest stays known. */
   resolveItem(node: AttributeValue, state: State, context: Context | undefined, reading: Reading): Value;
-  /** Refuses a value that is not a boolean, naming `who` in the error. */
+  /** A boolean, or a string that spells one read as one; anything else is refused, naming `who` in the error. */
   boolean(node: AttributeValue, who: string, state: State, context: Context | undefined, reading: Reading): Value;
   /** Reads only the type a part will have. */
   byType(node: AttributeValue, context: Context | undefined, reading: Reading): Value;

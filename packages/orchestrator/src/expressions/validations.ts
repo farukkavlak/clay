@@ -2,7 +2,7 @@ import { containsUnknown } from '@clay/provider';
 import { ModuleAddress, State } from '@clay/core';
 import { AttributeValue, ConfigError, Validation } from '@clay/parser';
 
-import { checkBoolean } from './operators';
+import { asBoolean } from './operators';
 import { tryAt } from '../place';
 import { unknownOf, UnresolvedReferenceError } from './UnresolvedReferenceError';
 import { VariableValue } from '../config/ScopeManager';
@@ -50,10 +50,7 @@ export function validate(name: string, { validations }: VariableValue, value: Va
     tryAt(node.position, declaration, module, () => work(readOrUnknown(() => reader.resolveWithVariable(node, state, module, name, value))));
 
   for (const { condition, errorMessage } of rules) {
-    const met = inRule(condition, (read) => {
-      checkBoolean("A validation's condition", read, condition.position);
-      return read.data;
-    });
+    const met = inRule(condition, (read) => asBoolean("A validation's condition", read, condition.position).data);
     if (met !== false) continue;
 
     throw new ValidationFailed(`variable "${name}": ${inRule(errorMessage, (read) => messageOf(read, errorMessage))}`);
@@ -62,7 +59,7 @@ export function validate(name: string, { validations }: VariableValue, value: Va
 
 /** Read as written, before any instance: a condition that can be no boolean, or a message that can be no string, is refused. */
 export function checkWritten({ condition, errorMessage }: Validation, read: (node: AttributeValue) => Value): void {
-  checkBoolean("A validation's condition", read(condition), condition.position);
+  asBoolean("A validation's condition", read(condition), condition.position);
 
   const message = read(errorMessage);
   if (message.type.kind !== 'string' && message.type.kind !== 'dynamic') throw notAString(message, errorMessage);

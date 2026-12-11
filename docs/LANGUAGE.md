@@ -210,11 +210,16 @@ is compares with anything. Two values of types that can never be equal are refus
 the operator is, even before they are known: a number and a string, a set and a list, or
 lists whose items are such types, even when both are empty. Terraform says `false` there.
 
-`&&`, `||` and `!` take booleans; anything else, `null` among them, is refused.
-`cond ? a : b` gives `a` when the condition is true and `b` when it is false: `count =
-var.env == "prod" ? 3 : 1`. Its two results join into one type, as `tolist`'s items do,
-whichever the condition picks, and a pair that cannot is refused. A value of no type, such
-as a variable that names none, has its type only once it is read.
+`&&`, `||` and `!` take booleans. `cond ? a : b` gives `a` when the condition is true and
+`b` when it is false: `count = var.env == "prod" ? 3 : 1`. Its two results join into one
+type, as `tolist`'s items do, whichever the condition picks, and a pair that cannot is
+refused. A value of no type, such as a variable that names none, has its type only once it
+is read.
+
+A string that spells a boolean is read as one wherever a boolean is wanted, as a schema
+reads it: in these operators, a condition, the `if` of a `for` and a validation's
+`condition`. `"true"` is `true`, and `"yes"` is refused. Anything else, `null` among them,
+is refused, and a number or a list by its type before any value is known.
 
 A known condition decides which result is read, and a known left side of `&&` or `||`
 that decides the answer leaves the right side unread. So `var.x == null ? "none" :
@@ -322,7 +327,7 @@ an address, and so is a sensitive `count`, since a plan shows how many instances
 error raised while a value is worked out does not quote a sensitive one: `enabled:
 (sensitive value) is not a boolean, which is "true" or "false"`. It names the value's
 type, a list or null, since the configuration sets that: `&& takes a boolean, not a
-string`. It does not name its keys, its size or what it holds.
+list`. It does not name its keys, its size or what it holds.
 
 A resource attribute given a sensitive value is sensitive where it is read back, so
 `local_file.conf.content` in a root output needs `sensitive = true` too. The state keeps

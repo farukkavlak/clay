@@ -70,13 +70,13 @@ resource "local_file" "f" {
     ['in the key', '{ for x in ["a"] : x.nope => 1 if false }', 'x.nope', 'x is a string and cannot be read into'],
     ['in the type of a key', '{ for x in [["a"]] : x => 1 if false }', 'x =>', 'A key in a for is a string, a number or a boolean, not a tuple'],
     ['in the type of a key, while the if is not known', `{ for x in [["a"]] : x => 1 if ${LATER} }`, 'x =>', 'A key in a for is a string, a number or a boolean, not a tuple'],
-    ['an if that is not a boolean', '[for x in ["a"] : x if x]', 'x]', 'The if of a for takes a boolean, not a string'],
+    ['an if that is not a boolean', '[for x in ["a"] : x if x]', 'x]', 'The if of a for takes a boolean, and "a" is not "true" or "false"'],
     ['an if that is null', '[for x in ["a"] : x if null]', 'null', 'The if of a for takes a boolean, not null'],
     [
       'an if that is not a boolean, while the collection is not known',
       `[for x in tolist(toset([random_string.r.result])) : x if "s"]`,
       '"s"',
-      'The if of a for takes a boolean, not a string',
+      'The if of a for takes a boolean, and "s" is not "true" or "false"',
     ],
   ])('refuses a mistake %s', async (_, value, needle, message) => {
     const config = `${RANDOM}output "o" { value = ${value} }\n`;

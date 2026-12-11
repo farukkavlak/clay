@@ -91,11 +91,31 @@ export function equality(operator: '==' | '!=', left: Value, right: Value, posit
   return wholeWhere(result, isAllSensitive(left) || isAllSensitive(right), mayBeAllSensitive(left) || mayBeAllSensitive(right));
 }
 
-/** Null and any other type are refused. */
-export function checkBoolean(who: string, value: Value, position: Position): void {
-  if (value.data !== null && (value.type.kind === 'bool' || value.type.kind === 'dynamic')) return;
+function notABoolean(who: string, value: Value, position: Position): ConfigError {
+  return new ConfigError(`${who} takes a boolean, not ${described(value)}${nullSource(value)}`, position);
+}
 
-  throw new ConfigError(`${who} takes a boolean, not ${described(value)}${nullSource(value)}`, position);
+/** Null and any type but a boolean or a string are refused by type, so `validate` finds them. */
+function checkBooleanType(who: string, value: Value, position: Position): void {
+  const { kind } = value.type;
+  if (value.data === null || !(kind === 'bool' || kind === 'string' || kind === 'dynamic')) throw notABoolean(who, value, position);
+}
+
+function spelledBoolean(who: string, value: Value, text: string, position: Position): boolean {
+  if (text === 'true' || text === 'false') return text === 'true';
+
+  throw new ConfigError(`${who} takes a boolean, and ${isSensitive(value) ? SENSITIVE : JSON.stringify(text)} is not "true" or "false"`, position);
+}
+
+/** A string that spells a boolean is read as one, as where a schema wants a boolean. */
+export function asBoolean(who: string, value: Value, position: Position): Value {
+  checkBooleanType(who, value, position);
+  const { data } = value;
+  if (typeof data === 'string') return withSensitive(valueOf(types.bool, spelledBoolean(who, value, data, position)), sensitiveOf(value));
+  // A value of no type is told by what it holds.
+  if (data !== UNKNOWN && typeof data !== 'boolean') throw notABoolean(who, { ...value, type: inferred(data) }, position);
+
+  return withSensitive(valueOf(types.bool, data), sensitiveOf(value));
 }
 
 export function negated(value: Value): Value {
