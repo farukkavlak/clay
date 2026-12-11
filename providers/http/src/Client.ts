@@ -35,6 +35,9 @@ export class Client {
   }
 }
 
+/** The decoder drops a byte order mark, and puts U+FFFD for a byte that is no UTF-8. */
+export const textIn = (body: Buffer) => new TextDecoder().decode(body);
+
 export const isSuccess = (status: number) => status >= 200 && status < 300;
 
 /** `named` is how a message names the setting, as `http "url"`. */

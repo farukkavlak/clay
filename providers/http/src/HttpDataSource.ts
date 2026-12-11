@@ -1,6 +1,6 @@
 import type { DataSourceHandler, ProviderKit, Schema } from '@clay/provider';
 
-import { Client, isSuccess, urlOf } from './Client';
+import { Client, isSuccess, textIn, urlOf } from './Client';
 import { checkHeader } from './headers';
 
 const METHODS = new Set(['GET', 'HEAD', 'POST']);
@@ -51,6 +51,6 @@ export class HttpDataSource implements DataSourceHandler {
     const reply = await this.client.send(url, { method, headers, body });
     if (!isSuccess(reply.status)) throw refused(method, url, reply.status, reply.headers.location);
 
-    return { status_code: this.kit.ExactNumber.parse(String(reply.status)), response_body: reply.body, response_headers: reply.headers };
+    return { status_code: this.kit.ExactNumber.parse(String(reply.status)), response_body: textIn(reply.body), response_headers: reply.headers };
   }
 }

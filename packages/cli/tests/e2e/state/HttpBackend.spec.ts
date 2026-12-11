@@ -159,6 +159,16 @@ describe('a state kept on an HTTP server', () => {
     expect(await clayOutput(dir, 'state', 'list')).toContain('local_file.f');
   });
 
+  it('refuses a state the server holds that is not UTF-8, naming the address and line', async () => {
+    await clayOutput(dir, 'init');
+    server.override('GET /state', { status: 200, body: Buffer.from([0x7b, 0x0a, 0xff, 0x0a, 0x7d]) });
+
+    const { code, stderr } = await refusal('plan');
+
+    expect(code).toBe(1);
+    expect(stderr).toContain(`${server.url}/state line 2 is not UTF-8 text`);
+  });
+
   it('refuses a run while another holds the lock on the server, and writes nothing', async () => {
     await clayOutput(dir, 'init');
     const holder = { ...newLockInfo('apply'), host: 'elsewhere' };

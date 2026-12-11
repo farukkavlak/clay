@@ -19,7 +19,8 @@ export interface Asked {
 export interface Answer {
   readonly status?: number;
   readonly headers?: Record<string, string | string[]>;
-  readonly body?: string;
+  /** Bytes where a test needs some that are not UTF-8. */
+  readonly body?: string | Buffer;
   readonly hang?: boolean;
   readonly cut?: boolean;
   readonly afterwards?: () => void;

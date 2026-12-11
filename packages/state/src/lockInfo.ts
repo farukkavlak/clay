@@ -4,6 +4,8 @@ import { isUtf8 } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 
+import { withoutByteOrderMark } from './byteOrderMark';
+
 /** Who holds the state, so a second run can name it and tell one that is gone from one that runs. */
 export interface LockInfo {
   readonly id: string;
@@ -40,9 +42,9 @@ function isLockInfo(value: unknown): value is LockInfo {
 }
 
 /** Undefined for what a lock that was cut short or written by something else holds. */
-export function lockInfoFrom(text: string): LockInfo | undefined {
+function lockInfoFrom(text: string): LockInfo | undefined {
   try {
-    const value: unknown = JSON.parse(text);
+    const value: unknown = JSON.parse(withoutByteOrderMark(text));
     return isLockInfo(value) ? value : undefined;
   } catch (error) {
     if (error instanceof SyntaxError) return undefined;

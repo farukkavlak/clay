@@ -173,6 +173,19 @@ describe('a state kept on an HTTP server', () => {
     );
   });
 
+  it('is locked by a run it cannot name where the lock the server sends is not UTF-8', async () => {
+    const [before, after] = JSON.stringify({ ...newLockInfo('plan'), who: '|' }).split('|');
+    server.override('LOCK /lock', { status: 423, body: Buffer.concat([Buffer.from(before), Buffer.from([0xff]), Buffer.from(after)]) });
+
+    await expect(backendOn().lock(newLockInfo('apply'))).rejects.toThrow('State is locked by a run that left no word of who it is');
+  });
+
+  it('refuses a state that is not UTF-8, as the server sends it', async () => {
+    server.override('GET /state', { status: 200, body: Buffer.from([0x7b, 0x0a, 0xff, 0x0a, 0x7d]) });
+
+    await expect(backendOn().read()).rejects.toThrow(`${server.url}/state line 2 is not UTF-8 text`);
+  });
+
   it('holds the lock for the run that took it, so another is refused', async () => {
     await backendOn().lock(newLockInfo('apply'));
 
@@ -336,6 +349,15 @@ describe('a state kept on an HTTP server', () => {
 
       expect(server.lock).toBeUndefined();
       expect(server.received.map(({ method }) => method)).toEqual(['LOCK', 'UNLOCK']);
+    });
+
+    it('is released where its body starts with a byte order mark, sent back as the server gave it', async () => {
+      const gone = newLockInfo('apply');
+      server.lock = `\uFEFF${JSON.stringify(gone)}`;
+
+      await backendOn().forceUnlock(gone.id);
+
+      expect(server.lock).toBeUndefined();
     });
 
     it('is left in place where it has another id', async () => {

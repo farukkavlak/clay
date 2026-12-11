@@ -32,7 +32,14 @@ describe('one try of a request', () => {
 
     const reply = await tryOnce(new URL(`${server.url}/a`), GET, 5, TLS);
 
-    expect(reply).toMatchObject({ status: 201, body: 'made', headers: { 'x-kind': 'note' } });
+    expect(reply).toMatchObject({ status: 201, body: Buffer.from('made'), headers: { 'x-kind': 'note' } });
+  });
+
+  it('gives the body as the server sent it, a byte order mark and a byte that is no UTF-8 kept', async () => {
+    const sent = Buffer.from([0xef, 0xbb, 0xbf, 0x61, 0xff]);
+    server.answers('/a', { body: sent });
+
+    expect(await tryOnce(new URL(`${server.url}/a`), GET, 5, TLS)).toMatchObject({ body: sent });
   });
 
   it('joins a header sent more than once', async () => {

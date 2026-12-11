@@ -22,7 +22,8 @@ export interface Received {
 
 interface Answer {
   status: number;
-  body?: string;
+  /** Bytes where a test needs some that are not UTF-8. */
+  body?: string | Buffer;
   location?: string;
   retryAfter?: string;
   cut?: boolean;

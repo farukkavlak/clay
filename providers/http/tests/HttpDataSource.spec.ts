@@ -30,6 +30,14 @@ describe('the http data source', () => {
     expect(answer.response_headers).toMatchObject({ 'x-kind': 'note' });
   });
 
+  it('reads the body as text, a byte order mark dropped and a byte that is no UTF-8 as U+FFFD', async () => {
+    server.answers('/a', { body: Buffer.from([0xef, 0xbb, 0xbf, 0x61, 0xff]) });
+
+    const answer = await read({});
+
+    expect(answer.response_body).toBe('a\uFFFD');
+  });
+
   it('sends GET where no method is given', async () => {
     server.answers('/a', {});
 

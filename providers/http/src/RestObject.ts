@@ -2,7 +2,7 @@ import type { Retry, Tls } from '@clay/http';
 import { isRecord, MAX_NESTING, nestingOf } from '@clay/provider';
 import type { CreateRequest, PlannedChange, PlanRequest, ProviderKit, ResourceHandler, Schema, UpdateRequest } from '@clay/provider';
 
-import { Answer, Client, isSuccess, triedOf } from './Client';
+import { Answer, Client, isSuccess, textIn, triedOf } from './Client';
 
 /** The API, from the provider's configuration; asked only when a request is sent. */
 export interface Api {
@@ -44,7 +44,8 @@ function checkPath(path: string): void {
     throw new Error(`rest_object "path" is ${JSON.stringify(path)}; it takes a path such as "/things", which starts with "/" and has no empty, "." or ".." part and no "?" or "#"`);
 }
 
-function refused(method: string, url: URL, { status, body, tries }: Answer): Error {
+function refused(method: string, url: URL, { status, body: bytes, tries }: Answer): Error {
+  const body = textIn(bytes);
   const reason = body.trim() === '' ? '' : `: ${body.length > REASON_LENGTH ? `${body.slice(0, REASON_LENGTH)}…` : body}`;
 
   return new Error(`${method} ${url.href} answered ${status}${triedOf(tries)}${reason}`);
@@ -185,7 +186,8 @@ export class RestObject implements ResourceHandler {
   }
 
   /** Numbers stay exact, as a configuration's do. */
-  private objectIn(method: string, url: URL, { body }: Answer): Record<string, unknown> {
+  private objectIn(method: string, url: URL, answer: Answer): Record<string, unknown> {
+    const body = textIn(answer.body);
     const said = `${method} ${url.href} answered`;
     let plain: unknown;
     try {

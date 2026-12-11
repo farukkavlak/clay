@@ -1,10 +1,10 @@
-import { emptyState, reasonOf, State, WrittenState } from '@clay/core';
+import { emptyState, reasonOf, State, utf8Text, WrittenState } from '@clay/core';
 import { ClientCertificate, NoReply, Outgoing, Reply, Retry, Roots, Sleep, Tls, trusted, tryAgain } from '@clay/http';
 import { NoAnswer } from '@clay/provider';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { forceUnlockWith, LockInfo, lockInfoFrom, newLockInfo, noLockAt, otherLockAt, StateLocked } from '../lockInfo';
+import { forceUnlockWith, LockInfo, lockInfoIn, newLockInfo, noLockAt, otherLockAt, StateLocked } from '../lockInfo';
 import { BackendChoice, StateBackend } from '../StateBackend';
 import { parseState, serializeState } from '../stateFile';
 import { PASSWORD, USERNAME } from './httpCredentials';
@@ -150,7 +150,7 @@ export class HttpBackend implements StateBackend {
     const { unlockAddress, unlockMethod } = this.settings;
 
     const answer = await this.lockAsked(info);
-    if (answer !== 'taken') throw new StateLocked(lockInfoFrom(answer.body), `send ${unlockMethod} to ${unlockAddress.href} with what the lock holds`);
+    if (answer !== 'taken') throw new StateLocked(lockInfoIn(answer.body), `send ${unlockMethod} to ${unlockAddress.href} with what the lock holds`);
   }
 
   /** The answer of a server that holds another lock, which names it in the body. */
@@ -172,7 +172,7 @@ export class HttpBackend implements StateBackend {
 
   /** A try the server took, and whose answer was lost, has the lock held by this run's own id when the next try comes. */
   private ownLock(answer: Answer, id: string): boolean {
-    return isLocked(answer) && lockInfoFrom(answer.body)?.id === id;
+    return isLocked(answer) && lockInfoIn(answer.body)?.id === id;
   }
 
   /** A lock request with no whole answer may have been taken all the same, and no run would release it. */
@@ -205,10 +205,10 @@ export class HttpBackend implements StateBackend {
       throw noLockAt(lockAddress.href);
     }
 
-    const holder = lockInfoFrom(answer.body);
+    const holder = lockInfoIn(answer.body);
     if (holder?.id !== id) throw otherLockAt(lockAddress.href, holder, id);
 
-    await this.release(id, answer.body);
+    await this.release(id, answer.body.toString('utf8'));
   }
 
   private async releaseAsked(id: string): Promise<void> {
@@ -241,7 +241,7 @@ export class HttpBackend implements StateBackend {
     if (answer.status === 204 || answer.status === 404) return undefined;
     if (answer.status !== 200) throw this.unexpected('GET', address, answer);
 
-    return answer.body === '' ? undefined : answer.body;
+    return answer.body.length === 0 ? undefined : utf8Text(answer.body, this.location);
   }
 
   /** A try with no answer is taken again too: a write sent twice writes the same, and a lock a lost try took is known by its id. */

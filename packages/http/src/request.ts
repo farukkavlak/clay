@@ -20,7 +20,8 @@ function withQuery(url: URL, query: Readonly<Record<string, string>>): URL {
 /** What one try was answered. */
 export interface Reply {
   readonly status: number;
-  readonly body: string;
+  /** As the server sent it, which may be no UTF-8. */
+  readonly body: Buffer;
   /** By lowercase name; a header sent more than once is joined with `, `. */
   readonly headers: Readonly<Record<string, string>>;
 }
@@ -117,12 +118,11 @@ function sent(url: URL, { method, body, headers, query = {} }: Outgoing, signal:
   return answered;
 }
 
-/** The decoder drops a byte order mark, and puts U+FFFD for a byte that is no UTF-8. */
-async function textOf(response: IncomingMessage): Promise<string> {
+async function bytesOf(response: IncomingMessage): Promise<Buffer> {
   const chunks: Buffer[] = [];
   for await (const chunk of response) chunks.push(chunk as Buffer);
 
-  return new TextDecoder().decode(Buffer.concat(chunks));
+  return Buffer.concat(chunks);
 }
 
 /** Node keeps a header it may get more than once, as `set-cookie`, as a list. */
@@ -148,7 +148,7 @@ export async function tryOnce(url: URL, request: Outgoing, timeout: number, tls:
   // Node leaves statusCode unset only on a message a server receives.
   const { statusCode: status = 0 } = response;
   try {
-    return { status, body: await textOf(response), headers: headersOf(response) };
+    return { status, body: await bytesOf(response), headers: headersOf(response) };
   } catch (error) {
     return noReply(error, `${request.method} ${url.href} answered ${status}, but the body was cut off`, signal, timeout);
   }

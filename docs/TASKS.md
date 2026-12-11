@@ -548,8 +548,10 @@ change each.
       with U+FFFD in place of each bad byte, and written back so on the next save. A store
       now gives the bytes it holds, and Clay refuses a state that is not UTF-8 with its
       place and line. A lock that is not UTF-8 names no run
-- [ ] A state that an `http` backend holds is read with U+FFFD in place of each bad byte,
-      and written back so on the next save
+- [x] A state that an `http` backend holds was read with U+FFFD in place of each bad
+      byte, and written back so on the next save. It is refused now with its address and
+      line, and a lock the server sends that is not UTF-8 names no run. A lock that starts
+      with a byte order mark is read on every backend, as a state is
 - [x] A state that starts with a byte order mark, as an editor may add, was refused as
       not JSON on disk and in `s3`, and read in `azurerm` and `http`. Every backend reads it
       now, as RFC 8259 lets a reader skip the mark
@@ -1296,6 +1298,8 @@ and one with an `alias` a second instance.
       A GET or HEAD may follow one, up to a limit it names
 - [ ] The `http` data source reads a body that is no UTF-8 with U+FFFD in place of each
       bad byte, so a binary file cannot be read. Terraform gives `response_body_base64`
+- [ ] `rest_object` and the OAuth2 token answer read JSON that is no UTF-8 with U+FFFD in
+      place of each bad byte, so a value the server never sent lands in the state
 - [ ] `local_file`, the resource and the data source, reads a file that is no UTF-8 with
       U+FFFD in place of each bad byte, so a binary file cannot be read
 - [ ] `rest_object` takes its `id` only from the `id` key at the top of what a POST
