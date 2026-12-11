@@ -1,7 +1,9 @@
 import { DataAddress, ModuleAddress } from '@clay/core';
+import { Graph } from '@clay/graph';
 import { AttributeValue, DataBlock, ModuleBlock, Position, ProviderBlock, ReferenceNode, ResourceBlock, spellProvider } from '@clay/parser';
 
 import { ModuleCall, scopeOf } from '../keys';
+import { Queue } from '../Queue';
 import { Declared } from '../values/declared';
 
 /** The module as written, not an instance; a node runs once per instance. A module call sits in its caller. */
@@ -49,4 +51,22 @@ export function spellNode(key: string, node: GraphNode): string {
 
   const scope = scopeOf(node.module);
   return `${scope ? `${scope}.` : ''}${SPELLED[node.kind]}.${node.name}`;
+}
+
+/** The resource blocks `key` reads, looking through the variables, locals, outputs and data sources in between. */
+export function resourceDependencies(graph: Graph<GraphNode>, key: string): string[] {
+  const found = new Set<string>();
+  const seen = new Set<string>([key]);
+  const queue = new Queue([key]);
+
+  for (let next = queue.shift(); next !== undefined; next = queue.shift())
+    for (const dependency of graph.dependenciesOf(next)) {
+      if (seen.has(dependency)) continue;
+      seen.add(dependency);
+
+      if (graph.getNode(dependency).kind === 'resource') found.add(dependency);
+      else queue.push(dependency);
+    }
+
+  return [...found].sort();
 }

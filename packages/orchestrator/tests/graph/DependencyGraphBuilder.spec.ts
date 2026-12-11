@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ProviderRegistry } from '../../src/providers/ProviderRegistry';
 import { DependencyGraphBuilder } from '../../src/graph/DependencyGraphBuilder';
+import { resourceDependencies } from '../../src/graph/nodes';
 import { LoadedModule, LoadedResource } from '../../src/config/ModuleLoader';
 import { Instances } from '../../src/instances/Instances';
 import { ModuleCall } from '../../src/keys';
@@ -135,8 +136,8 @@ describe('DependencyGraphBuilder', () => {
 
     const graph = builder.buildExecutionGraph([resource('dep'), resource('peer', {}, ['m']), inner], [root, child]);
 
-    expect(builder.resourceDependencies(graph, 'module.m.resource.inner')).toEqual(['module.m.resource.peer', 'resource.dep']);
-    expect(builder.resourceDependencies(graph, 'resource.dep')).toEqual([]);
+    expect(resourceDependencies(graph, 'module.m.resource.inner')).toEqual(['module.m.resource.peer', 'resource.dep']);
+    expect(resourceDependencies(graph, 'resource.dep')).toEqual([]);
   });
 
   it('should let the input passed to a module win over the default declared inside it', () => {

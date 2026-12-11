@@ -15,7 +15,6 @@ import { COUNT_INDEX_OUTSIDE, eachOutside, readCall, readInstance, SELF_OUTSIDE 
 import { Reference, ReferenceScanner } from '../expressions/references/ReferenceScanner';
 import { LoadedModule, LoadedResource, outputsOf } from '../config/ModuleLoader';
 import { rootAliases } from '../config/providerChoices';
-import { Queue } from '../Queue';
 
 function inputNames(attributes: Record<string, AttributeValue>): string[] {
   return Object.keys(attributes).filter((name) => name !== 'source');
@@ -208,24 +207,6 @@ export class DependencyGraphBuilder {
       const provisioning = { ...dependent, provisioning: true as const, ...(provisioner.when === 'destroy' && { destroying: true as const }) };
       for (const value of Object.values(provisioner.attributes)) this.addDependenciesAt(value, graph, provisioning, moduleScopes, repetition);
     }
-  }
-
-  /** Looks through the variables, locals, outputs and data sources in between. */
-  resourceDependencies(graph: Graph<GraphNode>, key: string): string[] {
-    const found = new Set<string>();
-    const seen = new Set<string>([key]);
-    const queue = new Queue([key]);
-
-    for (let next = queue.shift(); next !== undefined; next = queue.shift())
-      for (const dependency of graph.dependenciesOf(next)) {
-        if (seen.has(dependency)) continue;
-        seen.add(dependency);
-
-        if (graph.getNode(dependency).kind === 'resource') found.add(dependency);
-        else queue.push(dependency);
-      }
-
-    return [...found].sort();
   }
 
   /** A block in a module takes the root instance its calls pass down. */

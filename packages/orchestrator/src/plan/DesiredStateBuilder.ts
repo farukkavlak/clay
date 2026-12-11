@@ -18,8 +18,7 @@ import { validate } from '../expressions/validations';
 import { carried, outputOf, sensitiveAmong, Value } from '../values/Value';
 import { DataPlanner, DataRead } from './DataPlanner';
 import { PlanReader, Walk } from './PlanReader';
-import { DependencyGraphBuilder } from '../graph/DependencyGraphBuilder';
-import { GraphNode, LocalNode, OutputNode, ResourceNode, ValueNode } from '../graph/nodes';
+import { GraphNode, LocalNode, OutputNode, resourceDependencies, ResourceNode, ValueNode } from '../graph/nodes';
 import { LoadedResource } from '../config/ModuleLoader';
 import { inOrder } from '../providers/Limit';
 import { Moves } from './moves';
@@ -82,7 +81,6 @@ export class DesiredStateBuilder {
   constructor(
     private readonly scopeManager: ScopeManager,
     private readonly resolver: ReferenceResolver,
-    private readonly graphBuilder: DependencyGraphBuilder,
     private readonly instances: Instances,
     private readonly modules: ModuleInstances,
     private readonly planned: Planned,
@@ -104,7 +102,7 @@ export class DesiredStateBuilder {
       if (found.has(next)) continue;
 
       found.add(next);
-      for (const dependency of this.graphBuilder.resourceDependencies(graph, next)) queue.push(dependency);
+      for (const dependency of resourceDependencies(graph, next)) queue.push(dependency);
     }
 
     return new Set(loadedResources.filter(({ uniqueId }) => found.has(uniqueId)).map(({ block }) => block));
@@ -199,7 +197,7 @@ export class DesiredStateBuilder {
 
   private async planResource(key: string, { module, block, alias }: ResourceNode, graph: Graph<GraphNode>, state: State): Promise<ConfiguredResource[]> {
     const address = new Address(module, block.resourceType, block.name);
-    const blocks = this.graphBuilder.resourceDependencies(graph, key);
+    const blocks = resourceDependencies(graph, key);
     // First, so an import goes where the object the state held is gone.
     await this.refresh?.block(address, state);
     this.needImports(address, state);

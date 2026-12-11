@@ -2,8 +2,7 @@ import { Address, covers, DataAddress, dependencyOn, ModuleAddress, State } from
 import { Graph } from '@clay/graph';
 import { DataBlock, spell } from '@clay/parser';
 
-import { DependencyGraphBuilder } from '../graph/DependencyGraphBuilder';
-import { DataNode, GraphNode } from '../graph/nodes';
+import { DataNode, GraphNode, resourceDependencies } from '../graph/nodes';
 import { Instances } from '../instances/Instances';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { dataBlockIn, dataInstancesOf } from '../keys';
@@ -31,7 +30,6 @@ function destroysAny(blocks: string[], module: ModuleAddress, made: ReadonlySet<
 /** Reads each data source at plan, or leaves it to the apply where what it reads changes. */
 export class DataPlanner {
   constructor(
-    private readonly graphBuilder: DependencyGraphBuilder,
     private readonly instances: Instances,
     private readonly modules: ModuleInstances,
     private readonly planned: Planned,
@@ -41,7 +39,7 @@ export class DataPlanner {
 
   /** Each module instance reads its own, and waits for the apply on its own. A check reads none. */
   async plan(key: string, node: DataNode, graph: Graph<GraphNode>, state: State, walk: Walk): Promise<DataRead[]> {
-    const blocks = this.graphBuilder.resourceDependencies(graph, key);
+    const blocks = resourceDependencies(graph, key);
     const reads = await inOrder(this.modules.of(node.module).map((instance) => this.readIn(node, blocks, instance, state, walk)));
 
     return reads.flat();
