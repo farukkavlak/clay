@@ -5,7 +5,7 @@ import { offApply, offFinal, offPlan, PlanAction } from '@clay/planner';
 
 import { conformValues } from '../values/conformValues';
 import { keepPrior } from '../plan/ignoredChanges';
-import { checkNesting, heldBy, hidingReason, inconsistent, tooDeep } from '../providers/providerResult';
+import { checkNesting, checkObject, heldBy, hidingReason, inconsistent, tooDeep } from '../providers/providerResult';
 import { Limit } from '../providers/Limit';
 import { ProviderInstances } from '../providers/ProviderInstances';
 import { SameObjects } from '../checks/sameObject';
@@ -240,26 +240,28 @@ export class ActionExecutor {
 
   /** `replacing` is the object a replace made first leaves deposed, once the new one is in state. */
   private async create(action: PlanAction, provider: Provider, currentState: State, sending: Sending, { resource, print }: Running, replacing?: Resource): Promise<void> {
-    let made: Record<string, unknown> | undefined;
+    // Boxed, so a report of null is told apart from no report.
+    let made: { object: unknown } | undefined;
     const request = {
       config: sending.inputs,
       planned: sending.after,
       made: (object: Record<string, unknown>) => {
-        made = object;
+        made = { object };
       },
     };
 
     let created: Record<string, unknown>;
     try {
-      created = await hidingReason(
+      const returned: unknown = await hidingReason(
         action.resourceType,
         [{ sensitive: sending.hidden, values: [request.config, request.planned] }],
         () => this.limit.run(() => provider.create(action.resourceType, request)),
         'to create'
       );
+      checkObject(action.resourceType, 'returned', returned);
+      created = returned;
     } catch (error) {
-      // Whatever the failure, what the provider made exists, so the state keeps it for the next plan to replace.
-      if (made) this.keep(action, currentState, sending, this.returned(sending, known(made)), replacing).tainted = true;
+      if (made) this.keepMade(action, currentState, sending, made.object, replacing, error);
       throw error;
     }
     const attributes = this.returned(sending, created);
@@ -267,6 +269,13 @@ export class ActionExecutor {
     this.keep(action, currentState, sending, attributes, replacing);
     this.holdToPlan(action.resourceType, sending, created, attributes);
     if (resource) await this.provisioners.provision({ address: Address.of(action), declaration: spell(resource), print }, resource, currentState);
+  }
+
+  /** Whatever the failure, what the provider made exists, so the state keeps it for the next plan to replace. */
+  private keepMade(action: PlanAction, currentState: State, sending: Sending, object: unknown, replacing: Resource | undefined, failure: unknown): void {
+    if (!isRecord(object)) throw new Error(`${action.resourceType} reported it made something that is no object, which is a bug in the provider`, { cause: failure });
+
+    this.keep(action, currentState, sending, this.returned(sending, known(object)), replacing).tainted = true;
   }
 
   /** The object a create made becomes the current one. */
@@ -298,7 +307,8 @@ export class ActionExecutor {
       { sensitive: sending.hidden, values: [request.config, request.planned] },
       { sensitive: currentResource.sensitive ?? [], values: [request.prior] },
     ];
-    const updated = await hidingReason(action.resourceType, sent, () => this.limit.run(() => provider.update(action.resourceType, request)), 'to update');
+    const updated: unknown = await hidingReason(action.resourceType, sent, () => this.limit.run(() => provider.update(action.resourceType, request)), 'to update');
+    checkObject(action.resourceType, 'returned', updated);
     currentResource.attributes = this.returned(sending, updated);
     currentResource.dependencies = action.dependencies ?? [];
     mark(currentResource, sending.sensitive);

@@ -1,10 +1,10 @@
 import { AttributePath, containsUnknown, own, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, valueAt } from '@clay/provider';
-import { Resource, sensitiveUnder, touchesSensitive } from '@clay/core';
+import { isAttributePaths, Resource, sensitiveUnder, touchesSensitive } from '@clay/core';
 import { isDeepStrictEqual } from 'node:util';
 
 import { conformed } from '../values/conformValues';
 import { keepPrior } from './ignoredChanges';
-import { heldBy, hidingReason, undisclosed } from '../providers/providerResult';
+import { checkObject, heldBy, hidingReason, undisclosed } from '../providers/providerResult';
 import { Limit } from '../providers/Limit';
 import { ProviderInstances } from '../providers/ProviderInstances';
 import { shown } from '../shown';
@@ -167,10 +167,12 @@ export class ResourcePlanner {
       { sensitive, values: [request.proposed, request.config] },
       { sensitive: priorSensitive, values: [request.prior ?? {}] },
     ];
-    const change = await hidingReason(type, sent, () => this.limit.run(() => provider.plan(type, request)));
+    const change: unknown = await hidingReason(type, sent, () => this.limit.run(() => provider.plan(type, request)));
+    checkObject(type, 'planned', change);
+    if (!isAttributePaths(change.replace)) throw new Error(`${type} planned a replace that is no list of paths, which is a bug in the provider`);
     const after = plainOf(heldBy(type, 'planned', schema, change.after));
     checkPlanned(type, schema, request.config, after, sensitive);
 
-    return { ...change, after };
+    return { after, replace: change.replace };
   }
 }

@@ -1,4 +1,18 @@
-import { AttributePath, containsUnknown, isType, isUnknown, MAX_NESTING, nestingOf, Schema, SchemaDefinition, typeNestingOf, unknownPaths } from '@clay/provider';
+import {
+  AttributePath,
+  containsUnknown,
+  Identity,
+  isRecord,
+  isType,
+  isUnknown,
+  MAX_NESTING,
+  nestingOf,
+  Schema,
+  SCHEMA_FLAGS,
+  SchemaDefinition,
+  typeNestingOf,
+  unknownPaths,
+} from '@clay/provider';
 import { touchesSensitive } from '@clay/core';
 import { Mismatch, offFinal } from '@clay/planner';
 import { isDeepStrictEqual } from 'node:util';
@@ -7,6 +21,20 @@ import { shown } from '../shown';
 import { spelled } from '../spelled';
 import { TypeMismatch, typedValues } from '../values/typed';
 import { plainOf, Value } from '../values/Value';
+
+/** What a provider gives is read only once it is shown to be an object. */
+export function checkObject(type: string, did: string, value: unknown): asserts value is Record<string, unknown> {
+  if (!isRecord(value)) throw new Error(`${type} ${did} no object, which is a bug in the provider`);
+}
+
+/** Nothing where the values do not say yet, or a key and a name. */
+export function checkIdentity(type: string, identity: unknown): Identity | undefined {
+  if (identity === undefined) return undefined;
+  if (!isRecord(identity) || typeof identity.key !== 'string' || typeof identity.name !== 'string')
+    throw new Error(`${type} gave an identity with no key or name, which is a bug in the provider`);
+
+  return { key: identity.key, name: identity.name };
+}
 
 /** Says that a sensitive value differs and nothing of either value, as the difference itself could give it away. */
 export function undisclosed(path: AttributePath): string {
@@ -75,11 +103,16 @@ export function checkDataSourceGiven(type: string, schema: Schema, given: Record
   throw new Error([`${type} read what its configuration did not give, which is a bug in the provider:`, ...lines].join('\n'));
 }
 
-/** Otherwise a bad type would only fail when a saved plan holding it is read back. */
-function checkTypes(named: string, schema: Schema): void {
+/** Otherwise a bad definition would only fail when a saved plan holding it is read back. */
+function checkDefinitions(named: string, schema: unknown): asserts schema is Schema {
+  if (!isRecord(schema)) throw new Error(`${named} gives no schema, which is a bug in the provider`);
+
   for (const [name, definition] of Object.entries(schema)) {
+    if (!isRecord(definition)) throw new Error(`${named} gives ${name} no definition, which is a bug in the provider`);
     if (!isType(definition.type)) throw new Error(`${named} gives ${name} a type Clay cannot read, which is a bug in the provider`);
     if (typeNestingOf(definition.type) > MAX_NESTING) throw new Error(`${named} gives ${name} a type nested more than ${MAX_NESTING} levels deep, which is a bug in the provider`);
+    const flag = SCHEMA_FLAGS.find((each) => definition[each] !== undefined && typeof definition[each] !== 'boolean');
+    if (flag !== undefined) throw new Error(`${named} gives ${name} a ${flag} that is no boolean, which is a bug in the provider`);
   }
 }
 
@@ -127,8 +160,8 @@ function checkDefault(type: string, name: string, definition: SchemaDefinition):
 }
 
 /** An invalid schema is a provider bug, refused before anything is planned with it. */
-export function checkSchema(type: string, schema: Schema): Schema {
-  checkTypes(type, schema);
+export function checkSchema(type: string, schema: unknown): Schema {
+  checkDefinitions(type, schema);
   checkSensitiveWith(type, schema);
   for (const [name, definition] of Object.entries(schema)) {
     if (definition.kept && !definition.computed)
@@ -140,8 +173,8 @@ export function checkSchema(type: string, schema: Schema): Schema {
 }
 
 /** What only takes what the configuration gives has nothing planned or computed, so a flag about that is a bug in it. */
-function checkGivenOnly(what: string, owner: string, schema: Schema): Schema {
-  checkTypes(what, schema);
+function checkGivenOnly(what: string, owner: string, schema: unknown): Schema {
+  checkDefinitions(what, schema);
   for (const [name, definition] of Object.entries(schema)) {
     const flag = (['forceNew', 'computed', 'optional', 'kept', 'sensitiveWith', 'default'] as const).find((key) => definition[key] !== undefined);
     if (flag) throw new Error(`${what} gives ${name} ${flag}, but only a resource takes it, which is a bug in the ${owner}`);
@@ -150,17 +183,17 @@ function checkGivenOnly(what: string, owner: string, schema: Schema): Schema {
   return schema;
 }
 
-export function checkProvisionerSchema(type: string, schema: Schema): Schema {
+export function checkProvisionerSchema(type: string, schema: unknown): Schema {
   return checkGivenOnly(`provisioner ${type}`, 'provisioner', schema);
 }
 
-export function checkConfigSchema(name: string, schema: Schema): Schema {
+export function checkConfigSchema(name: string, schema: unknown): Schema {
   return checkGivenOnly(`provider "${name}"`, 'provider', schema);
 }
 
 /** A data source is only read, so `forceNew` or `kept` in its schema is a provider bug. */
-export function checkDataSourceSchema(type: string, schema: Schema): Schema {
-  checkTypes(`data source ${type}`, schema);
+export function checkDataSourceSchema(type: string, schema: unknown): Schema {
+  checkDefinitions(`data source ${type}`, schema);
   checkSensitiveWith(`data source ${type}`, schema);
   for (const [name, definition] of Object.entries(schema)) {
     const flag = definition.forceNew ? 'forceNew' : definition.kept ? 'kept' : undefined;
@@ -177,13 +210,14 @@ export function tooDeep(values: Record<string, unknown>): string[] {
 }
 
 /** Refused before anything walks it, which could overflow the stack. */
-export function checkNesting(type: string, did: string, values: Record<string, unknown>): void {
+export function checkNesting(type: string, did: string, values: unknown): asserts values is Record<string, unknown> {
+  checkObject(type, did, values);
   const lines = tooDeep(values).map((name) => `  ${spelled([name])} is nested more than ${MAX_NESTING} levels deep`);
   if (lines.length > 0) throw new Error([`${type} ${did} what Clay cannot hold, which is a bug in the provider:`, ...lines].join('\n'));
 }
 
 /** A value of the wrong type or nested too deep is a provider bug; `did` names the step in the message. */
-export function heldBy(type: string, did: string, schema: Schema, values: Record<string, unknown>): Record<string, Value> {
+export function heldBy(type: string, did: string, schema: Schema, values: unknown): Record<string, Value> {
   checkNesting(type, did, values);
   try {
     return typedValues(schema, values);

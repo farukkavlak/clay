@@ -1,4 +1,4 @@
-import { CreateRequest, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, Type, types, UNKNOWN, UpdateRequest } from '@clay/provider';
+import { CreateRequest, Identity, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, Type, types, UNKNOWN, UpdateRequest } from '@clay/provider';
 import { localProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
@@ -613,5 +613,147 @@ describe('a value a provider gives nested too deep', () => {
       message: 'echo gives extra a default nested more than 100 levels deep, which is a bug in the provider',
       position: { file: 'main.clay', line: 2, column: 1 },
     });
+  });
+});
+
+/**
+ * An echo that gives `given` where `method` answers; `definition` puts it in place of one attribute's definition, `after` in place of what a
+ * plan gives after, and `replace` in place of the paths to replace. A create reports what it made, `given` under `made`, before it returns.
+ */
+class ShapelessProvider extends EchoProvider {
+  override readonly name: string = 'shapeless';
+  override readonly dataSources = ['vague'];
+  readonly importable = ['echo'];
+
+  constructor(
+    private method: string,
+    private given: unknown
+  ) {
+    super();
+  }
+
+  private give<T>(method: string, value: T): T {
+    return (method === this.method ? this.given : value) as T;
+  }
+
+  override async getSchema(): Promise<Schema> {
+    const schema = await super.getSchema();
+    return this.give('getSchema', this.method === 'definition' ? { ...schema, note: this.given as Schema[string] } : schema);
+  }
+
+  async getConfigSchema(): Promise<Schema> {
+    return this.give('getConfigSchema', {});
+  }
+
+  override async plan(_type: string, request: PlanRequest): Promise<PlannedChange> {
+    const change = planFromSchema(await super.getSchema(), request);
+    if (this.method === 'after' || this.method === 'replace') return { ...change, [this.method]: this.given } as PlannedChange;
+    return this.give('plan', change);
+  }
+
+  override async read(_type: string, prior: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+    return this.give('read', prior);
+  }
+
+  override async create(_type: string, { config, made }: CreateRequest): Promise<Record<string, unknown>> {
+    made?.(this.give('made', config));
+    if (this.method === 'made') throw new Error('no luck');
+    return this.give('create', config);
+  }
+
+  override async update(_type: string, { config }: UpdateRequest): Promise<Record<string, unknown>> {
+    return this.give('update', config);
+  }
+
+  override async getDataSourceSchema(): Promise<Schema> {
+    return this.give('getDataSourceSchema', { content: { type: types.string, computed: true } });
+  }
+
+  override async readDataSource(): Promise<Record<string, unknown>> {
+    return this.give('readDataSource', { content: 'x' });
+  }
+
+  async identify(_type: string, { label }: Record<string, unknown>): Promise<Identity | undefined> {
+    return this.give('identify', { key: `echo ${String(label)}`, name: `the echo ${String(label)}` });
+  }
+
+  async importResource(_type: string, id: string): Promise<Record<string, unknown> | null> {
+    return this.give('importResource', { label: id });
+  }
+}
+
+const ECHO = '\nresource "echo" "a" { label = "a" }';
+
+describe('what a provider gives that is no object', () => {
+  let dir: string;
+
+  const engine = (method: string, given: unknown) => orchestratorIn(dir, new ShapelessProvider(method, given));
+
+  const failures = async (method: string, given: unknown, config: string): Promise<string[]> => {
+    const failed: string[] = [];
+    for await (const event of start(engine(method, given), config)) if (event.type === 'failed') failed.push(event.error.message);
+    return failed;
+  };
+
+  const applied = async (config: string) => expect(await failures('', null, config)).toEqual([]);
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-shapeless-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it.each([
+    ['a resource schema', 'getSchema', null, ECHO, 'echo gives no schema, which is a bug in the provider'],
+    ['an attribute of a schema', 'definition', null, ECHO, 'echo gives note no definition, which is a bug in the provider'],
+    ['a flag of a schema', 'definition', { type: types.string, computed: 'yes' }, ECHO, 'echo gives note a computed that is no boolean, which is a bug in the provider'],
+    ['a plan', 'plan', undefined, ECHO, 'echo planned no object, which is a bug in the provider'],
+    ['what a plan gives after', 'after', null, ECHO, 'echo planned no object, which is a bug in the provider'],
+    ['a plan with no list of paths to replace', 'replace', 'label', ECHO, 'echo planned a replace that is no list of paths, which is a bug in the provider'],
+    ['an identity', 'identify', 'echo a', ECHO, 'echo gave an identity with no key or name, which is a bug in the provider'],
+    ['an identity with no key', 'identify', { name: 'the echo a' }, ECHO, 'echo gave an identity with no key or name, which is a bug in the provider'],
+    ['an identity with no name', 'identify', { key: 'echo a' }, ECHO, 'echo gave an identity with no key or name, which is a bug in the provider'],
+    ['a data source schema', 'getDataSourceSchema', null, '\ndata "vague" "v" {}', 'data source vague gives no schema, which is a bug in the provider'],
+    ['a data source read', 'readDataSource', null, '\ndata "vague" "v" {}', 'vague read no object, which is a bug in the provider'],
+    ['an import', 'importResource', undefined, '\nimport {\n  to = echo.a\n  id = "a"\n}' + ECHO, 'echo imported no object, which is a bug in the provider'],
+  ])('refuses %s, where it is asked for', async (_, method, given, config, message) => {
+    await expect(engine(method, given).plan(config)).rejects.toMatchObject({ message, position: { file: 'main.clay', line: 2, column: 1 } });
+  });
+
+  it('refuses a provider configuration schema, though no block asks for one', async () => {
+    await expect(engine('getConfigSchema', null).plan(ECHO)).rejects.toThrow('provider "shapeless" gives no schema, which is a bug in the provider');
+  });
+
+  it('refuses a read at the refresh, at the resource', async () => {
+    await applied(ECHO);
+
+    await expect(engine('read', undefined).plan(ECHO)).rejects.toThrow('echo.a: echo read no object, which is a bug in the provider');
+  });
+
+  it('stops the run at a create, and keeps the object it said it made, tainted', async () => {
+    expect(await failures('create', null, ECHO)).toEqual(['echo returned no object, which is a bug in the provider']);
+
+    const state = await new LocalBackend(dir).read();
+    expect(state.resources['echo.a']).toMatchObject({ attributes: { label: 'a' }, tainted: true });
+  });
+
+  it.each([
+    ['a string', 'str'],
+    ['nothing', null],
+  ])('stops the run at a create that reports it made %s, and keeps nothing', async (_, given) => {
+    expect(await failures('made', given, ECHO)).toEqual(['echo reported it made something that is no object, which is a bug in the provider']);
+
+    const state = await new LocalBackend(dir).read();
+    expect(state.resources).toEqual({});
+  });
+
+  it('stops the run at an update, and keeps the object as it was', async () => {
+    await applied(ECHO);
+
+    expect(await failures('update', null, ECHO.replace('label = "a"', 'label = "b"'))).toEqual(['echo returned no object, which is a bug in the provider']);
+    const state = await new LocalBackend(dir).read();
+    expect(state.resources['echo.a'].attributes).toEqual({ label: 'a' });
   });
 });

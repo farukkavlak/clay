@@ -6,6 +6,7 @@ import { Loaded, LoadedModule } from '../config/ModuleLoader';
 import { aliasIn, blockKey } from '../keys';
 import { withPlace } from '../place';
 import { Limit } from '../providers/Limit';
+import { checkObject } from '../providers/providerResult';
 import { ProviderInstances } from '../providers/ProviderInstances';
 import { ProviderRegistry } from '../providers/ProviderRegistry';
 import { checkKeys, ImportTarget, ImportTo, refuseImport } from './importTargets';
@@ -121,8 +122,9 @@ export class Imports {
     const nothing = () => refuseImport(block, `import to ${address} found no ${address.resourceType} with the id "${id}"`);
     try {
       const provider = this.providers.get({ resourceType: address.resourceType, alias });
-      const given = await this.limit.run(() => provider.importResource!(address.resourceType, id, config));
+      const given: unknown = await this.limit.run(() => provider.importResource!(address.resourceType, id, config));
       if (given === null) throw nothing();
+      checkObject(address.resourceType, 'imported', given);
 
       // Read with no marks: they come from the block, which is planned after the import.
       const resource: Resource = { ...fieldsOf(address), ...aliasIn(alias), attributes: given };

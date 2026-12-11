@@ -127,7 +127,8 @@ export class ProviderRegistry {
 
   /** What a `provider` block for it may set. */
   async configSchema(name: string): Promise<Schema> {
-    return checkConfigSchema(name, (await this.byName(name).getConfigSchema?.()) ?? {});
+    const provider = this.byName(name);
+    return checkConfigSchema(name, provider.getConfigSchema ? await provider.getConfigSchema() : {});
   }
 
   async validateConfig(name: string, config: Record<string, unknown>): Promise<void> {

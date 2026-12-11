@@ -6,7 +6,7 @@ import { PlanAction } from '@clay/planner';
 import { append } from '../append';
 import { ConfiguredResource } from '../plan/DesiredStateBuilder';
 import { withPlace } from '../place';
-import { hidingReason } from '../providers/providerResult';
+import { checkIdentity, hidingReason } from '../providers/providerResult';
 import { Handled, ProviderInstances } from '../providers/ProviderInstances';
 import { Limit, taken } from '../providers/Limit';
 
@@ -35,7 +35,10 @@ const identifyWith =
   (providers: ProviderInstances, limit: Limit): Identify =>
   async (of, values, sensitive) => {
     const type = of.resourceType;
-    return await limit.run(async () => await hidingReason(type, [{ sensitive, values: [values] }], async () => await providers.get(of).identify?.(type, values), 'to identify'));
+    const identity: unknown = await limit.run(
+      async () => await hidingReason(type, [{ sensitive, values: [values] }], async () => await providers.get(of).identify?.(type, values), 'to identify')
+    );
+    return checkIdentity(type, identity);
   };
 
 /** A failure names what was asked about. */

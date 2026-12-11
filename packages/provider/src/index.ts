@@ -9,7 +9,7 @@ export { kit } from './ProviderKit';
 export type { ProviderKit, ProviderPackage, RunPlace, StoresPackage } from './ProviderKit';
 export type { CreateRequest, DataSourceHandler, Identity, PlannedChange, PlanRequest, Provider, ResourceHandler, UpdateRequest } from './Provider';
 export type { Provisioner } from './Provisioner';
-export { typeIn } from './Schema';
+export { SCHEMA_FLAGS, typeIn } from './Schema';
 export type { Schema, SchemaDefinition } from './Schema';
 export { NoAnswer } from './StateStore';
 export type { ListedText, OpenRequest, Raced, StateStore, StoredText, StoreSetting, StoreValues, TextStore } from './StateStore';
