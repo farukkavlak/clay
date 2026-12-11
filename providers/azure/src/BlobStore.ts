@@ -1,7 +1,7 @@
 // The SDK is loaded with import(), which takes its ESM build; its types have to come from the same build.
 import type { ContainerClient, ContainerListBlobFlatSegmentResponse, RestError } from '@azure/storage-blob' with { 'resolution-mode': 'import' };
 import type { ListedText, ProviderKit, Raced, StoredText, TextStore } from '@clay/provider';
-import { text } from 'node:stream/consumers';
+import { buffer } from 'node:stream/consumers';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 type Sdk = typeof import('@azure/storage-blob', { with: { 'resolution-mode': 'import' } });
@@ -100,7 +100,7 @@ export class BlobStore implements TextStore {
     const outcome = await this.send('GetBlob', key, async (container, abortSignal) => {
       const answer = await container.getBlockBlobClient(key).download(0, undefined, { abortSignal });
       // The SDK refuses an answer without an ETag.
-      return { text: answer.readableStreamBody === undefined ? '' : await text(answer.readableStreamBody), version: answer.etag! };
+      return { bytes: answer.readableStreamBody === undefined ? new Uint8Array() : await buffer(answer.readableStreamBody), version: answer.etag! };
     });
     if (outcome.refused && isMissing(outcome.refused)) return undefined;
     if (outcome.refused) throw this.unexpected('GetBlob', key, outcome);

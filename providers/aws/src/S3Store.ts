@@ -72,7 +72,7 @@ export class S3Store implements TextStore {
       const { Body, ETag } = await client.send(new sdk.GetObjectCommand({ Bucket: this.settings.bucket, Key: key }));
       if (ETag === undefined) throw new Error(`GetObject ${this.place(key)} answered with no ETag, which Clay needs to release a lock safely`);
 
-      return { text: (await Body?.transformToString('utf8')) ?? '', version: ETag };
+      return { bytes: (await Body?.transformToByteArray()) ?? new Uint8Array(), version: ETag };
     });
     if (outcome.refused && isMissing(outcome.refused)) return undefined;
     if (outcome.refused) throw this.unexpected('GetObject', key, outcome.refused);

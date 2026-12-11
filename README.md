@@ -379,7 +379,8 @@ backend of Clay's own:
    `refuse(name, problem)`, so the error shows its line. It reads credentials from `env`.
 4. A request with no answer throws the kit's `NoAnswer`: the text may be written all the
    same, and Clay says how to free a lock that may be held. `version` changes with each
-   write. Clay refuses an answer the contract does not allow, as a lock with no version.
+   write. `get` gives the bytes the store holds, and Clay refuses a state that is not
+   UTF-8. Clay refuses an answer the contract does not allow, as a lock with no version.
 
 ### A resource
 

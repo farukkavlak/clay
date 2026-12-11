@@ -1,5 +1,6 @@
 export interface StoredText {
-  readonly text: string;
+  /** As the store holds them, which Clay reads as UTF-8 and refuses where they are not. */
+  readonly bytes: Uint8Array;
   /** Changes with each write; what `deleteVersion` is given. */
   readonly version: string;
 }

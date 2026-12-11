@@ -20,7 +20,7 @@ export interface AzureReceived {
 }
 
 interface Stored {
-  readonly body: string;
+  readonly body: string | Buffer;
   readonly etag: string;
 }
 
@@ -28,7 +28,7 @@ interface Stored {
 interface Done {
   readonly status: number;
   readonly etag?: string;
-  readonly body?: string;
+  readonly body?: string | Buffer;
   /** Set for a listing, which is XML where a blob is what was written. */
   readonly xml?: boolean;
 }
@@ -51,7 +51,7 @@ const read = async (request: IncomingMessage): Promise<string> => {
   return Buffer.concat(chunks).toString('utf8');
 };
 
-const etagOf = (body: string) => `"0x${createHash('md5').update(body, 'utf8').digest('hex').slice(0, 15).toUpperCase()}"`;
+const etagOf = (body: string | Buffer) => `"0x${createHash('md5').update(body).digest('hex').slice(0, 15).toUpperCase()}"`;
 
 function refuse(response: ServerResponse, { status, code }: Refusal): void {
   response.writeHead(status, { 'content-type': 'application/xml', 'x-ms-error-code': code });
@@ -133,10 +133,11 @@ export class AzureStateServer {
 
   /** The text of the blob at `path`, as `container/blob`. */
   text(path: string): string | undefined {
-    return this.blobs.get(path)?.body;
+    return this.blobs.get(path)?.body.toString();
   }
 
-  put(path: string, body: string): void {
+  /** Bytes where a test needs some that are not UTF-8. */
+  put(path: string, body: string | Buffer): void {
     this.blobs.set(path, { body, etag: etagOf(body) });
   }
 

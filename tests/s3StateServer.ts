@@ -15,7 +15,7 @@ export interface S3Received {
 }
 
 interface Stored {
-  readonly body: string;
+  readonly body: string | Buffer;
   readonly etag: string;
 }
 
@@ -23,7 +23,7 @@ interface Stored {
 interface Done {
   readonly status: number;
   readonly etag?: string;
-  readonly body?: string;
+  readonly body?: string | Buffer;
 }
 
 /** An error S3 answers with, by its status and code. */
@@ -44,7 +44,7 @@ const read = async (request: IncomingMessage): Promise<string> => {
   return Buffer.concat(chunks).toString('utf8');
 };
 
-const etagOf = (body: string) => `"${createHash('md5').update(body, 'utf8').digest('hex')}"`;
+const etagOf = (body: string | Buffer) => `"${createHash('md5').update(body).digest('hex')}"`;
 
 function refuse(response: ServerResponse, { status, code }: Refusal): void {
   response.writeHead(status, { 'content-type': 'application/xml' });
@@ -105,10 +105,11 @@ export class S3StateServer {
 
   /** The text of the object at `path`, as `bucket/key`. */
   text(path: string): string | undefined {
-    return this.objects.get(path)?.body;
+    return this.objects.get(path)?.body.toString();
   }
 
-  put(path: string, body: string): void {
+  /** Bytes where a test needs some that are not UTF-8. */
+  put(path: string, body: string | Buffer): void {
     this.objects.set(path, { body, etag: etagOf(body) });
   }
 

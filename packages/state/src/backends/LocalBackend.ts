@@ -1,12 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { isUtf8 } from 'node:buffer';
 import { Dirent, Stats } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 
 import { emptyState, isWorkspaceName, State, utf8Text, WrittenState } from '@clay/core';
 
-import { LockInfo, lockInfoFrom, noLockAt, notTakenAt, otherLockAt, StateLocked } from '../lockInfo';
+import { LockInfo, lockInfoIn, noLockAt, notTakenAt, otherLockAt, StateLocked } from '../lockInfo';
 import { BackendChoice, DEFAULT_WORKSPACE, NamedWorkspace, WORKSPACES_FOLDER } from '../StateBackend';
 import { Journal, parseState, serializeState } from '../stateFile';
 import { appendSynced, syncDir, writeSynced } from './durable';
@@ -321,7 +320,7 @@ export class LocalBackend implements NamedWorkspace {
     return found?.holder;
   }
 
-  /** Undefined where no lock is there. One that is not UTF-8 names no run, as one that is no lock record does, so the way to free it is still told. */
+  /** Undefined where no lock is there. */
   private async lockFound(): Promise<{ holder: LockInfo | undefined } | undefined> {
     let bytes: Buffer;
     try {
@@ -333,7 +332,7 @@ export class LocalBackend implements NamedWorkspace {
       throw new Error(`The lock ${this.lockFilePath} cannot be read (${code ?? message})`, { cause: error });
     }
 
-    return { holder: isUtf8(bytes) ? lockInfoFrom(bytes.toString('utf8')) : undefined };
+    return { holder: lockInfoIn(bytes) };
   }
 
   /** A lock already gone is released. One with another id is another run's, taken once this run's was removed. */

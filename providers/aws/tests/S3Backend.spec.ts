@@ -83,6 +83,12 @@ describe('a state kept in S3', () => {
     expect(await backendOn().exists()).toBe(false);
   });
 
+  it('refuses a state that is not UTF-8, as it holds it', async () => {
+    server.put('bucket/env/state.json', Buffer.from([0x7b, 0x0a, 0xff, 0x0a, 0x7d]));
+
+    await expect(backendOn().read()).rejects.toThrow(`s3://bucket/env/state.json at ${server.url}/ line 2 is not UTF-8 text`);
+  });
+
   it('writes the state whole, signed with the credentials of the environment, and reads it back', async () => {
     server.accessKey = 'test-key';
     const backend = backendOn();

@@ -431,7 +431,7 @@ describe('the backend init remembers', () => {
 
       expect(await adoptBackend(inStore(texts), previous(), dir, yes)).toMatchObject({ moved: { workspaces: [{ name: 'default', copied: true }] } });
 
-      const { resources } = JSON.parse(texts.get('b/k')!) as State;
+      const { resources } = JSON.parse(texts.get('b/k')!.toString()) as State;
       expect(resources).toEqual(holding('a').resources);
       expect(texts.has('b/k.lock')).toBe(false);
     });

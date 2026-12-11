@@ -544,8 +544,12 @@ change each.
       a file of variables, a saved plan, and the state, journal, workspace and backend record
       on disk are refused now, with the first line that is not UTF-8. A lock that is not
       UTF-8 names no run, as one that is no lock record does
-- [ ] A state that an `s3`, `azurerm` or `http` backend holds is read the same way, with
-      U+FFFD in place of each bad byte, and written back so on the next save
+- [x] A state that an `s3` or `azurerm` backend, or a store of a package, holds was read
+      with U+FFFD in place of each bad byte, and written back so on the next save. A store
+      now gives the bytes it holds, and Clay refuses a state that is not UTF-8 with its
+      place and line. A lock that is not UTF-8 names no run
+- [ ] A state that an `http` backend holds is read with U+FFFD in place of each bad byte,
+      and written back so on the next save
 
 ## 1. Language
 
@@ -1289,6 +1293,8 @@ and one with an `alias` a second instance.
       A GET or HEAD may follow one, up to a limit it names
 - [ ] The `http` data source reads a body that is no UTF-8 with U+FFFD in place of each
       bad byte, so a binary file cannot be read. Terraform gives `response_body_base64`
+- [ ] `local_file`, the resource and the data source, reads a file that is no UTF-8 with
+      U+FFFD in place of each bad byte, so a binary file cannot be read
 - [ ] `rest_object` takes its `id` only from the `id` key at the top of what a POST
       answers. An API that puts it deeper, as `data.id`, or one where the client picks the
       id and sends a PUT to `path/id`, cannot be managed yet

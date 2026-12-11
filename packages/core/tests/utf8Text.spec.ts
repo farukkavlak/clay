@@ -20,4 +20,8 @@ describe('utf8Text', () => {
   it('finds a bad last line with no newline after it', () => {
     expect(() => utf8Text(bytes('a = 1\n\n', [0xff]), 'x')).toThrow('x line 3 is not UTF-8 text');
   });
+
+  it('reads only the bytes of a view, not the rest of the memory under it', () => {
+    expect(utf8Text(new Uint8Array([0xff, 0x61, 0x62, 0xff]).subarray(1, 3), 'x')).toBe('ab');
+  });
 });

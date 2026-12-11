@@ -1,5 +1,6 @@
 import { reasonOf } from '@clay/core';
 import { isRecord } from '@clay/provider';
+import { isUtf8 } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 
@@ -48,6 +49,11 @@ export function lockInfoFrom(text: string): LockInfo | undefined {
 
     throw error;
   }
+}
+
+/** A lock that is not UTF-8 names no run either, so the way to free it is still told. */
+export function lockInfoIn(bytes: Uint8Array): LockInfo | undefined {
+  return isUtf8(bytes) ? lockInfoFrom(Buffer.from(bytes).toString('utf8')) : undefined;
 }
 
 /** Signal 0 only asks whether the process is there; EPERM means it is, and belongs to another user. */

@@ -22,8 +22,8 @@ const stores = (over = '') => `(kit) => {
         tooLong: () => undefined,
         get: async (key) => {
           if (!fs.existsSync(at(bucket, key))) return undefined;
-          const text = fs.readFileSync(at(bucket, key), 'utf8');
-          return { text, version: 'v' + text };
+          const bytes = fs.readFileSync(at(bucket, key));
+          return { bytes, version: 'v' + bytes.toString('hex') };
         },
         put: async (key, text) => fs.writeFileSync(at(bucket, key), text),
         putIfAbsent: async (key, text) => {
@@ -342,8 +342,8 @@ describe('a state kept in a store of a package', () => {
     const over = `locked: () => fs.existsSync(at(bucket, 'clay.workspaces/dev/s.json.lock')),
         get: async function (key) {
           if (this.locked()) throw new Error('403 on ' + key);
-          const text = fs.readFileSync(at(bucket, key), 'utf8');
-          return { text, version: 'v' + text };
+          const bytes = fs.readFileSync(at(bucket, key));
+          return { bytes, version: 'v' + bytes.toString('hex') };
         },`;
     await installWith(over);
 
@@ -416,10 +416,18 @@ describe('a state kept in a store of a package', () => {
     expect(await errorOf('init')).toContain('process.exit was called, and a package cannot end a command');
   });
 
+  it('refuses a state it holds that is not UTF-8, naming its place and line', async () => {
+    await installWith();
+    await codeOf('init');
+    await fs.writeFile(path.join(dir, 'cloud', 'b', 's.json'), Buffer.from([0x7b, 0x0a, 0xff, 0x0a, 0x7d]));
+
+    expect(await errorOf('plan')).toContain('cloud://b/s.json line 2 is not UTF-8 text');
+  });
+
   it('that answers with no version never has its lock deleted', async () => {
     await installWith();
     await codeOf('init');
-    await installWith(`get: async (key) => fs.existsSync(at(bucket, key)) ? { text: fs.readFileSync(at(bucket, key), 'utf8') } : undefined,`);
+    await installWith(`get: async (key) => fs.existsSync(at(bucket, key)) ? { bytes: fs.readFileSync(at(bucket, key)) } : undefined,`);
 
     expect(await errorOf('output')).toContain('the state store Cloud answered get of "s.json" with what no store may answer, which is a bug in its package');
   });

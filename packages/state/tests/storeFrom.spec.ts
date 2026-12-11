@@ -214,6 +214,33 @@ describe('a backend on a store of a package', () => {
   });
 });
 
+describe('a text of the store that is not UTF-8', () => {
+  const NOT_UTF8 = Buffer.from([0x7b, 0x0a, 0xff, 0x0a, 0x7d]);
+
+  it('is refused as the state, with its place and line', async () => {
+    const backend = built(storeBlock(PLACE), memoryStores(new Map([['b/env/s.json', NOT_UTF8]])));
+
+    await expect(backend.read()).rejects.toThrow('memory://b/env/s.json line 2 is not UTF-8 text');
+  });
+
+  it('is a state already there, which a first write leaves in place', async () => {
+    const texts: MemoryTexts = new Map([['b/env/s.json', NOT_UTF8]]);
+
+    expect(await built(storeBlock(PLACE), memoryStores(texts)).writeIfAbsent({ ...emptyState(), lineage: 'l' })).toBe(false);
+    expect(texts.get('b/env/s.json')).toBe(NOT_UTF8);
+  });
+
+  it('names no run as the lock, and says how to free it', async () => {
+    const [before, after] = JSON.stringify({ ...newLockInfo('apply'), who: '|' }).split('|');
+    const lock = Buffer.concat([Buffer.from(before), Buffer.from([0xff]), Buffer.from(after)]);
+    const backend = built(storeBlock(PLACE), memoryStores(new Map([['b/env/s.json.lock', lock]])));
+
+    await expect(backend.lock(newLockInfo('apply'))).rejects.toThrow(
+      'State is locked by a run that left no word of who it is. If that run is gone, remove memory://b/env/s.json.lock'
+    );
+  });
+});
+
 /** A store with some of its calls answered in other ways, as no type can stop JavaScript from. */
 function answering(calls: Record<string, unknown>, texts: MemoryTexts = new Map()): StoreBackend {
   const open = () => Object.assign(new MemoryStore(texts, 'b'), calls);
@@ -225,9 +252,9 @@ const bug = (call: string, key = 'env/s.json') => `the state store Memory answer
 describe('a store that breaks its contract', () => {
   it.each([
     ['null', null],
-    ['no version', { text: '{}' }],
-    ['an empty version', { text: '{}', version: '' }],
-    ['no text', { version: 'v' }],
+    ['no version', { bytes: Buffer.from('{}') }],
+    ['an empty version', { bytes: Buffer.from('{}'), version: '' }],
+    ['a text in place of its bytes', { text: '{}', version: 'v' }],
   ])('is refused where get answers %s', async (_title, answer) => {
     await expect(answering({ get: async () => answer }).read()).rejects.toThrow(bug('get'));
   });
@@ -235,7 +262,7 @@ describe('a store that breaks its contract', () => {
   it('never has a lock deleted whose version it does not give', async () => {
     const info = newLockInfo('apply');
     const texts: MemoryTexts = new Map([['b/env/s.json.lock', JSON.stringify(info)]]);
-    const backend = answering({ get: async () => ({ text: JSON.stringify(info) }) }, texts);
+    const backend = answering({ get: async () => ({ bytes: Buffer.from(JSON.stringify(info)) }) }, texts);
 
     await expect(backend.unlock(info.id)).rejects.toThrow(bug('get', 'env/s.json.lock'));
 

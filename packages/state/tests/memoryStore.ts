@@ -3,8 +3,10 @@ import { OpenRequest, StateStore, TextStore } from '@clay/provider';
 
 import { PackageStores } from '../src';
 
-/** The texts of every bucket, by bucket and key. */
-export type MemoryTexts = Map<string, string>;
+/** The texts of every bucket, by bucket and key; bytes where a test needs some that are not UTF-8. */
+export type MemoryTexts = Map<string, string | Buffer>;
+
+const storedOf = (bytes: Buffer) => ({ bytes, version: `v:${bytes.toString('hex')}` });
 
 export class MemoryStore implements TextStore {
   readonly name: string = 'Memory';
@@ -24,7 +26,7 @@ export class MemoryStore implements TextStore {
 
   async get(key: string) {
     const text = this.texts.get(`${this.bucket}/${key}`);
-    return text === undefined ? undefined : { text, version: `v:${text}` };
+    return text === undefined ? undefined : storedOf(Buffer.from(text));
   }
 
   async put(key: string, text: string) {

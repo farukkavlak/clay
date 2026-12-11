@@ -5,7 +5,7 @@ export type Guard = <T>(work: () => Promise<T>) => Promise<T>;
 
 export const isObject = (answer: unknown): answer is Record<string, unknown> => typeof answer === 'object' && answer !== null;
 
-const isStored = (answer: unknown): answer is StoredText => isObject(answer) && typeof answer.text === 'string' && typeof answer.version === 'string' && answer.version !== '';
+const isStored = (answer: unknown): answer is StoredText => isObject(answer) && answer.bytes instanceof Uint8Array && typeof answer.version === 'string' && answer.version !== '';
 
 const isRaced = (answer: unknown): answer is Raced => isObject(answer) && answer.raced instanceof Error;
 

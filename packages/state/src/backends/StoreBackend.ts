@@ -1,7 +1,7 @@
-import { emptyState, State, WrittenState } from '@clay/core';
+import { emptyState, State, utf8Text, WrittenState } from '@clay/core';
 import { NoAnswer, Raced, StoredText, TextStore } from '@clay/provider';
 
-import { LockInfo, lockInfoFrom, noLockAt, notTakenAt, otherLockAt, StateLocked } from '../lockInfo';
+import { LockInfo, lockInfoIn, noLockAt, notTakenAt, otherLockAt, StateLocked } from '../lockInfo';
 import { BackendChoice, DEFAULT_WORKSPACE, NamedWorkspace } from '../StateBackend';
 import { parseState, serializeState } from '../stateFile';
 import { mayHold, releasedLock } from './failedLock';
@@ -71,7 +71,7 @@ export class StoreBackend implements NamedWorkspace {
 
   async read(): Promise<State> {
     const stored = await this.stored(this.stateKey);
-    if (stored !== undefined) return parseState(stored.text, this.location);
+    if (stored !== undefined) return parseState(utf8Text(stored.bytes, this.location), this.location);
     if (this.mustExist) throw this.missing();
 
     return emptyState();
@@ -92,7 +92,7 @@ export class StoreBackend implements NamedWorkspace {
     if (put !== 'present') throw put.raced;
 
     const stored = await this.stored(this.stateKey);
-    if (stored !== undefined) return stored.text === text;
+    if (stored !== undefined) return Buffer.from(text, 'utf8').equals(stored.bytes);
 
     await this.write(state);
     return true;
@@ -133,7 +133,7 @@ export class StoreBackend implements NamedWorkspace {
     const stored = await this.stored(this.lockKey);
     if (stored === undefined) return 'gone';
 
-    const holder = lockInfoFrom(stored.text);
+    const holder = lockInfoIn(stored.bytes);
     return holder?.id === info.id ? 'taken' : holder;
   }
 
@@ -161,7 +161,7 @@ export class StoreBackend implements NamedWorkspace {
     const stored = await this.stored(this.lockKey);
     if (stored === undefined) return 'none';
 
-    const holder = lockInfoFrom(stored.text);
+    const holder = lockInfoIn(stored.bytes);
     if (holder?.id !== id) throw other(holder);
 
     return this.store.deleteVersion(this.lockKey, stored.version);
@@ -170,6 +170,6 @@ export class StoreBackend implements NamedWorkspace {
   /** Undefined where no text is, or an empty one. */
   private async stored(key: string): Promise<StoredText | undefined> {
     const stored = await this.store.get(key);
-    return stored?.text === '' ? undefined : stored;
+    return stored?.bytes.length === 0 ? undefined : stored;
   }
 }

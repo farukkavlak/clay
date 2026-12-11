@@ -65,6 +65,12 @@ describe('a state kept in Azure Blob storage', () => {
     expect(await backendOn().exists()).toBe(false);
   });
 
+  it('refuses a state that is not UTF-8, as it holds it', async () => {
+    server.put('state/env/state.json', Buffer.from([0x7b, 0x0a, 0xff, 0x0a, 0x7d]));
+
+    await expect(backendOn().read()).rejects.toThrow(`${at()} line 2 is not UTF-8 text`);
+  });
+
   it('writes the state whole, signed with the shared key, and reads it back', async () => {
     const backend = backendOn();
 
