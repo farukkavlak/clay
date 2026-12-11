@@ -410,6 +410,7 @@ steps after the `)` read into what the function gives, as a reference's do.
 | `lookup(map, key, default)`  | The value a map or an object holds at the key, or the default where it holds none                      |
 | `merge(map, ...)`            | One map or object of every key the maps and objects hold, a later key over an earlier one              |
 | `format(string, value, ...)` | The string with each verb in it, such as `%s` or `%03d`, replaced by an argument as the verb writes it |
+| `file(path)`                 | The text of the file at the path, from the root of the configuration or in full                        |
 
 A character is what a reader counts as one: a letter with its accent, or an emoji made of
 several code points, is one. A number, a boolean or `null` is refused where the argument

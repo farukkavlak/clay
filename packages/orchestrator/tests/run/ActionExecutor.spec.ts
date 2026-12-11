@@ -18,6 +18,7 @@ import { InstanceKeys } from '../../src/expressions/references/InstanceKeys';
 import { ReferenceResolver } from '../../src/expressions/ReferenceResolver';
 import { SameObjects } from '../../src/checks/sameObject';
 import { ScopeManager } from '../../src/config/ScopeManager';
+import { InMemoryFiles } from '../../src/config/ConfigFiles';
 import { Limit } from '../../src/providers/Limit';
 import { DEFAULT_PARALLELISM } from '../../src/run/parallelism';
 import { map, str } from '../ast';
@@ -130,6 +131,7 @@ describe('ActionExecutor', () => {
       new Planned(versions),
       new InstanceKeys(instances, modules),
       versions,
+      new InMemoryFiles({}),
       'default'
     );
     limit = new Watched(DEFAULT_PARALLELISM);

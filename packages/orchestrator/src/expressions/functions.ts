@@ -5,6 +5,8 @@ import { EVERY_ITEM, EXACT, holdsFirst, isMarker, sensitiveUnder, SOMEWHERE } fr
 import { CallNode, ConfigError } from '@clay/parser';
 
 import { charactersOf } from './characters';
+import { ConfigFiles } from '../config/ConfigFiles';
+import { fileOf } from './fileFunction';
 import { sensitiveAs } from '../values/conformValues';
 import { formatted, FormatError } from './format';
 import { convertedLater, elementLater, isSequence, itemTypes, joinedLater, laterOf, unifiedLater, unjoined, Unjoinable } from '../values/unify';
@@ -31,12 +33,15 @@ import { everyItemMarks, fewest, isSensitive, itemsOf, mayBeAllSensitive, maybeM
 /** Refuses at the argument `at`, the first where it is left out. */
 type Refuse = (message: string, at?: number) => never;
 
-/** `takes` arguments, or with `more`, at least that many. Each may be wholly or partly unknown. `fewer` says what to write instead of too few. */
+/**
+ * `takes` arguments, or with `more`, at least that many. Each may be wholly or partly unknown. `fewer` says what to write instead of too few.
+ * `files` are the configuration's, for a function that reads one.
+ */
 interface ClayFunction {
   readonly takes: number;
   readonly more?: true;
   readonly fewer?: string;
-  readonly call: (args: Value[], refuse: Refuse) => Value;
+  readonly call: (args: Value[], refuse: Refuse, files: ConfigFiles) => Value;
 }
 
 type OfOne = (value: Value, refuse: Refuse) => Value;
@@ -361,6 +366,7 @@ const FUNCTIONS = new Map<string, ClayFunction>([
   ['lookup', { takes: 3, fewer: 'without a default, read the key with map["key"]', call: lookup }],
   ['merge', { takes: 1, more: true, call: merge }],
   ['format', { takes: 1, more: true, call: format }],
+  ['file', { takes: 1, call: ([value], refuse, files) => fileOf(textOf('file takes a string', value, refuse), wholeOf(value), refuse, files) }],
 ]);
 
 function counts({ takes, more }: ClayFunction): string {
@@ -368,7 +374,7 @@ function counts({ takes, more }: ClayFunction): string {
 }
 
 /** Refuses an unknown function or a wrong argument count at the call's position. */
-export function functionCalled(call: CallNode): (args: Value[]) => Value {
+export function functionCalled(call: CallNode): (args: Value[], files: ConfigFiles) => Value {
   const found = FUNCTIONS.get(call.name);
   if (!found) throw new ConfigError(`There is no function "${call.name}"`, call.position);
 
@@ -378,8 +384,12 @@ export function functionCalled(call: CallNode): (args: Value[]) => Value {
     throw new ConfigError(`${call.name} takes ${counts(found)}, not ${given}${instead}`, call.position);
   }
 
-  return (args) =>
-    found.call(args, (message, at = 0) => {
-      throw new ConfigError(message, call.args[at].position);
-    });
+  return (args, files) =>
+    found.call(
+      args,
+      (message, at = 0) => {
+        throw new ConfigError(message, call.args[at].position);
+      },
+      files
+    );
 }

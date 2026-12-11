@@ -8,7 +8,7 @@ export { checkFields, optional } from './fields';
 export type { Fields } from './fields';
 export { isName, isWorkspaceName, NAME_RULE, RESERVED_PREFIXES, spelledAsName } from './name';
 export { jsonText, UNSEEN } from './jsonText';
-export { utf8Text } from './utf8Text';
+export { NotUtf8, utf8Text } from './utf8Text';
 export { memberKey } from './memberKey';
 export { isAttributePaths, isSensitivePaths, readPaths } from './readPaths';
 export { isDependencies, isMarks, isOutput, readDeposed, readResources } from './readState';

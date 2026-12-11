@@ -1,5 +1,5 @@
 import { Address, Output, reasonOf, utf8Text } from '@clay/core';
-import { ConfigFiles, InMemoryFiles, RecordingFiles, RunEvent } from '@clay/orchestrator';
+import { ConfigFiles, DiskFiles, PlannedFiles, RecordingFiles, RunEvent } from '@clay/orchestrator';
 import { changedOutside, parsePlanFile, Plan, PlanAction, PlanFile, VariableInput } from '@clay/planner';
 import { currentWorkspace, StateManager } from '@clay/state';
 import { Argument, Command } from 'commander';
@@ -153,8 +153,8 @@ export async function applyFromDisk(cwd: string, recording: RecordingFiles, opti
       const { refresh, parallelism, destroy, variables } = options;
       return planner.plan({ refresh, parallelism, destroy, variables });
     });
-    // What the plan read, so the run does not read files changed while the question was open.
-    const files = new InMemoryFiles(recording.snapshot());
+    // What the plan read, so the run does not see a file changed since; the disk only for one the plan did not read.
+    const files = new RecordingFiles(new PlannedFiles(recording.snapshot(), new DiskFiles(cwd)));
 
     displayPlan(plan);
     if (changesNothing(plan)) return 0;
@@ -243,7 +243,7 @@ export function createApplyCommand() {
         if (varFlag) throw new Error(`${varFlag} is for a plan: a saved plan is applied with the values it was made with`);
         const planData = await readPlanFile(planFileArg, files);
 
-        const planFiles = new InMemoryFiles(planData.files);
+        const planFiles = new RecordingFiles(new PlannedFiles(planData.files, new DiskFiles(cwd)));
         showWith(givenFiles(planFiles, planData.variables));
         return executeApplyFromPlan(cwd, planData, planFiles, { parallelism: options.parallelism, lockTimeout: options.lockTimeout });
       })

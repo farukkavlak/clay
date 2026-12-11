@@ -3,7 +3,7 @@ import { BackendBlock, ModuleFile, NamedPackage, parseModule } from '@clay/parse
 import * as fs from 'node:fs';
 import path from 'node:path';
 
-/** Files are named by path relative to the root configuration, with forward slashes. */
+/** Files are named by path from the root configuration, with forward slashes, or in full. */
 export interface ConfigFiles {
   /** Undefined when the file does not exist. */
   read(file: string): string | undefined;
@@ -94,6 +94,26 @@ export class InMemoryFiles implements ConfigFiles {
     return Object.keys(this.files)
       .filter((file) => path.posix.dirname(file) === dir)
       .map((file) => path.posix.basename(file));
+  }
+}
+
+/** What a plan read, and the disk for a file it did not, as `file()` with a path known only at apply reads. Listings are the plan's alone. */
+export class PlannedFiles implements ConfigFiles {
+  private readonly planned: InMemoryFiles;
+
+  constructor(
+    files: Record<string, string>,
+    private readonly disk: ConfigFiles
+  ) {
+    this.planned = new InMemoryFiles(files);
+  }
+
+  read(file: string): string | undefined {
+    return this.planned.read(file) ?? this.disk.read(file);
+  }
+
+  list(dir: string): string[] {
+    return this.planned.list(dir);
   }
 }
 

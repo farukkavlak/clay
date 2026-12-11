@@ -206,6 +206,15 @@ true item `anytrue`, before the rest are known.
 and `lookup(var.sizes, var.env, "small")` reads a key, with a default where it is not.
 `format("%s-%02d", var.name, count.index + 1)` writes `web-01`, `web-02` and so on.
 
+`file("certs/ca.pem")` reads a file as a string. A path is read from the root of the
+configuration, so a module reads its own files with `file("${path.module}/ca.pem")`; a
+full path works too, and `~` does not. The file must exist when the plan runs and be UTF-8
+text. A file a resource makes is read from that resource, not with `file()`. The text is
+not sensitive unless the path is: write `sensitive(file("key.pem"))` for a secret. A saved
+plan holds the text of each file it read, and `apply` uses that text even if the file
+changed, so keep the plan file as safe as the files. A path known only at apply is read
+then.
+
 ## Operators
 
 `==` and `!=` compare two values: `var.env == "prod"`. A list and a tuple with the same

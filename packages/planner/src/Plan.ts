@@ -128,7 +128,7 @@ export const PLAN_FILE_VERSION = '42.0';
 export interface PlanFile extends Plan {
   version: string;
   timestamp: string;
-  /** The configuration files, keyed by path relative to the root. A saved plan applies these, not whatever is on disk later. */
+  /** The files the plan read, keyed by path from the root or in full. A saved plan applies these, not whatever is on disk later. */
   files: Record<string, string>;
   /** The workspace it was made in; it is applied in no other. */
   workspace: string;

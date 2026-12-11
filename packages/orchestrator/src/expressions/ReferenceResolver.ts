@@ -31,6 +31,7 @@ import { asBoolean } from './operators';
 import { Planned } from '../values/Planned';
 import { Versions } from '../values/Versions';
 import { ScopeManager } from '../config/ScopeManager';
+import { ConfigFiles } from '../config/ConfigFiles';
 import { objectOf, sensitiveOf, tupleOf, Value, valueOf, withSensitive } from '../values/Value';
 import { wholeOf } from '../values/sensitive';
 import { DataSourceResolver } from './DataSourceResolver';
@@ -111,6 +112,8 @@ export class ReferenceResolver {
     planned: Planned,
     private readonly keys: InstanceKeys,
     versions: Versions,
+    /** What `file()` reads. */
+    private readonly files: ConfigFiles,
     /** Unset in a check, which holds for every workspace. */
     private readonly workspace: string | undefined
   ) {
@@ -163,7 +166,13 @@ export class ReferenceResolver {
   /** Looks up the function first, so an unknown name is refused whatever the arguments are. */
   private resolveCall(node: CallNode, state: State, context: Context | undefined, reading: Reading): Value {
     const called = functionCalled(node);
-    const result = typeOnly(called(node.args.map((arg) => this.resolveItem(arg, state, context, reading))), reading);
+    const result = typeOnly(
+      called(
+        node.args.map((arg) => this.resolveItem(arg, state, context, reading)),
+        this.files
+      ),
+      reading
+    );
 
     return readPath(result, spellNamed(node), [], node.position);
   }

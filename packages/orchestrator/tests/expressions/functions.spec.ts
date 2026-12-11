@@ -3,6 +3,7 @@ import { EVERY_ITEM, isMaybe, MAYBE, SOMEWHERE } from '@clay/core';
 import { CallNode, ConfigError } from '@clay/parser';
 import { describe, expect, it } from 'vitest';
 
+import { InMemoryFiles } from '../../src/config/ConfigFiles';
 import { functionCalled } from '../../src/expressions/functions';
 import { allSensitive, inferred, isAllSensitive, Value, valueOf, withSensitive } from '../../src/values/Value';
 
@@ -16,7 +17,7 @@ const callOf = (name: string, count: number): CallNode => ({
   position: at(1),
 });
 
-const called = (name: string, ...values: Value[]) => functionCalled(callOf(name, values.length))(values);
+const called = (name: string, ...values: Value[]) => functionCalled(callOf(name, values.length))(values, new InMemoryFiles({}));
 
 const length = (value: Value) => called('length', value);
 

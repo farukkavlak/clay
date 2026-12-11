@@ -61,7 +61,7 @@ export function newRun(stateManager: StateManager, { providers, provisioners }: 
   const configured = new ProviderInstances(providers, schemas.configs, limit);
   const planned = new Planned(versions);
   const keys = new InstanceKeys(instances, modules);
-  const resolver = new ReferenceResolver(scopes, dataSources, schemas, instances, modules, planned, keys, versions, workspace);
+  const resolver = new ReferenceResolver(scopes, dataSources, schemas, instances, modules, planned, keys, versions, files, workspace);
   const scanner = new ReferenceScanner(modules);
   const graphBuilder = new DependencyGraphBuilder(scanner, instances, modules, providers);
   const resourcePlanner = new ResourcePlanner(configured, limit);

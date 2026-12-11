@@ -752,6 +752,8 @@ and every operator HCL has. A real configuration hits each of these early.
 - [x] `alltrue` and `anytrue`, which a rule over a list reaches for:
       `alltrue([for p in var.ports : p > 0])`
 - [x] The `[*]` splat: `var.servers[*].port`
+- [x] `file(path)`, the text of a file from the root of the configuration. A saved plan
+      holds what it read, so `apply` sees the file the plan saw
 - [x] `depends_on` in a resource and a data source, for an order no reference shows
 - [x] `depends_on` in a module call and an output, and `module.m` as what to wait for
 - [x] A `moved` block, so a rename in the configuration moves state instead of destroying
@@ -1279,9 +1281,9 @@ and one with an `alias` a second instance.
       certificate, so an API behind a company CA or one that asks who the client is cannot
       be reached. The `provider "http"` block now names `ca_certificate`, and
       `client_certificate` and `client_key`, as files
-- [ ] The `provider "http"` block takes certificates only as files, as Clay has no
-      `file()` to read one into a value. Terraform's restapi also takes the PEM text, in
-      `cert_string`, `key_string` and `root_ca_string`, which a CI run can pass in a variable
+- [ ] The `provider "http"` block takes certificates only as files. Terraform's restapi
+      also takes the PEM text, in `cert_string`, `key_string` and `root_ca_string`, which
+      a CI run can pass in a variable
 - [ ] A provider cannot say that a reason it gives holds no value, so where a sensitive
       value is sent every reason is hidden. A `password` set with no `username` is
       refused with no word of why, though the reason names only settings

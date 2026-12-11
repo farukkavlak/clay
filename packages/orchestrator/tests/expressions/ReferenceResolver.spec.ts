@@ -11,6 +11,7 @@ import { InstanceKeys } from '../../src/expressions/references/InstanceKeys';
 import { ReferenceResolver } from '../../src/expressions/ReferenceResolver';
 import { UnresolvedReferenceError } from '../../src/expressions/UnresolvedReferenceError';
 import { ScopeManager } from '../../src/config/ScopeManager';
+import { InMemoryFiles } from '../../src/config/ConfigFiles';
 import { Value, valueOf } from '../../src/values/Value';
 import { map, ref, steps, str } from '../ast';
 import { schemasOf } from '../schemas';
@@ -41,7 +42,18 @@ const resolverOver = (
 ) => {
   const modules = new ModuleInstances();
 
-  return new ReferenceResolver(scopes, dataSources, schemasOf(schemas), instances, modules, planned, new InstanceKeys(instances, modules), versions, 'default');
+  return new ReferenceResolver(
+    scopes,
+    dataSources,
+    schemasOf(schemas),
+    instances,
+    modules,
+    planned,
+    new InstanceKeys(instances, modules),
+    versions,
+    new InMemoryFiles({}),
+    'default'
+  );
 };
 
 const resolverWith = (scopes = new ScopeManager(versions), planned = new Planned(versions), dataSources = new Map<string, Record<string, Value>>()) =>

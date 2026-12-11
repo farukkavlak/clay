@@ -16,10 +16,21 @@ function firstBadLine(bytes: Buffer): number {
   }
 }
 
+/** Bytes that are not UTF-8, with the first line that holds one. */
+export class NotUtf8 extends Error {
+  constructor(
+    readonly file: string,
+    readonly line: number
+  ) {
+    super(`${file} line ${line} is not UTF-8 text`);
+    this.name = 'NotUtf8';
+  }
+}
+
 /** The text `bytes` hold, refused where a byte is no UTF-8, as reading it would put U+FFFD in its place. */
 export function utf8Text(bytes: Uint8Array, name: string): string {
   const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (!isUtf8(buffer)) throw new Error(`${name} line ${firstBadLine(buffer)} is not UTF-8 text`);
+  if (!isUtf8(buffer)) throw new NotUtf8(name, firstBadLine(buffer));
 
   return buffer.toString('utf8');
 }

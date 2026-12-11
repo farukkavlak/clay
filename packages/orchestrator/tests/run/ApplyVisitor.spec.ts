@@ -2,6 +2,7 @@ import { ModuleAddress, State, STATE_VERSION } from '@clay/core';
 import { describe, expect, it } from 'vitest';
 
 import { ScopeManager } from '../../src/config/ScopeManager';
+import { InMemoryFiles } from '../../src/config/ConfigFiles';
 import { InstanceKeys } from '../../src/expressions/references/InstanceKeys';
 import { ReferenceResolver } from '../../src/expressions/ReferenceResolver';
 import { GraphNode } from '../../src/graph/nodes';
@@ -30,7 +31,18 @@ function visitor(): ApplyVisitor {
   const dataSources = new Map<string, Record<string, Value>>();
   const limit = new Limit(DEFAULT_PARALLELISM);
   const providers = new ProviderInstances(new ProviderRegistry(), tableOf([], 'provider'), limit);
-  const resolver = new ReferenceResolver(scopes, dataSources, schemasOf(), instances, modules, new Planned(versions), new InstanceKeys(instances, modules), versions, 'default');
+  const resolver = new ReferenceResolver(
+    scopes,
+    dataSources,
+    schemasOf(),
+    instances,
+    modules,
+    new Planned(versions),
+    new InstanceKeys(instances, modules),
+    versions,
+    new InMemoryFiles({}),
+    'default'
+  );
 
   return new ApplyVisitor(scopes, resolver, instances, modules, new DataSourceReader(providers, tableOf([], 'data source'), dataSources, versions, limit), providers);
 }
