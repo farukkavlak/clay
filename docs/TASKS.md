@@ -539,6 +539,13 @@ change each.
       address with a username and password in it. Node sent them as basic auth, and every
       message that named the address printed them. Both are refused now, as a backend's
       address is
+- [x] A file that is not UTF-8 text was read with U+FFFD in place of each bad byte, and
+      the run went on: `"x\xFFy"` in a `.clay` file planned `"x��y"`. A configuration file,
+      a file of variables, a saved plan, and the state, journal, workspace and backend record
+      on disk are refused now, with the first line that is not UTF-8. A lock that is not
+      UTF-8 names no run, as one that is no lock record does
+- [ ] A state that an `s3`, `azurerm` or `http` backend holds is read the same way, with
+      U+FFFD in place of each bad byte, and written back so on the next save
 
 ## 1. Language
 

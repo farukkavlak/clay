@@ -1,4 +1,4 @@
-import { isWorkspaceName, reasonOf } from '@clay/core';
+import { isWorkspaceName, reasonOf, utf8Text } from '@clay/core';
 import * as fs from 'node:fs';
 import path from 'node:path';
 
@@ -72,7 +72,7 @@ export function selectedWorkspace(workingDir: string): string {
   let content: string;
 
   try {
-    content = fs.readFileSync(file, 'utf8');
+    content = utf8Text(fs.readFileSync(file), file);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return DEFAULT_WORKSPACE;
 

@@ -1,3 +1,4 @@
+import { utf8Text } from '@clay/core';
 import { envInputs } from '@clay/orchestrator';
 import { NamedInput, VariableInput } from '@clay/planner';
 import { InvalidArgumentError, Option } from 'commander';
@@ -27,7 +28,7 @@ type Given = NamedInput | NamedFile;
 
 async function readVarFile(cwd: string, { file }: NamedFile): Promise<VariableInput> {
   try {
-    return { from: 'file', file, text: await fs.readFile(path.resolve(cwd, file), 'utf8') };
+    return { from: 'file', file, text: utf8Text(await fs.readFile(path.resolve(cwd, file)), file) };
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
 
@@ -64,7 +65,7 @@ export function varFlagOf(flags: VarFlags): string | undefined {
 
 async function autoFile(cwd: string): Promise<VariableInput[]> {
   try {
-    return [{ from: 'file', file: AUTO_FILE, text: await fs.readFile(path.join(cwd, AUTO_FILE), 'utf8') }];
+    return [{ from: 'file', file: AUTO_FILE, text: utf8Text(await fs.readFile(path.join(cwd, AUTO_FILE)), AUTO_FILE) }];
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
 

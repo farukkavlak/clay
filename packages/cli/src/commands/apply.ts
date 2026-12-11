@@ -1,4 +1,4 @@
-import { Address, Output, reasonOf } from '@clay/core';
+import { Address, Output, reasonOf, utf8Text } from '@clay/core';
 import { ConfigFiles, InMemoryFiles, RecordingFiles, RunEvent } from '@clay/orchestrator';
 import { changedOutside, parsePlanFile, Plan, PlanAction, PlanFile, VariableInput } from '@clay/planner';
 import { currentWorkspace, StateManager } from '@clay/state';
@@ -173,7 +173,7 @@ async function readPlanFile(planFileArg: string, files: ConfigFiles): Promise<Pl
   let content: string;
 
   try {
-    content = await fs.readFile(planFileArg, 'utf8');
+    content = utf8Text(await fs.readFile(planFileArg), planFileArg);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
 

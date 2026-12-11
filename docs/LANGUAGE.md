@@ -2,6 +2,10 @@
 
 What a `.clay` file means. `GRAMMAR.md` has how it is written.
 
+The files Clay reads are UTF-8 text: a `.clay` file, a file of variables, a saved plan and
+a state on disk. One that is not is refused with its first line that is not, since reading
+on would change what it says.
+
 ## Values and types
 
 A file is a list of blocks. Values are strings, numbers, booleans, lists, maps and `null`,

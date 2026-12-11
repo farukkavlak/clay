@@ -1,3 +1,4 @@
+import { utf8Text } from '@clay/core';
 import { BackendBlock, ModuleFile, NamedPackage, parseModule } from '@clay/parser';
 import * as fs from 'node:fs';
 import path from 'node:path';
@@ -53,14 +54,17 @@ export class DiskFiles implements ConfigFiles {
   constructor(private readonly rootDir: string) {}
 
   read(file: string): string | undefined {
+    let bytes: Buffer;
     try {
-      return fs.readFileSync(path.resolve(this.rootDir, file), 'utf8');
+      bytes = fs.readFileSync(path.resolve(this.rootDir, file));
     } catch (error) {
       // Only ENOENT means missing; any other error is thrown.
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
 
       throw error;
     }
+
+    return utf8Text(bytes, file);
   }
 
   list(dir: string): string[] {

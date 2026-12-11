@@ -1,3 +1,4 @@
+import { utf8Text } from '@clay/core';
 import { HandshakeFailed } from '@clay/http';
 import { BackendBlock, ConfigError, isPackageName, spellBackend } from '@clay/parser';
 import { isRecord, NoAnswer } from '@clay/provider';
@@ -62,7 +63,7 @@ function recordedIn(workingDir: string): Recorded | undefined {
   let content: string;
 
   try {
-    content = fs.readFileSync(record, 'utf8');
+    content = utf8Text(fs.readFileSync(record), record);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
 

@@ -4,13 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { newLockInfo } from '../src';
+import { LockInfo, newLockInfo } from '../src';
 import { LocalBackend } from '../src/backends/LocalBackend';
 import { emptySeen } from './emptySeen';
 
 /** Steps inside a lock, for a test to act as another run between them. */
 interface Inside {
-  lockText(): Promise<string | undefined>;
+  lockFound(): Promise<{ holder: LockInfo | undefined } | undefined>;
   makeFolder(): Promise<void>;
 }
 
@@ -232,9 +232,9 @@ describe('LocalBackend', () => {
       const backend = new LocalBackend(dir).workspace('dev');
       await backend.prepare();
       await backend.lock(lockInfo);
-      vi.spyOn(backend as unknown as Inside, 'lockText').mockImplementationOnce(async () => {
+      vi.spyOn(backend as unknown as Inside, 'lockFound').mockImplementationOnce(async () => {
         await fs.rm(devFolder(), { recursive: true });
-        return JSON.stringify(lockInfo);
+        return { holder: lockInfo };
       });
 
       await expect(backend.unlock(lockInfo.id)).resolves.toBeUndefined();

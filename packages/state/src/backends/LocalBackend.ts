@@ -1,9 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { isUtf8 } from 'node:buffer';
 import { Dirent, Stats } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { emptyState, isWorkspaceName, State, WrittenState } from '@clay/core';
+import { emptyState, isWorkspaceName, State, utf8Text, WrittenState } from '@clay/core';
 
 import { LockInfo, lockInfoFrom, noLockAt, notTakenAt, otherLockAt, StateLocked } from '../lockInfo';
 import { BackendChoice, DEFAULT_WORKSPACE, NamedWorkspace, WORKSPACES_FOLDER } from '../StateBackend';
@@ -183,7 +184,7 @@ export class LocalBackend implements NamedWorkspace {
   async read(): Promise<State> {
     try {
       const content = await fs.readFile(this.filePath);
-      return parseState(content.toString('utf8'), this.filePath, await this.readJournal());
+      return parseState(utf8Text(content, this.filePath), this.filePath, await this.readJournal());
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
       if (this.mustExist) throw this.missing();
@@ -211,7 +212,7 @@ export class LocalBackend implements NamedWorkspace {
     const journal = await this.readJournal();
     const content = await fs.readFile(this.filePath);
     // Its name is flushed with the directory once the state is renamed.
-    await writeSynced(`${this.filePath}.bak`, journal ? serializeState(parseState(content.toString('utf8'), this.filePath, journal)) : content);
+    await writeSynced(`${this.filePath}.bak`, journal ? serializeState(parseState(utf8Text(content, this.filePath), this.filePath, journal)) : content);
   }
 
   async append(lines: string): Promise<void> {
@@ -225,7 +226,7 @@ export class LocalBackend implements NamedWorkspace {
 
   private async readJournal(): Promise<Journal | undefined> {
     try {
-      return { content: await fs.readFile(this.journalPath, 'utf8'), source: this.journalPath };
+      return { content: utf8Text(await fs.readFile(this.journalPath), this.journalPath), source: this.journalPath };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
 
@@ -316,19 +317,23 @@ export class LocalBackend implements NamedWorkspace {
 
   /** A run that has just unlocked leaves no lock file. */
   private async holder(): Promise<LockInfo | undefined> {
-    const text = await this.lockText();
-    return text === undefined ? undefined : lockInfoFrom(text);
+    const found = await this.lockFound();
+    return found?.holder;
   }
 
-  private async lockText(): Promise<string | undefined> {
+  /** Undefined where no lock is there. One that is not UTF-8 names no run, as one that is no lock record does, so the way to free it is still told. */
+  private async lockFound(): Promise<{ holder: LockInfo | undefined } | undefined> {
+    let bytes: Buffer;
     try {
-      return await fs.readFile(this.lockFilePath, 'utf8');
+      bytes = await fs.readFile(this.lockFilePath);
     } catch (error) {
       const { code, message } = error as NodeJS.ErrnoException;
       if (code === 'ENOENT') return undefined;
 
       throw new Error(`The lock ${this.lockFilePath} cannot be read (${code ?? message})`, { cause: error });
     }
+
+    return { holder: isUtf8(bytes) ? lockInfoFrom(bytes.toString('utf8')) : undefined };
   }
 
   /** A lock already gone is released. One with another id is another run's, taken once this run's was removed. */
@@ -346,10 +351,10 @@ export class LocalBackend implements NamedWorkspace {
 
   /** False where no lock was there to release. */
   private async release(id: string, other: (holder: LockInfo | undefined) => Error): Promise<boolean> {
-    const text = await this.lockText();
-    if (text === undefined) return false;
+    const found = await this.lockFound();
+    if (found === undefined) return false;
 
-    const holder = lockInfoFrom(text);
+    const { holder } = found;
     if (holder?.id !== id) throw other(holder);
 
     try {
