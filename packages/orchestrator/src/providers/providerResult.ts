@@ -7,8 +7,8 @@ import {
   isType,
   isUnknown,
   MAX_NESTING,
-  NamesNoValue,
   nestingOf,
+  Refusal,
   Schema,
   SCHEMA_FLAGS,
   SchemaDefinition,
@@ -256,12 +256,32 @@ function textsIn(value: unknown): string[] {
 const sensitiveTexts = ({ sensitive, values }: Sent): string[] =>
   values.flatMap((given) => sensitive.flatMap(([name]) => (typeof name === 'string' && Object.hasOwn(given, name) ? textsIn(given[name]) : [])));
 
+/** The names a refusal quotes the values of; undefined where they cannot be read, as reading them runs the provider's code. */
+function quotesOf(refusal: Refusal): string[] | undefined {
+  try {
+    const quotes: unknown = refusal.quotes;
+    if (!Array.isArray(quotes)) return undefined;
+
+    const names: unknown[] = [...quotes];
+    return names.every((name): name is string => typeof name === 'string') ? names : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether one of `names` holds a sensitive value sent. */
+const sendsSensitiveIn = (sent: readonly Sent[], names: readonly string[]): boolean =>
+  sent.some(({ sensitive, values }) => holdsValue({ sensitive: sensitive.filter(([name]) => typeof name === 'string' && names.includes(name)), values }));
+
 /**
- * A provider's word that its reason names no value is taken where the reason holds none of the sensitive values sent. The message is read
- * once, as reading it runs the provider's code, and what is shown is the text checked.
+ * A provider's word on which values its reason quotes is taken where none of them is sensitive, and the reason holds none of the sensitive
+ * values sent. Each part is read once, as reading it runs the provider's code, and what is shown is the text checked.
  */
 function plainReason(error: unknown, sent: readonly Sent[]): string | undefined {
-  if (!(error instanceof NamesNoValue)) return undefined;
+  if (!(error instanceof Refusal)) return undefined;
+
+  const quotes = quotesOf(error);
+  if (quotes === undefined || sendsSensitiveIn(sent, quotes)) return undefined;
 
   const reason = readable(() => error.message);
   return sent.flatMap((part) => sensitiveTexts(part)).some((text) => reason.includes(text)) ? undefined : reason;
@@ -277,7 +297,7 @@ export class HiddenReason extends Error {
 
 /**
  * A provider words what it throws itself, a string too, and may quote what it was given, so with a sensitive value sent none of it is
- * shown, but a reason the provider says names no value.
+ * shown, but a reason the provider says quotes none of them.
  */
 export async function hidingReason<T>(type: string, sent: readonly Sent[], ask: () => Promise<T>, doing = 'on its configuration'): Promise<T> {
   try {
@@ -286,6 +306,6 @@ export async function hidingReason<T>(type: string, sent: readonly Sent[], ask: 
     if (!sendsSensitive(sent)) throw error;
 
     const reason = plainReason(error, sent);
-    throw reason === undefined ? new HiddenReason(type, doing) : new NamesNoValue(reason);
+    throw reason === undefined ? new HiddenReason(type, doing) : new Refusal(reason);
   }
 }

@@ -4,6 +4,7 @@ import type { ProviderKit, Schema } from '@clay/provider';
 
 import { Client, urlOf } from './Client';
 import { Credentials, credentialsIn } from './credentials';
+import { refusing } from './refusing';
 import { OAuth, oauthIn, Tokens } from './oauth';
 import { Api } from './RestObject';
 import { retryIn } from './retrySettings';
@@ -12,10 +13,11 @@ import { checkTls, tlsIn, TlsSettings } from './tls';
 const URL_SETTING = 'provider "http" "url"';
 
 /** Paths are joined to it, so it takes no query or fragment. */
-function baseOf(text: string): URL {
-  const url = urlOf(text, URL_SETTING);
-  if (url.search !== '') throw new Error(`${URL_SETTING} is ${JSON.stringify(text)}; it takes an address with no "?", and a query in "query"`);
-  if (url.hash !== '') throw new Error(`${URL_SETTING} is ${JSON.stringify(text)}; it takes an address with no "#"`);
+function baseOf(kit: ProviderKit, text: string): URL {
+  const url = urlOf(kit, text, 'url', URL_SETTING);
+  const refuse = refusing(kit, URL_SETTING, ['url']);
+  if (url.search !== '') refuse(`is ${JSON.stringify(text)}; it takes an address with no "?", and a query in "query"`);
+  if (url.hash !== '') refuse(`is ${JSON.stringify(text)}; it takes an address with no "#"`);
 
   return url;
 }
@@ -60,7 +62,7 @@ export class HttpApi implements Api {
   }
 
   check(config: Record<string, unknown>): void {
-    if (typeof config.url === 'string') baseOf(config.url);
+    if (typeof config.url === 'string') baseOf(this.kit, config.url);
     retryIn(this.kit, config);
     credentialsIn(this.kit, config);
     oauthIn(this.kit, config);
@@ -76,13 +78,13 @@ export class HttpApi implements Api {
     this.tokens = new Tokens(this.client);
     this.address = undefined;
     if (this.kit.isUnknown(url)) this.address = 'unknown';
-    else if (typeof url === 'string') this.address = baseOf(url);
+    else if (typeof url === 'string') this.address = baseOf(this.kit, url);
   }
 
   base(): URL {
-    const { NamesNoValue } = this.kit;
-    if (this.address === undefined) throw new NamesNoValue('rest_object needs the address of its API: set "url" in a provider "http" block');
-    if (this.address === 'unknown') throw new NamesNoValue('provider "http" "url" is not known until apply, so rest_object cannot reach its API yet');
+    const { Refusal } = this.kit;
+    if (this.address === undefined) throw new Refusal('rest_object needs the address of its API: set "url" in a provider "http" block');
+    if (this.address === 'unknown') throw new Refusal('provider "http" "url" is not known until apply, so rest_object cannot reach its API yet');
 
     return this.address;
   }
@@ -92,14 +94,14 @@ export class HttpApi implements Api {
   }
 
   tls(): Tls {
-    if (this.settings === 'later') throw new this.kit.NamesNoValue('provider "http" sets certificates not known until apply, so rest_object cannot reach its API yet');
+    if (this.settings === 'later') throw new this.kit.Refusal('provider "http" sets certificates not known until apply, so rest_object cannot reach its API yet');
 
     return this.settings;
   }
 
   async credentials(): Promise<Exclude<Credentials, 'later'>> {
     const { given, oauth } = this;
-    if (given === 'later' || oauth === 'later') throw new this.kit.NamesNoValue('provider "http" sets credentials not known until apply, so rest_object cannot reach its API yet');
+    if (given === 'later' || oauth === 'later') throw new this.kit.Refusal('provider "http" sets credentials not known until apply, so rest_object cannot reach its API yet');
     if (oauth === undefined) return given;
 
     return { ...given, headers: { ...given.headers, authorization: await this.tokens.bearer(oauth, this.retries, this.tls()) } };

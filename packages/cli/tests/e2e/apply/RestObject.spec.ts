@@ -372,6 +372,19 @@ describe('a rest_object over TLS', () => {
     expect(server.asked).toEqual([]);
   });
 
+  it('says why it refuses a setting beside the sensitive key, and hides it where that setting is sensitive too', async () => {
+    await configure([CA, CERT, KEY, '  retry_max = 101']);
+    await clayOutput(dir, 'init');
+    const shown = await failureIn(dir, 'plan');
+    await configure([CA, CERT, KEY, '  retry_max = var.tries']);
+    await fs.appendFile(path.join(dir, 'main.clay'), 'variable "tries" {\n  default   = 101\n  sensitive = true\n}\n');
+    const hidden = await failureIn(dir, 'plan');
+
+    expect(shown.stderr).toContain('provider "http" "retry_max" is 101; it takes 0 to 100 tries');
+    expect(hidden.stderr).toContain('a value given to it is sensitive, so the reason is not shown');
+    expect(hidden.stderr).not.toContain('101');
+  });
+
   it('says why it refuses a client certificate where no address is https, though the key is sensitive', async () => {
     await configure([CERT, KEY], 'http://127.0.0.1:1');
     await clayOutput(dir, 'init');

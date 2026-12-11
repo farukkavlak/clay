@@ -1,5 +1,6 @@
 import { checkedUrl, NoReply, RETRY_LIMITS, trusted, tryAgain } from '@clay/http';
 import type { Outgoing, Reply, Retry, Sleep, Tls } from '@clay/http';
+import type { ProviderKit } from '@clay/provider';
 import { isUtf8 } from 'node:buffer';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -48,5 +49,5 @@ export function jsonTextIn(body: Buffer, said: string): string {
 
 export const isSuccess = (status: number) => status >= 200 && status < 300;
 
-/** `named` is how a message names the setting, as `http "url"`. */
-export const urlOf = (text: string, named: string): URL => checkedUrl(text, refusing(named));
+/** `setting` is the name of what holds `text`, and `named` how a message names it, as `http "url"`. */
+export const urlOf = (kit: ProviderKit, text: string, setting: string, named: string): URL => checkedUrl(text, refusing(kit, named, [setting]));

@@ -35,15 +35,15 @@ export class HttpDataSource implements DataSourceHandler {
   }
 
   async validate({ url, method, request_headers: headers }: Record<string, unknown>): Promise<void> {
-    const { isUnknown } = this.kit;
-    if (typeof url === 'string') urlOf(url, URL_SETTING);
-    if (typeof method === 'string' && !METHODS.has(method)) throw new Error(`http "method" is ${JSON.stringify(method)}; it takes GET, HEAD or POST`);
-    if (headers !== null && typeof headers === 'object' && !isUnknown(headers))
-      for (const [name, value] of Object.entries(headers)) checkHeader(name, value, 'http "request_headers"');
+    const { kit } = this;
+    if (typeof url === 'string') urlOf(kit, url, 'url', URL_SETTING);
+    if (typeof method === 'string' && !METHODS.has(method)) throw new kit.Refusal(`http "method" is ${JSON.stringify(method)}; it takes GET, HEAD or POST`, { quotes: ['method'] });
+    if (headers !== null && typeof headers === 'object' && !kit.isUnknown(headers))
+      for (const [name, value] of Object.entries(headers)) checkHeader(kit, name, value, 'request_headers', 'http "request_headers"');
   }
 
   async read(inputs: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const url = urlOf(inputs.url as string, URL_SETTING);
+    const url = urlOf(this.kit, inputs.url as string, 'url', URL_SETTING);
     const method = (inputs.method as string | null | undefined) ?? 'GET';
     const headers = (inputs.request_headers as Record<string, string> | null | undefined) ?? {};
     const body = (inputs.request_body as string | null | undefined) ?? undefined;

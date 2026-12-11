@@ -1,4 +1,4 @@
-import { NamesNoValue, Provisioner } from '@clay/provider';
+import { Refusal, Provisioner } from '@clay/provider';
 import { describe, expect, it } from 'vitest';
 
 import { Limit } from '../../src/providers/Limit';
@@ -53,11 +53,11 @@ describe('Provisioning', () => {
     expect(printed).toEqual(['a value given to it is sensitive, so what it prints is not shown']);
   });
 
-  it('names itself before a reason it says names no value, where a sensitive value is set', async () => {
+  it('names itself before a reason it says quotes no value, where a sensitive value is set', async () => {
     const plain = {
       ...quoting,
       run: async () => {
-        throw new NamesNoValue('"token" is refused');
+        throw new Refusal('"token" is refused');
       },
     };
     const provisioning = new Provisioning({ get: () => plain } as Pick<ProvisionerRegistry, 'get'> as ProvisionerRegistry, new Limit(1));

@@ -356,8 +356,9 @@ reason is not shown`. That holds for every call, from validate and plan to creat
 destroy, read and identify, since a provider may quote what it was given, as `exec` quotes
 the whole command. Only a value the provider is sent counts: an attribute its schema marks
 sensitive hides nothing while it is unset, null or not known yet. A reason the provider
-says names only settings is shown, as `provider "http" "password" is set and "username"
-is not`, unless it holds a sensitive value all the same.
+says quotes no sensitive setting, and that holds no sensitive value, is shown: `provider "http" "retry_max" is 101; it takes
+0 to 100 tries` beside a sensitive `client_key_pem`, but not where `retry_max` itself
+comes from a sensitive variable.
 
 A data source given a sensitive value gives it back sensitive at the same parts,
 `data.local_file.f.path` for a sensitive `path`. A value a provider works out from a

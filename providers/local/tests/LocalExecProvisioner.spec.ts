@@ -1,4 +1,4 @@
-import { UNKNOWN } from '@clay/provider';
+import { Refusal, UNKNOWN } from '@clay/provider';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -115,7 +115,7 @@ describe('LocalExecProvisioner', () => {
     ['a name with a NUL character', { 'A\0B': 'x' }, String.raw`local-exec "environment" cannot name a variable "A\u0000B"`],
     ['a value with a NUL character', { A: 'x\0y' }, 'local-exec "environment" gives A a NUL character'],
   ])('refuses an environment with %s', async (_, environment, message) => {
-    await expect(provisioner.validate({ command: 'x', environment })).rejects.toThrow(message);
+    await expect(provisioner.validate({ command: 'x', environment })).rejects.toThrow(new Refusal(message, { quotes: ['environment'] }));
   });
 
   it.each([
@@ -128,12 +128,12 @@ describe('LocalExecProvisioner', () => {
   });
 
   it('refuses an empty working_dir, and takes any other', async () => {
-    await expect(provisioner.validate({ command: 'x', working_dir: '' })).rejects.toThrow('local-exec "working_dir" must not be empty');
+    await expect(provisioner.validate({ command: 'x', working_dir: '' })).rejects.toThrow(new Refusal('local-exec "working_dir" must not be empty'));
     await expect(provisioner.validate({ command: 'x', working_dir: ' ' })).resolves.toBeUndefined();
   });
 
   it('refuses an empty command, and takes any other', async () => {
-    await expect(provisioner.validate({ command: '' })).rejects.toThrow('local-exec "command" must not be empty');
+    await expect(provisioner.validate({ command: '' })).rejects.toThrow(new Refusal('local-exec "command" must not be empty'));
     await expect(provisioner.validate({ command: ' ' })).resolves.toBeUndefined();
   });
 

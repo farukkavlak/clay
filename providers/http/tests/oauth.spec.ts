@@ -175,24 +175,24 @@ describe('provider "http" OAuth2 settings', () => {
   const full = { oauth_token_url: 'https://auth.example.com/token', oauth_client_id: 'app', oauth_client_secret: 's' };
 
   it.each([
-    ['a part of it alone', { oauth_client_id: 'app' }, 'provider "http" sets "oauth_client_id"; OAuth2 also needs "oauth_token_url", "oauth_client_secret"', kit.NamesNoValue],
-    ['a username beside it', { ...full, username: 'ann' }, 'provider "http" sets "username" and OAuth2; give the credentials one way', kit.NamesNoValue],
+    ['a part of it alone', { oauth_client_id: 'app' }, 'provider "http" sets "oauth_client_id"; OAuth2 also needs "oauth_token_url", "oauth_client_secret"', []],
+    ['a username beside it', { ...full, username: 'ann' }, 'provider "http" sets "username" and OAuth2; give the credentials one way', []],
     [
       'an Authorization header beside it',
       { ...full, headers: { authorization: 'x' } },
       'provider "http" sets an Authorization header in "headers" and OAuth2; give the credentials one way',
-      kit.NamesNoValue,
+      ['headers'],
     ],
-    ['a parameter Clay sends', { ...full, oauth_params: { scope: 'x' } }, 'provider "http" "oauth_params" sets "scope", which Clay sends itself', kit.NamesNoValue],
-    ['a scope with a space', { ...full, oauth_scopes: ['read write'] }, 'provider "http" "oauth_scopes" holds "read write"; a scope is a word with no space', Error],
+    ['a parameter Clay sends', { ...full, oauth_params: { scope: 'x' } }, 'provider "http" "oauth_params" sets "scope", which Clay sends itself', []],
+    ['a scope with a space', { ...full, oauth_scopes: ['read write'] }, 'provider "http" "oauth_scopes" holds "read write"; a scope is a word with no space', ['oauth_scopes']],
     [
       'a token address with credentials',
       { ...full, oauth_token_url: 'https://a:b@auth.example.com/token' },
       'provider "http" "oauth_token_url" holds credentials, which would be printed wherever the address is',
-      Error,
+      ['oauth_token_url'],
     ],
-  ])('refuses %s', async (_title, config, message, Kind) => {
-    await expect(provider.validateConfig!(config)).rejects.toThrow(new Kind(message));
+  ])('refuses %s', async (_title, config, message, quotes) => {
+    await expect(provider.validateConfig!(config)).rejects.toThrow(new kit.Refusal(message, { quotes }));
   });
 
   it('checks what is known, and leaves the rest to the apply', async () => {

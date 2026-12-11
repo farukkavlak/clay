@@ -275,7 +275,7 @@ describe('rest_object', () => {
     });
 
     it.each(['.', '..'])('refuses the id %s', async (id) => {
-      await expect(importing(id, {})).rejects.toThrow(`rest_object cannot import the id "${id}", which names no single object in /things`);
+      await expect(importing(id, {})).rejects.toThrow(new kit.Refusal(`rest_object cannot import the id "${id}", which names no single object in /things`, { quotes: ['path'] }));
     });
   });
 });
@@ -305,7 +305,7 @@ describe('rest_object without its address', () => {
     ['a query', 'https://example.com/?a=1', 'provider "http" "url" is "https://example.com/?a=1"; it takes an address with no "?", and a query in "query"'],
     ['a fragment', 'https://example.com/#a', 'provider "http" "url" is "https://example.com/#a"; it takes an address with no "#"'],
   ])('refuses a url with %s', async (_title, url, message) => {
-    await expect(httpProvider(kit, { root: '/' }).configure!({ url })).rejects.toThrow(message);
+    await expect(httpProvider(kit, { root: '/' }).configure!({ url })).rejects.toThrow(new kit.Refusal(message, { quotes: ['url'] }));
   });
 });
 
@@ -314,7 +314,9 @@ describe('rest_object checks', () => {
   const validate = (inputs: Record<string, unknown>) => provider.validate('rest_object', { path: '/things', data: {}, ...inputs });
 
   it.each(['things', '/', '/things/', '/a//b', '/a/./b', '/a/../b', '/..', '/things?a=1', '/things#a'])('refuses the path %s', async (path) => {
-    await expect(validate({ path })).rejects.toThrow(`rest_object "path" is ${JSON.stringify(path)}; it takes a path such as "/things"`);
+    const message = `rest_object "path" is ${JSON.stringify(path)}; it takes a path such as "/things", which starts with "/" and has no empty, "." or ".." part and no "?" or "#"`;
+
+    await expect(validate({ path })).rejects.toThrow(new kit.Refusal(message, { quotes: ['path'] }));
   });
 
   it.each([
@@ -323,11 +325,13 @@ describe('rest_object checks', () => {
     ['a number', ExactNumber.parse('3')],
     ['a boolean', true],
   ])('refuses data that is %s', async (kind, data) => {
-    await expect(validate({ data })).rejects.toThrow(`rest_object "data" is ${kind}; it takes an object, sent as JSON`);
+    await expect(validate({ data })).rejects.toThrow(new kit.Refusal(`rest_object "data" is ${kind}; it takes an object, sent as JSON`));
   });
 
   it.each(['POST', 'put', 'DELETE'])('refuses the update_method %s', async (method) => {
-    await expect(validate({ update_method: method })).rejects.toThrow(new Error(`rest_object "update_method" is "${method}"; it takes PUT or PATCH`));
+    await expect(validate({ update_method: method })).rejects.toThrow(
+      new kit.Refusal(`rest_object "update_method" is "${method}"; it takes PUT or PATCH`, { quotes: ['update_method'] })
+    );
   });
 
   it('takes values not known yet', async () => {
@@ -417,12 +421,12 @@ describe('provider "http" retry settings', () => {
     ['timeout', '0', 'provider "http" "timeout" is 0; it takes 1 to 3600 seconds'],
     ['timeout', '1.5', 'provider "http" "timeout" is 1.5, which is not a whole number'],
   ])('refuses %s = %s', async (name, value, message) => {
-    await expect(provider.validateConfig!({ [name]: number(value) })).rejects.toThrow(new Error(message));
+    await expect(provider.validateConfig!({ [name]: number(value) })).rejects.toThrow(new kit.Refusal(message, { quotes: [name] }));
   });
 
   it('refuses a shortest wait longer than the longest, the default one too', async () => {
     await expect(provider.validateConfig!({ retry_wait_min: number('5'), retry_wait_max: number('2') })).rejects.toThrow(
-      new Error('provider "http" "retry_wait_min" is 5, longer than retry_wait_max, 2')
+      new kit.Refusal('provider "http" "retry_wait_min" is 5, longer than retry_wait_max, 2', { quotes: ['retry_wait_min', 'retry_wait_max'] })
     );
     await expect(provider.validateConfig!({ retry_wait_min: number('31') })).rejects.toThrow('longer than retry_wait_max, 30');
   });
@@ -469,7 +473,7 @@ describe('rest_object credentials', () => {
     await configure(settings);
 
     await expect(provider.read('rest_object', { path: '/things', data: {}, id: '7', response: {} })).rejects.toThrow(
-      new kit.NamesNoValue('provider "http" sets credentials not known until apply, so rest_object cannot reach its API yet')
+      new kit.Refusal('provider "http" sets credentials not known until apply, so rest_object cannot reach its API yet')
     );
     expect(server.asked).toEqual([]);
   });
@@ -515,27 +519,26 @@ describe('provider "http" credential settings', () => {
   const provider = httpProvider(kit, { root: '/' });
 
   it.each([
-    ['a password alone', { password: 'pw' }, 'provider "http" "password" is set and "username" is not; basic auth sends a password only with a username', kit.NamesNoValue],
-    ['a username with a colon', { username: 'a:b' }, 'provider "http" "username" holds a colon, which basic auth cannot send in a username', kit.NamesNoValue],
+    ['a password alone', { password: 'pw' }, 'provider "http" "password" is set and "username" is not; basic auth sends a password only with a username', []],
+    ['a username with a colon', { username: 'a:b' }, 'provider "http" "username" holds a colon, which basic auth cannot send in a username', []],
     [
       'a username beside an Authorization header',
       { username: 'ann', headers: { authorization: 'Bearer t' } },
       'provider "http" sets "username" and an Authorization header in "headers"; give the credentials one way',
-      kit.NamesNoValue,
+      ['headers'],
     ],
     [
       'a username beside an Authorization header not known yet',
       { username: 'ann', headers: { Authorization: UNKNOWN } },
       'provider "http" sets "username" and an Authorization header in "headers"; give the credentials one way',
-      kit.NamesNoValue,
+      ['headers'],
     ],
-    ['a query parameter with no name', { query: { '': 'x' } }, 'provider "http" "query" names a parameter ""; each takes a name', kit.NamesNoValue],
-    // A reason that names a header, which a sensitive map would hide, is a plain error, hidden beside a sensitive value.
-    ['Content-Length', { headers: { 'Content-Length': '3' } }, 'provider "http" "headers" sets Content-Length, which Clay works out from the body it sends', Error],
-    ['a header twice', { headers: { 'X-A': '1', 'x-a': '2' } }, 'provider "http" "headers" sets X-A and x-a, which name the same header', Error],
-    ['a header name that is no token', { headers: { 'X A': '1' } }, 'provider "http" "headers": Header name must be a valid HTTP token ["X A"]', Error],
-  ])('refuses %s', async (_title, config, message, Kind) => {
-    await expect(provider.validateConfig!(config)).rejects.toThrow(new Kind(message));
+    ['a query parameter with no name', { query: { '': 'x' } }, 'provider "http" "query" names a parameter ""; each takes a name', ['query']],
+    ['Content-Length', { headers: { 'Content-Length': '3' } }, 'provider "http" "headers" sets Content-Length, which Clay works out from the body it sends', ['headers']],
+    ['a header twice', { headers: { 'X-A': '1', 'x-a': '2' } }, 'provider "http" "headers" sets X-A and x-a, which name the same header', ['headers']],
+    ['a header name that is no token', { headers: { 'X A': '1' } }, 'provider "http" "headers": Header name must be a valid HTTP token ["X A"]', ['headers']],
+  ])('refuses %s', async (_title, config, message, quotes) => {
+    await expect(provider.validateConfig!(config)).rejects.toThrow(new kit.Refusal(message, { quotes }));
   });
 
   it('leaves values not known yet to the apply', async () => {

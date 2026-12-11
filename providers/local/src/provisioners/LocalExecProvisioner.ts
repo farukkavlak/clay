@@ -1,4 +1,4 @@
-import { isUnknown, Provisioner, Schema, types } from '@clay/provider';
+import { isUnknown, Provisioner, Refusal, Schema, types } from '@clay/provider';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { Readable } from 'node:stream';
@@ -15,8 +15,9 @@ function readLines(stream: Readable, output: (line: string) => void): Promise<un
 
 /** `=` would split the name and NUL cut it or its value short, so either is refused. */
 function checkVariable(name: string, value: unknown): void {
-  if (name === '' || name.includes('=') || name.includes('\0')) throw new Error(`local-exec "environment" cannot name a variable ${JSON.stringify(name)}`);
-  if (typeof value === 'string' && value.includes('\0')) throw new Error(`local-exec "environment" gives ${name} a NUL character`);
+  const quotes = { quotes: ['environment'] };
+  if (name === '' || name.includes('=') || name.includes('\0')) throw new Refusal(`local-exec "environment" cannot name a variable ${JSON.stringify(name)}`, quotes);
+  if (typeof value === 'string' && value.includes('\0')) throw new Refusal(`local-exec "environment" gives ${name} a NUL character`, quotes);
 }
 
 /** Clay's own environment, with each variable given set over it; one given null is left as it is. */
@@ -44,8 +45,8 @@ export class LocalExecProvisioner implements Provisioner {
   }
 
   async validate(config: Record<string, unknown>): Promise<void> {
-    if (config.command === '') throw new Error('local-exec "command" must not be empty');
-    if (config.working_dir === '') throw new Error('local-exec "working_dir" must not be empty');
+    if (config.command === '') throw new Refusal('local-exec "command" must not be empty');
+    if (config.working_dir === '') throw new Refusal('local-exec "working_dir" must not be empty');
 
     const { environment } = config;
     if (environment === null || environment === undefined || isUnknown(environment)) return;

@@ -78,7 +78,7 @@ describe('provider "http" TLS settings', () => {
 
     it('is refused as the provider is configured, where it holds no certificate', async () => {
       await expect(configure({ ca_certificate_pem: fixture('server.key') })).rejects.toThrow(
-        'provider "http" "ca_certificate_pem" holds a PRIVATE KEY block, where only certificates are taken'
+        new kit.Refusal('provider "http" "ca_certificate_pem" holds a PRIVATE KEY block, where only certificates are taken', { quotes: ['ca_certificate_pem'] })
       );
     });
   });
@@ -104,7 +104,9 @@ describe('provider "http" TLS settings', () => {
 
     it('is refused where the key is not the certificate’s', async () => {
       await expect(configure({ ...CLIENT, client_key_pem: fixture('server.key') })).rejects.toThrow(
-        'provider "http" "client_key_pem" is not the key of the first certificate in provider "http" "client_certificate_pem"'
+        new kit.Refusal('provider "http" "client_key_pem" is not the key of the first certificate in provider "http" "client_certificate_pem"', {
+          quotes: ['client_certificate_pem'],
+        })
       );
     });
 
@@ -116,7 +118,9 @@ describe('provider "http" TLS settings', () => {
       });
 
       await expect(configure({ ...CLIENT, client_key_pem: privateKey })).rejects.toThrow(
-        new kit.NamesNoValue('provider "http" "client_key_pem" holds an encrypted key; Clay asks for no passphrase, so give the key unencrypted')
+        new kit.Refusal('provider "http" "client_key_pem" holds an encrypted key; Clay asks for no passphrase, so give the key unencrypted', {
+          quotes: ['client_certificate_pem'],
+        })
       );
     });
   });
@@ -135,7 +139,7 @@ describe('provider "http" TLS settings', () => {
     it.each(['ca_certificate_pem', 'client_certificate_pem', 'client_key_pem'])('refuses %s set to a file name, and shows no value', async (name) => {
       const refusal = provider.validateConfig!({ url: server.url, ...CLIENT, [name]: 'certs/secret.pem' });
 
-      await expect(refusal).rejects.toThrow(`provider "http" "${name}" holds no PEM text; give the text itself, which file() reads from a file`);
+      await expect(refusal).rejects.toThrow(new kit.Refusal(`provider "http" "${name}" holds no PEM text; give the text itself, which file() reads from a file`));
       await expect(refusal).rejects.not.toThrow('secret');
     });
 

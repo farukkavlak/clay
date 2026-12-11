@@ -63,7 +63,7 @@ describe('LocalProvider', () => {
 
     // The engine already checked names and types, so only rules a schema cannot express are left.
     it('should throw if path is empty', async () => {
-      await expect(provider.validate('local_file', { path: '', content: 'Hello' })).rejects.toThrow('local_file "path" must not be empty');
+      await expect(provider.validate('local_file', { path: '', content: 'Hello' })).rejects.toThrow(new kit.Refusal('local_file "path" must not be empty'));
     });
 
     it('should accept empty content and write an empty file', async () => {
@@ -447,7 +447,7 @@ describe('LocalProvider', () => {
     });
 
     it('refuses an empty path', async () => {
-      await expect(provider.validateDataSource('local_file', { path: '' })).rejects.toThrow('local_file "path" must not be empty');
+      await expect(provider.validateDataSource('local_file', { path: '' })).rejects.toThrow(new kit.Refusal('local_file "path" must not be empty'));
     });
 
     it('reads the content of the file', async () => {
@@ -563,7 +563,7 @@ describe('LocalProvider', () => {
   describe('command_exec', () => {
     it('should validate command', async () => {
       await expect(provider.validate('command_exec', { command: 'echo hello' })).resolves.not.toThrow();
-      await expect(provider.validate('command_exec', { command: '' })).rejects.toThrow('command_exec "command" must not be empty');
+      await expect(provider.validate('command_exec', { command: '' })).rejects.toThrow(new kit.Refusal('command_exec "command" must not be empty'));
     });
 
     it('should execute a command', async () => {
@@ -586,7 +586,7 @@ describe('LocalProvider', () => {
     });
 
     it('refuses an empty cwd, and takes any other', async () => {
-      await expect(provider.validate('command_exec', { command: 'x', cwd: '' })).rejects.toThrow('command_exec "cwd" must not be empty');
+      await expect(provider.validate('command_exec', { command: 'x', cwd: '' })).rejects.toThrow(new kit.Refusal('command_exec "cwd" must not be empty'));
       await expect(provider.validate('command_exec', { command: 'x', cwd: ' ' })).resolves.toBeUndefined();
     });
 

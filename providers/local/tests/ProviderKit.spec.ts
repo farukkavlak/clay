@@ -12,12 +12,15 @@ class OtherNumber {
   }
 }
 
+class OtherRefusal extends Error {}
+
 /** A kit whose every value is told apart from the one this package's own import of `@clay/provider` gives. */
 const other = {
   ...kit,
   UNKNOWN: MARK,
   isUnknown: (value: unknown) => value === MARK,
   ExactNumber: OtherNumber,
+  Refusal: OtherRefusal,
   own: () => '/from-own',
   planFromSchema: () => ({ after: { id: MARK }, replace: [] }),
   types: { ...types, string: { kind: 'dynamic' } },
@@ -31,6 +34,10 @@ describe('localProvider', () => {
   it('tells an unknown value by the kit it is given', async () => {
     await expect(local().validate('random_string', { length: MARK })).resolves.toBeUndefined();
     await expect(local().validate('random_string', { length: kit.UNKNOWN })).rejects.toThrow('random_string requires "length" attribute');
+  });
+
+  it('refuses with the Refusal of the kit it is given', async () => {
+    await expect(local().validate('local_file', { path: '' })).rejects.toBeInstanceOf(OtherRefusal);
   });
 
   it('tells a number by the kit it is given', async () => {

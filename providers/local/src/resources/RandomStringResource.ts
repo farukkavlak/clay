@@ -7,12 +7,12 @@ const ALPHANUMERIC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012345
 const SPECIAL = '!@#$%^&*()_+-=[]{}|;:,.<>?';
 
 /** Numbers arrive exact; a length must be a safe whole number. */
-function lengthOf({ ExactNumber }: ProviderKit, inputs: Record<string, unknown>): number {
+function lengthOf({ ExactNumber, Refusal }: ProviderKit, inputs: Record<string, unknown>): number {
   const { length } = inputs;
-  if (!(length instanceof ExactNumber)) throw new Error(LENGTH_REQUIRED);
+  if (!(length instanceof ExactNumber)) throw new Refusal(LENGTH_REQUIRED);
 
   const value = length.toSafeInteger('random_string "length"');
-  if (value <= 0) throw new Error(LENGTH_REQUIRED);
+  if (value <= 0) throw new Refusal(LENGTH_REQUIRED);
 
   return value;
 }

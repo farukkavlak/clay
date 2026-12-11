@@ -146,7 +146,7 @@ export class LocalFileResource implements ResourceHandler {
   }
 
   async validate(inputs: Record<string, unknown>): Promise<void> {
-    if (inputs.path === '') throw new Error('local_file "path" must not be empty');
+    if (inputs.path === '') throw new this.kit.Refusal('local_file "path" must not be empty');
   }
 
   // The id is the path as written, so a copy of the project, with its state, names its own file.

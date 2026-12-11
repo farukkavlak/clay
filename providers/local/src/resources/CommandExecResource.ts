@@ -31,8 +31,9 @@ export class CommandExecResource implements ResourceHandler {
   }
 
   async validate(inputs: Record<string, unknown>): Promise<void> {
-    if (inputs.command === '') throw new Error('command_exec "command" must not be empty');
-    if (inputs.cwd === '') throw new Error('command_exec "cwd" must not be empty');
+    const { Refusal } = this.kit;
+    if (inputs.command === '') throw new Refusal('command_exec "command" must not be empty');
+    if (inputs.cwd === '') throw new Refusal('command_exec "cwd" must not be empty');
   }
 
   async plan(request: PlanRequest): Promise<PlannedChange> {

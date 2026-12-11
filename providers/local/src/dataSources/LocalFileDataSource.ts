@@ -20,7 +20,7 @@ export class LocalFileDataSource implements DataSourceHandler {
   }
 
   async validate(inputs: Record<string, unknown>): Promise<void> {
-    if (inputs.path === '') throw new Error('local_file "path" must not be empty');
+    if (inputs.path === '') throw new this.kit.Refusal('local_file "path" must not be empty');
   }
 
   async read(inputs: Record<string, unknown>): Promise<Record<string, unknown>> {

@@ -22,22 +22,22 @@ const OWN_PARAMS = new Set(['grant_type', 'scope', 'client_id', 'client_secret']
 const named = (name: string) => `provider "http" "${name}"`;
 
 /** `taken` is one of Clay's own names, so the reason quotes nothing given. */
-function checkParams({ NamesNoValue }: ProviderKit, params: Record<string, unknown>): void {
+function checkParams({ Refusal }: ProviderKit, params: Record<string, unknown>): void {
   const taken = Object.keys(params).find((name) => OWN_PARAMS.has(name));
-  if (taken !== undefined) throw new NamesNoValue(`${named('oauth_params')} sets "${taken}", which Clay sends itself`);
+  if (taken !== undefined) throw new Refusal(`${named('oauth_params')} sets "${taken}", which Clay sends itself`);
 }
 
 /** One way of signing in: a username, or an Authorization header, would be sent beside the token. */
-function checkAlone({ NamesNoValue }: ProviderKit, { username, headers }: Record<string, unknown>): void {
-  if (typeof username === 'string') throw new NamesNoValue('provider "http" sets "username" and OAuth2; give the credentials one way');
+function checkAlone({ Refusal }: ProviderKit, { username, headers }: Record<string, unknown>): void {
+  if (typeof username === 'string') throw new Refusal('provider "http" sets "username" and OAuth2; give the credentials one way');
   if (isRecord(headers) && Object.keys(headers).some((name) => name.toLowerCase() === 'authorization'))
-    throw new NamesNoValue('provider "http" sets an Authorization header in "headers" and OAuth2; give the credentials one way');
+    throw new Refusal('provider "http" sets an Authorization header in "headers" and OAuth2; give the credentials one way', { quotes: ['headers'] });
 }
 
 /** A scope is sent in one string, each apart from the next by a space. */
-function checkScopes(scopes: unknown[]): void {
+function checkScopes({ Refusal }: ProviderKit, scopes: unknown[]): void {
   const odd = scopes.find((scope) => typeof scope === 'string' && (scope === '' || /\s/.test(scope)));
-  if (odd !== undefined) throw new Error(`${named('oauth_scopes')} holds ${JSON.stringify(odd)}; a scope is a word with no space`);
+  if (odd !== undefined) throw new Refusal(`${named('oauth_scopes')} holds ${JSON.stringify(odd)}; a scope is a word with no space`, { quotes: ['oauth_scopes'] });
 }
 
 const stringsIn = (values: unknown): string[] => (Array.isArray(values) ? values.filter((value): value is string => typeof value === 'string') : []);
@@ -50,18 +50,18 @@ export function oauthIn(kit: ProviderKit, config: Record<string, unknown>): OAut
 
   const missing = REQUIRED.filter((name) => !set.includes(name));
   if (missing.length > 0)
-    throw new kit.NamesNoValue(`provider "http" sets ${set.map((name) => `"${name}"`).join(', ')}; OAuth2 also needs ${missing.map((name) => `"${name}"`).join(', ')}`);
+    throw new kit.Refusal(`provider "http" sets ${set.map((name) => `"${name}"`).join(', ')}; OAuth2 also needs ${missing.map((name) => `"${name}"`).join(', ')}`);
   checkAlone(kit, config);
   const { oauth_token_url: url, oauth_client_id: clientId, oauth_client_secret: clientSecret, oauth_scopes: scopes, oauth_params: params } = config;
-  if (typeof url === 'string') urlOf(url, named('oauth_token_url'));
-  if (Array.isArray(scopes)) checkScopes(scopes);
+  if (typeof url === 'string') urlOf(kit, url, 'oauth_token_url', named('oauth_token_url'));
+  if (Array.isArray(scopes)) checkScopes(kit, scopes);
   const given = isRecord(params) && !isUnknown(params) ? params : {};
   checkParams(kit, given);
 
   const values = [url, clientId, clientSecret, scopes, params, ...(Array.isArray(scopes) ? scopes : []), ...Object.values(given)];
   if (values.some((value) => isUnknown(value))) return 'later';
 
-  const tokenUrl = urlOf(url as string, named('oauth_token_url'));
+  const tokenUrl = urlOf(kit, url as string, 'oauth_token_url', named('oauth_token_url'));
   const sent = Object.fromEntries(Object.entries(given).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
   return { tokenUrl, clientId: clientId as string, clientSecret: clientSecret as string, scopes: stringsIn(scopes), params: sent };
 }

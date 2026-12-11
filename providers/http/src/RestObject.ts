@@ -33,7 +33,7 @@ const DOTS = new Set(['.', '..']);
 
 const isPlainSegment = (segment: string) => segment !== '' && !DOTS.has(segment) && !/[?#]/.test(segment);
 
-function checkPath(path: string): void {
+function checkPath({ Refusal }: ProviderKit, path: string): void {
   if (
     !path.startsWith('/') ||
     !path
@@ -41,7 +41,12 @@ function checkPath(path: string): void {
       .split('/')
       .every((segment) => isPlainSegment(segment))
   )
-    throw new Error(`rest_object "path" is ${JSON.stringify(path)}; it takes a path such as "/things", which starts with "/" and has no empty, "." or ".." part and no "?" or "#"`);
+    throw new Refusal(
+      `rest_object "path" is ${JSON.stringify(path)}; it takes a path such as "/things", which starts with "/" and has no empty, "." or ".." part and no "?" or "#"`,
+      {
+        quotes: ['path'],
+      }
+    );
 }
 
 function refused(method: string, url: URL, { status, body: bytes, tries }: Answer): Error {
@@ -99,12 +104,14 @@ export class RestObject implements ResourceHandler {
   }
 
   async validate({ path, data, update_method: method }: Record<string, unknown>): Promise<void> {
-    if (typeof path === 'string') checkPath(path);
-    if (typeof method === 'string' && !UPDATE_METHODS.has(method)) throw new Error(`rest_object "update_method" is ${JSON.stringify(method)}; it takes PUT or PATCH`);
-    if (data === null || this.kit.isUnknown(data) || isRecord(data)) return;
+    const { kit } = this;
+    if (typeof path === 'string') checkPath(kit, path);
+    if (typeof method === 'string' && !UPDATE_METHODS.has(method))
+      throw new kit.Refusal(`rest_object "update_method" is ${JSON.stringify(method)}; it takes PUT or PATCH`, { quotes: ['update_method'] });
+    if (data === null || kit.isUnknown(data) || isRecord(data)) return;
 
-    const kind = data instanceof this.kit.ExactNumber ? 'a number' : kindOf(data);
-    throw new Error(`rest_object "data" is ${kind}; it takes an object, sent as JSON`);
+    const kind = data instanceof kit.ExactNumber ? 'a number' : kindOf(data);
+    throw new kit.Refusal(`rest_object "data" is ${kind}; it takes an object, sent as JSON`);
   }
 
   async plan(request: PlanRequest): Promise<PlannedChange> {
@@ -119,8 +126,8 @@ export class RestObject implements ResourceHandler {
 
   /** The id is the one the server gave the object; the block's path says which collection holds it. */
   async importResource(id: string, { path, data, update_method: method }: Record<string, unknown>): Promise<Record<string, unknown>> {
-    if (typeof path !== 'string') throw new Error('rest_object "path" is not known until apply, so Clay cannot find the object to import yet');
-    if (DOTS.has(id)) throw new Error(`rest_object cannot import the id ${JSON.stringify(id)}, which names no single object in ${path}`);
+    if (typeof path !== 'string') throw new this.kit.Refusal('rest_object "path" is not known until apply, so Clay cannot find the object to import yet');
+    if (DOTS.has(id)) throw new this.kit.Refusal(`rest_object cannot import the id ${JSON.stringify(id)}, which names no single object in ${path}`, { quotes: ['path'] });
 
     return { path, id, data: known(data, this.kit.isUnknown), update_method: typeof method === 'string' ? method : DEFAULT_UPDATE_METHOD };
   }

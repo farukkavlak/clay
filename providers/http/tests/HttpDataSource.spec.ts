@@ -80,18 +80,18 @@ describe('the http data source checks', () => {
     ['a username', 'https://ann@example.com', 'http "url" holds credentials, which would be printed wherever the address is'],
     ['a password', 'https://:pw@example.com', 'http "url" holds credentials, which would be printed wherever the address is'],
   ])('refuses a url with %s', async (_title, url, message) => {
-    await expect(validate({ url })).rejects.toThrow(message);
+    await expect(validate({ url })).rejects.toThrow(new kit.Refusal(message, { quotes: ['url'] }));
   });
 
   it('refuses a method it does not send', async () => {
-    await expect(validate({ method: 'DELETE' })).rejects.toThrow('http "method" is "DELETE"; it takes GET, HEAD or POST');
+    await expect(validate({ method: 'DELETE' })).rejects.toThrow(new kit.Refusal('http "method" is "DELETE"; it takes GET, HEAD or POST', { quotes: ['method'] }));
   });
 
   it.each([
     ['name', { 'a b': 'x' }, 'Header name must be a valid HTTP token ["a b"]'],
     ['value', { a: 'x\ny' }, 'Invalid character in header content ["a"]'],
   ])('refuses a header with a bad %s', async (_title, headers, problem) => {
-    await expect(validate({ request_headers: headers })).rejects.toThrow(`http "request_headers": ${problem}`);
+    await expect(validate({ request_headers: headers })).rejects.toThrow(new kit.Refusal(`http "request_headers": ${problem}`, { quotes: ['request_headers'] }));
   });
 
   it('takes values not known yet', async () => {
