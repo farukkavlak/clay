@@ -1,5 +1,5 @@
 import { AttributePath, isRecord, isUnknown, own, Schema } from '@clay/provider';
-import { Resource } from '@clay/core';
+import { Resource, sensitiveUnder } from '@clay/core';
 import { Lifecycle } from '@clay/parser';
 
 /** The prior holds nothing there. */
@@ -57,6 +57,13 @@ function within(marked: AttributePath, path: AttributePath): boolean {
   return path.length <= marked.length && path.every((step, at) => step === marked[at]);
 }
 
+/** The prior's marks on what it holds at `path`, from a mark on that part, inside it, or on what holds it. */
+function priorMarksAt(prior: Resource, path: AttributePath): AttributePath[] {
+  if (priorAt(prior.attributes, path) === GONE) return [];
+
+  return path.reduce((marks, step) => sensitiveUnder(marks, step), prior.sensitive ?? []).map((rest) => [...path, ...rest]);
+}
+
 /**
  * The configuration with each ignored path as the prior held it, or left out where the prior had none.
  * The marks go with the values: the prior's under an ignored path, the configuration's elsewhere.
@@ -74,5 +81,5 @@ export function keepPrior(
 
   const ignored = (marked: AttributePath) => paths.some((path) => within(marked, path));
 
-  return { config: kept, sensitive: [...sensitive.filter((marked) => !ignored(marked)), ...(prior.sensitive ?? []).filter((marked) => ignored(marked))] };
+  return { config: kept, sensitive: [...sensitive.filter((marked) => !ignored(marked)), ...paths.flatMap((path) => priorMarksAt(prior, path))] };
 }

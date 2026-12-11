@@ -140,6 +140,20 @@ describe('ignore_changes', () => {
     expect(await held('null_resource.n', 'triggers')).toEqual({ a: '1', b: '2' });
   });
 
+  it('keeps an ignored key sensitive where the map that held it was', async () => {
+    const secret = 'variable "t" {\n  type      = map(string)\n  default   = { a = "SECRET", b = "one" }\n  sensitive = true\n}\n';
+    await fs.writeFile(file('main.clay'), `${secret}resource "null_resource" "n" { triggers = var.t }\n`, 'utf8');
+    await clayIn('apply', '--yes');
+    // The prior holds no c, so the configuration's c is left out, and nothing marks it.
+    await triggers({ a: 'new', b: 'two', c: 'three' }, '[triggers["a"], triggers["c"]]');
+    await clayIn('apply', '--yes');
+
+    const state = JSON.parse(await read('clay.state.json')) as State;
+    expect(state.resources['null_resource.n']).toMatchObject({ attributes: { triggers: { a: 'SECRET', b: 'two' } }, sensitive: [['triggers', 'a']] });
+    await fs.appendFile(file('main.clay'), 'output "a" { value = null_resource.n.triggers["a"] }\n', 'utf8');
+    expect(await refusal('plan')).toContain('output "a" holds a sensitive value; write sensitive = true to export it');
+  });
+
   it('still shows what changed outside Clay, and plans nothing for it', async () => {
     await written('a.txt', 'one', '[content]');
     await clayIn('apply', '--yes');

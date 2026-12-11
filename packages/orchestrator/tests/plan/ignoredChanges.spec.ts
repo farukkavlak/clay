@@ -1,5 +1,5 @@
 import { Schema, types, UNKNOWN } from '@clay/provider';
-import { Resource } from '@clay/core';
+import { EVERY_ITEM, Resource } from '@clay/core';
 import { describe, expect, it } from 'vitest';
 
 import { ignoredPaths, keepPrior } from '../../src/plan/ignoredChanges';
@@ -91,7 +91,7 @@ describe('keepPrior', () => {
 
   describe('which parts are sensitive', () => {
     it('takes the prior marks under an ignored path and the configuration marks elsewhere', () => {
-      const kept = keepPrior({ a: 'new', b: 'new' }, [['a'], ['b']], prior({ a: 'old', b: 'old' }, [['a'], ['c']]), [['a'], ['c']]);
+      const kept = keepPrior({ a: 'new', b: 'new' }, [['a'], ['b']], prior({ a: 'old', b: 'old', c: 'old' }, [['a'], ['c']]), [['a'], ['c']]);
 
       expect(kept.sensitive).toEqual([['b'], ['a'], ['c']]);
     });
@@ -104,6 +104,14 @@ describe('keepPrior', () => {
       const kept = keepPrior({ a: { x: 'new' } }, [['a', 'x']], prior({ a: { x: 'old' } }), [['a']]);
 
       expect(kept.sensitive).toEqual([]);
+    });
+
+    it('takes the prior mark on what holds an ignored part to that part', () => {
+      expect(keepPrior({ a: { b: 'new', c: 'new' } }, [], prior({ a: { b: 'old', c: 'old' } }, [['a']]), [['a', 'b']]).sensitive).toEqual([['a', 'b']]);
+    });
+
+    it('takes the prior mark on every item to the ignored item', () => {
+      expect(keepPrior({ a: { b: 'new', c: 'new' } }, [], prior({ a: { b: 'old', c: 'old' } }, [['a', EVERY_ITEM]]), [['a', 'b']]).sensitive).toEqual([['a', 'b']]);
     });
 
     it('keeps a mark on the whole attribute where only a part of it is ignored', () => {
