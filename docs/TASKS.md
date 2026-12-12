@@ -718,7 +718,8 @@ and every operator HCL has. A real configuration hits each of these early.
       returns of the wrong type. The failure of a validate or a plan is hidden when a value
       in the configuration is sensitive; these are not, since an I/O error with its path is
       what a user needs to fix the run. A provider that quotes a value it was given is
-      that provider's bug
+      that provider's bug. Since then, where a sensitive value is sent, Clay hides these
+      too, unless the provider throws a `Refusal` that quotes no sensitive setting
 - [x] A data source given a sensitive value gives it back marked at the same parts, as
       Terraform does; what the provider computes stays plain. A plan holds the parts
       of what it read, so the apply keeps them
@@ -1291,6 +1292,15 @@ and one with an `alias` a second instance.
       refused with no word of why, though the reason names only settings. A provider
       now throws the kit's `Refusal`, which names the settings whose values it quotes, and
       Clay shows it where none of them was sent sensitive
+- [x] An `http` data source read that failed, by an answer outside 2xx, no answer or a
+      failed TLS handshake, said only that its reason is hidden wherever a sensitive value
+      was sent, as a token in `request_headers`, though the reason quotes only `method` and
+      `url`. The read throws a `Refusal` now, which quotes those two
+- [ ] `rest_object` and its token request fail with a reason Clay hides wherever a
+      sensitive value is sent, as a key in `data`, though most quote only the path
+- [ ] `local_file`, the resource and the data source, `command_exec` and `local-exec` fail
+      with a reason Clay hides wherever a sensitive value is sent, though most name only a
+      path or an exit code
 - [x] `rest_object` cannot send a query, as an API that takes its key there asks: `url`
       refuses a `?`. Terraform's restapi sets one on each resource, in `query_string`,
       which a state keeps. The `provider "http"` block now sets `query`, added to every

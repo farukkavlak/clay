@@ -71,4 +71,19 @@ describe('an http data source, from the package that comes with Clay', () => {
 
     expect(refused).toContain(`Planning failed: GET ${server.url}/missing answered 404\n\n  on main.clay line 4, in data "http" "greeting":`);
   });
+
+  it('says why a read failed beside a sensitive header, and hides it where the url is sensitive', async () => {
+    const TOKEN = 'variable "token" {\n  default   = "s3cr3t"\n  sensitive = true\n}\n';
+    await configure(`${server.url}/missing`, '  request_headers = { authorization = var.token }\n');
+    await fs.appendFile(path.join(dir, 'main.clay'), TOKEN);
+    await clayOutput(dir, 'init');
+    const shown = await refusal('plan');
+    await configure('${var.token}');
+    await fs.appendFile(path.join(dir, 'main.clay'), TOKEN.replace('s3cr3t', `${server.url}/missing`));
+    const hidden = await refusal('plan');
+
+    expect(shown).toContain(`Planning failed: GET ${server.url}/missing answered 404`);
+    expect(hidden).toContain('http failed to read; a value given to it is sensitive, so the reason is not shown');
+    expect(hidden).not.toContain('/missing');
+  });
 });

@@ -58,20 +58,36 @@ describe('the http data source', () => {
     expect(answer.status_code).toEqual(ExactNumber.parse('201'));
   });
 
+  // Each failure quotes the method and the url alone, so Clay shows it beside a sensitive header.
   it('fails on an answer outside 2xx', async () => {
-    await expect(read({})).rejects.toThrow(`GET ${server.url}/a answered 404`);
+    await expect(read({})).rejects.toThrow(new kit.Refusal(`GET ${server.url}/a answered 404`, { quotes: ['method', 'url'] }));
   });
 
   it('fails on a redirect, saying where it points', async () => {
     server.answers('/a', { status: 301, headers: { location: '/b' } });
 
-    await expect(read({})).rejects.toThrow(`GET ${server.url}/a answered 301 to /b; Clay follows no redirect, so "url" must name where the server answers`);
+    await expect(read({})).rejects.toThrow(
+      new kit.Refusal(`GET ${server.url}/a answered 301 to /b; Clay follows no redirect, so "url" must name where the server answers`, { quotes: ['method', 'url'] })
+    );
   });
 
   it('fails where the server gives no answer', async () => {
     server.answers('/a', { cut: true });
 
-    await expect(read({})).rejects.toMatchObject({ name: 'NoReply', message: expect.stringContaining('but the body was cut off') });
+    await expect(read({})).rejects.toThrow(new kit.Refusal(`GET ${server.url}/a answered 200, but the body was cut off (ECONNRESET)`, { quotes: ['method', 'url'] }));
+  });
+
+  it('fails where the TLS handshake fails', async () => {
+    const tls = await AnsweringServer.start({ tls: true });
+    try {
+      await expect(read({ url: `${tls.url}/a` })).rejects.toThrow(
+        new kit.Refusal(`GET ${tls.url}/a failed the TLS handshake (UNABLE_TO_VERIFY_LEAF_SIGNATURE); name the CA that signed its certificate in NODE_EXTRA_CA_CERTS`, {
+          quotes: ['method', 'url'],
+        })
+      );
+    } finally {
+      await tls.stop();
+    }
   });
 });
 
