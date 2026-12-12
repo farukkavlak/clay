@@ -4,29 +4,24 @@ import { stripVTControlCharacters } from 'node:util';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createPlanCommand } from '../src/commands/plan';
-import { openNothing } from './openNothing';
+import { inTempDirectory } from './inTempDirectory';
 
-vi.mock('node:fs/promises');
-// Address is a plain value type the commands print with, so it stays real.
+// Only the engine is stubbed; Address and the file readers stay real.
 vi.mock('@clay/orchestrator', async () => {
   const actual = await vi.importActual<typeof import('@clay/orchestrator')>('@clay/orchestrator');
   return {
     ...actual,
     Orchestrator: { create: vi.fn() },
-    DiskFiles: vi.fn(),
-    InMemoryFiles: vi.fn(),
-    RecordingFiles: vi.fn(function () {
-      return { read: vi.fn(), list: () => [], snapshot: () => ({}) };
-    }),
   };
 });
 
 const text = (value: string) => ({ value, type: types.string });
 
 describe('CLI: plan command', () => {
+  inTempDirectory();
+
   beforeEach(() => {
     vi.clearAllMocks();
-    openNothing();
   });
 
   // The planner lists every resource, so a plan with nothing to do is all NO_OP, not empty.

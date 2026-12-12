@@ -1,28 +1,20 @@
 import { types } from '@clay/provider';
 import { Output } from '@clay/core';
-import { InMemoryFiles, Orchestrator } from '@clay/orchestrator';
+import { Orchestrator } from '@clay/orchestrator';
 import { PLAN_FILE_VERSION } from '@clay/planner';
 import fs from 'node:fs/promises';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { openNothing } from './openNothing';
+import { inTempDirectory } from './inTempDirectory';
 import { createApplyCommand } from '../src/commands/apply';
 import { confirm } from '../src/confirm';
 
-vi.mock('node:fs/promises');
-// Address is a plain value type the commands print with, so it stays real.
+// Only the engine is stubbed; Address and the file readers stay real.
 vi.mock('@clay/orchestrator', async () => {
   const actual = await vi.importActual<typeof import('@clay/orchestrator')>('@clay/orchestrator');
   return {
     ...actual,
     Orchestrator: { create: vi.fn() },
-    DiskFiles: vi.fn(),
-    InMemoryFiles: vi.fn(function () {
-      return { read: vi.fn(), list: () => [] };
-    }),
-    RecordingFiles: vi.fn(function () {
-      return { read: vi.fn(), list: () => [], snapshot: () => ({}) };
-    }),
   };
 });
 vi.mock('../src/confirm');
@@ -35,9 +27,10 @@ const doneWith = (outputs: Record<string, Output>) =>
   };
 
 describe('CLI: apply command', () => {
+  inTempDirectory();
+
   beforeEach(() => {
     vi.resetAllMocks();
-    openNothing();
   });
 
   describe('Config-based apply', () => {
@@ -328,7 +321,7 @@ describe('CLI: apply command', () => {
         version: PLAN_FILE_VERSION,
         workspace: 'default',
         timestamp: '2024-01-01T00:00:00.000Z',
-        files: { 'main.clay': 'saved config', 'm/main.clay': 'saved module' },
+        files: { 'main.clay': '# saved config\n', 'm/main.clay': '# saved module\n' },
         serial: 2,
         actions: [{ type: 'CREATE', resourceType: 'test', name: 't', planned: {}, after: {} }],
         outputs: {},
@@ -340,11 +333,7 @@ describe('CLI: apply command', () => {
         readAtApply: [],
       });
 
-      vi.mocked(fs.readFile).mockImplementation(async (path) => {
-        if (String(path).includes('plan.json')) return planFileContent;
-        // The lock the run took, which the mocked write never made.
-        throw Object.assign(new Error('not found'), { code: 'ENOENT' });
-      });
+      await fs.writeFile('plan.json', planFileContent);
 
       const runPlanMock = vi.fn(doneWith({}));
 
@@ -364,7 +353,8 @@ describe('CLI: apply command', () => {
         parallelism: undefined,
         signal: expect.any(AbortSignal),
       });
-      expect(InMemoryFiles).toHaveBeenCalledWith({ 'main.clay': 'saved config', 'm/main.clay': 'saved module' });
+      const [[, files]] = vi.mocked(Orchestrator.create).mock.calls;
+      expect([files.read('main.clay'), files.read('m/main.clay')]).toEqual(['# saved config\n', '# saved module\n']);
       expect(confirm).not.toHaveBeenCalled();
       expect(consoleSpy).toHaveBeenCalledWith(expect.stringContaining('Applying from saved plan'));
 
@@ -376,7 +366,7 @@ describe('CLI: apply command', () => {
         version: PLAN_FILE_VERSION,
         workspace: 'default',
         timestamp: '2024-01-01T00:00:00.000Z',
-        files: { 'main.clay': 'saved config', 'm/main.clay': 'saved module' },
+        files: { 'main.clay': '# saved config\n', 'm/main.clay': '# saved module\n' },
         serial: 2,
         actions: [{ type: 'CREATE', resourceType: 'test', name: 't', planned: {}, after: {} }],
         outputs: {},
@@ -388,11 +378,7 @@ describe('CLI: apply command', () => {
         readAtApply: [],
       });
 
-      vi.mocked(fs.readFile).mockImplementation(async (path) => {
-        if (String(path).includes('plan.json')) return planFileContent;
-        // The lock the run took, which the mocked write never made.
-        throw Object.assign(new Error('not found'), { code: 'ENOENT' });
-      });
+      await fs.writeFile('plan.json', planFileContent);
 
       const runPlanMock = vi.fn(doneWith({ planOutput: text('value') }));
 
@@ -416,7 +402,7 @@ describe('CLI: apply command', () => {
     });
 
     it('should reject invalid plan file', async () => {
-      vi.mocked(fs.readFile).mockResolvedValue('{ "invalid": true }');
+      await fs.writeFile('invalid.json', '{ "invalid": true }');
 
       const exitSpy = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
       const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
