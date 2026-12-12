@@ -6,11 +6,14 @@ import httpProvider from '../src';
 
 const provider = httpProvider(kit, { root: '/' });
 const validate = (inputs: Record<string, unknown>) => provider.validateDataSource('http', { url: 'https://example.com', ...inputs });
+const number = (text: string) => ExactNumber.parse(text);
+const NO_WAIT = { retry_wait_min: number('0'), retry_wait_max: number('0') };
 
 describe('the http data source', () => {
   let server: AnsweringServer;
 
-  const read = (inputs: Record<string, unknown>) => provider.readDataSource('http', { url: `${server.url}/a`, ...inputs });
+  // One try, so a failure is the answer to it; tries again have their own tests.
+  const read = (inputs: Record<string, unknown>) => provider.readDataSource('http', { url: `${server.url}/a`, retry_max: number('0'), ...inputs });
 
   beforeEach(async () => {
     server = await AnsweringServer.start();
@@ -72,6 +75,58 @@ describe('the http data source', () => {
   });
 });
 
+describe('the http data source tried again', () => {
+  let server: AnsweringServer;
+
+  const read = (inputs: Record<string, unknown>) => provider.readDataSource('http', { url: `${server.url}/a`, ...NO_WAIT, ...inputs });
+
+  beforeEach(async () => {
+    server = await AnsweringServer.start();
+  });
+
+  afterEach(async () => {
+    await server.stop();
+  });
+
+  it('tries a GET again after a 5xx, as many times as retry_max says', async () => {
+    server.answers('/a', { status: 503, afterwards: () => server.answers('/a', { body: 'hello' }) });
+
+    const answer = await read({ retry_max: number('1') });
+
+    expect(answer.response_body).toBe('hello');
+    expect(server.asked).toHaveLength(2);
+  });
+
+  it('tries twice more where retry_max is left out, and names the tries it gave up on', async () => {
+    server.answers('/a', { status: 502 });
+
+    await expect(read({})).rejects.toThrow(`GET ${server.url}/a answered 502 after 3 tries`);
+    expect(server.asked).toHaveLength(3);
+  });
+
+  it('does not try a POST again after a 5xx, since the server may have acted on it', async () => {
+    server.answers('/a', { status: 503 });
+
+    await expect(read({ method: 'POST' })).rejects.toThrow(`POST ${server.url}/a answered 503`);
+    expect(server.asked).toHaveLength(1);
+  });
+
+  it('tries a POST again after a 429, which says the server did nothing', async () => {
+    server.answers('/a', { status: 429, afterwards: () => server.answers('/a', { body: 'done' }) });
+
+    const answer = await read({ method: 'POST' });
+
+    expect(answer.response_body).toBe('done');
+    expect(server.asked.map(({ method }) => method)).toEqual(['POST', 'POST']);
+  });
+
+  it('gives up a try that takes longer than timeout', async () => {
+    server.answers('/a', { hang: true });
+
+    await expect(read({ retry_max: number('0'), timeout: number('1') })).rejects.toThrow(`GET ${server.url}/a got no answer (timed out after 1s)`);
+  });
+});
+
 describe('the http data source checks', () => {
   it.each([
     ['no address', 'nope', 'http "url" is "nope", which is not a URL'],
@@ -94,8 +149,24 @@ describe('the http data source checks', () => {
     await expect(validate({ request_headers: headers })).rejects.toThrow(new kit.Refusal(`http "request_headers": ${problem}`, { quotes: ['request_headers'] }));
   });
 
+  it.each([
+    ['retry_max', '101', 'http "retry_max" is 101; it takes 0 to 100 tries'],
+    ['retry_wait_min', '-1', 'http "retry_wait_min" is -1; it takes 0 to 3600 seconds'],
+    ['timeout', '0', 'http "timeout" is 0; it takes 1 to 3600 seconds'],
+    ['timeout', '1.5', 'http "timeout" is 1.5, which is not a whole number'],
+  ])('refuses %s = %s', async (name, value, message) => {
+    await expect(validate({ [name]: number(value) })).rejects.toThrow(new kit.Refusal(message, { quotes: [name] }));
+  });
+
+  it('refuses a shortest wait longer than the longest', async () => {
+    await expect(validate({ retry_wait_min: number('5'), retry_wait_max: number('2') })).rejects.toThrow(
+      new kit.Refusal('http "retry_wait_min" is 5, longer than retry_wait_max, 2', { quotes: ['retry_wait_min', 'retry_wait_max'] })
+    );
+  });
+
   it('takes values not known yet', async () => {
     await expect(validate({ url: UNKNOWN, method: UNKNOWN, request_headers: UNKNOWN })).resolves.toBeUndefined();
+    await expect(validate({ retry_wait_min: number('31'), retry_wait_max: UNKNOWN })).resolves.toBeUndefined();
     await expect(validate({ request_headers: { a: UNKNOWN } })).resolves.toBeUndefined();
   });
 });

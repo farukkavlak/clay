@@ -1295,8 +1295,9 @@ and one with an `alias` a second instance.
       refuses a `?`. Terraform's restapi sets one on each resource, in `query_string`,
       which a state keeps. The `provider "http"` block now sets `query`, added to every
       request and named in no message
-- [ ] The `http` data source sends its request once, with 30 seconds for it, and has no
-      block to say otherwise. Terraform gives it `retry` and `request_timeout_ms`
+- [x] The `http` data source sends its request once, with 30 seconds for it, and has no
+      block to say otherwise. Terraform gives it `retry` and `request_timeout_ms`. It now
+      takes the retry settings of `provider "http"`, with their names and defaults
 - [ ] The `http` data source trusts only the CAs Node and the system trust, and those
       named in NODE_EXTRA_CA_CERTS, and shows no client certificate. Terraform gives it
       `ca_cert_pem`, and `client_cert_pem` with `client_key_pem`

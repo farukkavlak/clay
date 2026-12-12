@@ -1,16 +1,20 @@
+import { RETRY_NAMES } from '@clay/http';
 import type { DataSourceHandler, ProviderKit, Schema } from '@clay/provider';
 
-import { Client, isSuccess, textIn, urlOf } from './Client';
+import { Answer, Client, isSuccess, textIn, triedOf, urlOf } from './Client';
 import { checkHeader } from './headers';
+import { retryIn } from './retrySettings';
 
 const METHODS = new Set(['GET', 'HEAD', 'POST']);
 
 const URL_SETTING = 'http "url"';
 
-function refused(method: string, url: URL, status: number, location: string | undefined): Error {
+const named = (name: string) => `http "${name}"`;
+
+function refused(method: string, url: URL, { status, headers: { location }, tries }: Answer): Error {
   const redirect = status >= 300 && status < 400 ? `${location ? ` to ${location}` : ''}; Clay follows no redirect, so "url" must name where the server answers` : '';
 
-  return new Error(`${method} ${url.href} answered ${status}${redirect}`);
+  return new Error(`${method} ${url.href} answered ${status}${triedOf(tries)}${redirect}`);
 }
 
 /** Reads what an address answers; an answer outside 2xx fails the read, so a page of errors never stands for the value. */
@@ -31,12 +35,15 @@ export class HttpDataSource implements DataSourceHandler {
       status_code: { type: types.number, computed: true },
       response_body: { type: types.string, computed: true },
       response_headers: { type: types.map(types.string), computed: true },
+      ...Object.fromEntries(RETRY_NAMES.map((name) => [name, { type: types.number }])),
     };
   }
 
-  async validate({ url, method, request_headers: headers }: Record<string, unknown>): Promise<void> {
+  async validate(inputs: Record<string, unknown>): Promise<void> {
     const { kit } = this;
+    const { url, method, request_headers: headers } = inputs;
     if (typeof url === 'string') urlOf(kit, url, 'url', URL_SETTING);
+    retryIn(kit, inputs, named);
     if (typeof method === 'string' && !METHODS.has(method)) throw new kit.Refusal(`http "method" is ${JSON.stringify(method)}; it takes GET, HEAD or POST`, { quotes: ['method'] });
     if (headers !== null && typeof headers === 'object' && !kit.isUnknown(headers))
       for (const [name, value] of Object.entries(headers)) checkHeader(kit, name, value, 'request_headers', 'http "request_headers"');
@@ -48,8 +55,9 @@ export class HttpDataSource implements DataSourceHandler {
     const headers = (inputs.request_headers as Record<string, string> | null | undefined) ?? {};
     const body = (inputs.request_body as string | null | undefined) ?? undefined;
 
-    const reply = await this.client.send(url, { method, headers, body });
-    if (!isSuccess(reply.status)) throw refused(method, url, reply.status, reply.headers.location);
+    // A POST is tried again only after a 429, as the server may have acted on the first.
+    const reply = await this.client.send(url, { method, headers, body }, { retry: retryIn(this.kit, inputs, named), repeatable: method !== 'POST' });
+    if (!isSuccess(reply.status)) throw refused(method, url, reply);
 
     return { status_code: this.kit.ExactNumber.parse(String(reply.status)), response_body: textIn(reply.body), response_headers: reply.headers };
   }

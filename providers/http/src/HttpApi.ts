@@ -12,6 +12,8 @@ import { checkTls, tlsIn, TlsSettings } from './tls';
 
 const URL_SETTING = 'provider "http" "url"';
 
+const named = (name: string) => `provider "http" "${name}"`;
+
 /** Paths are joined to it, so it takes no query or fragment. */
 function baseOf(kit: ProviderKit, text: string): URL {
   const url = urlOf(kit, text, 'url', URL_SETTING);
@@ -37,7 +39,7 @@ export class HttpApi implements Api {
     private readonly client: Client
   ) {
     this.tokens = new Tokens(client);
-    this.retries = retryIn(kit, {});
+    this.retries = retryIn(kit, {}, named);
     this.settings = tlsIn(kit, {});
   }
 
@@ -63,7 +65,7 @@ export class HttpApi implements Api {
 
   check(config: Record<string, unknown>): void {
     if (typeof config.url === 'string') baseOf(this.kit, config.url);
-    retryIn(this.kit, config);
+    retryIn(this.kit, config, named);
     credentialsIn(this.kit, config);
     oauthIn(this.kit, config);
     checkTls(this.kit, config);
@@ -71,7 +73,7 @@ export class HttpApi implements Api {
 
   configure(config: Record<string, unknown>): void {
     const { url } = config;
-    this.retries = retryIn(this.kit, config);
+    this.retries = retryIn(this.kit, config, named);
     this.given = credentialsIn(this.kit, config);
     this.oauth = oauthIn(this.kit, config);
     this.settings = tlsIn(this.kit, config);

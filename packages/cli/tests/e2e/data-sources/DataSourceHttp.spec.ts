@@ -14,10 +14,10 @@ describe('an http data source, from the package that comes with Clay', () => {
   let dir: string;
   let server: AnsweringServer;
 
-  const configure = (url: string) =>
+  const configure = (url: string, settings = '') =>
     fs.writeFile(
       path.join(dir, 'main.clay'),
-      `${USE}data "http" "greeting" {\n  url = "${url}"\n}\noutput "body" {\n  value = data.http.greeting.response_body\n}\noutput "status" {\n  value = data.http.greeting.status_code\n}\n`
+      `${USE}data "http" "greeting" {\n  url = "${url}"\n${settings}}\noutput "body" {\n  value = data.http.greeting.response_body\n}\noutput "status" {\n  value = data.http.greeting.status_code\n}\n`
     );
 
   const refusal = async (...args: string[]): Promise<string> => {
@@ -50,6 +50,17 @@ describe('an http data source, from the package that comes with Clay', () => {
     expect(applied).toContain('body = "hello"');
     expect(applied).toContain('status = 200');
     expect(server.asked).toMatchObject([{ method: 'GET', path: '/greeting' }]);
+  });
+
+  it('tries a read again as its retry settings say', async () => {
+    server.answers('/greeting', { status: 503, afterwards: () => server.answers('/greeting', { body: 'hello' }) });
+    await configure(`${server.url}/greeting`, '  retry_max      = 1\n  retry_wait_min = 0\n  retry_wait_max = 0\n');
+    await clayOutput(dir, 'init');
+
+    const applied = await clayOutput(dir, 'apply', '--yes');
+
+    expect(applied).toContain('body = "hello"');
+    expect(server.asked).toHaveLength(2);
   });
 
   it('stops the plan where the address answers outside 2xx', async () => {
