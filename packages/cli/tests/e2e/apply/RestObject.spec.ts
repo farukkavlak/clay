@@ -272,7 +272,18 @@ describe('a rest_object, from the package that comes with Clay', () => {
     const { stdout, stderr } = await failure('apply', '--yes');
 
     expect(server.asked.map(({ path: at }) => at)).toEqual(['/things?api_key=s3cret', '/things/7?api_key=s3cret']);
-    expect(stderr).toContain(`GET ${server.url}/things/7 answered 503`);
+    expect(stderr).toContain('rest_object failed to create; a value given to it is sensitive, so the reason is not shown');
+    expect(`${stdout}${stderr}`).not.toContain('s3cret');
+  });
+
+  it('prints no sensitive address of the provider block where a request fails', async () => {
+    const base = `variable "base" {\n  default   = "${server.url}/s3cret-tenant"\n  sensitive = true\n}\n`;
+    await configure(`${base}provider "http" {\n  url       = var.base\n  retry_max = 0\n}\n${THING}`);
+    await clayOutput(dir, 'init');
+
+    const { stdout, stderr } = await failure('apply', '--yes');
+
+    expect(stderr).toContain('rest_object failed to create; a value given to it is sensitive, so the reason is not shown');
     expect(`${stdout}${stderr}`).not.toContain('s3cret');
   });
 

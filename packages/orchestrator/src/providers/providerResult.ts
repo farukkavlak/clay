@@ -256,10 +256,13 @@ function textsIn(value: unknown): string[] {
 const sensitiveTexts = ({ sensitive, values }: Sent): string[] =>
   values.flatMap((given) => sensitive.flatMap(([name]) => (typeof name === 'string' && Object.hasOwn(given, name) ? textsIn(given[name]) : [])));
 
+/** Which list of a refusal names the settings sent: a call's own, or those of the provider's block. */
+export type Whose = 'quotes' | 'quotesConfig';
+
 /** The names a refusal quotes the values of; undefined where they cannot be read, as reading them runs the provider's code. */
-function quotesOf(refusal: Refusal): string[] | undefined {
+function namesIn(refusal: Refusal, whose: Whose): string[] | undefined {
   try {
-    const quotes: unknown = refusal.quotes;
+    const quotes: unknown = refusal[whose];
     if (!Array.isArray(quotes)) return undefined;
 
     const names: unknown[] = [...quotes];
@@ -273,18 +276,29 @@ function quotesOf(refusal: Refusal): string[] | undefined {
 const sendsSensitiveIn = (sent: readonly Sent[], names: readonly string[]): boolean =>
   sent.some(({ sensitive, values }) => holdsValue({ sensitive: sensitive.filter(([name]) => typeof name === 'string' && names.includes(name)), values }));
 
-/**
- * A provider's word on which values its reason quotes is taken where none of them is sensitive, and the reason holds none of the sensitive
- * values sent. Each part is read once, as reading it runs the provider's code, and what is shown is the text checked.
- */
-function plainReason(error: unknown, sent: readonly Sent[]): string | undefined {
+/** A refusal, each part read once, as reading it runs the provider's code; undefined where a list cannot be read. */
+function refusalIn(error: unknown): Refusal | undefined {
   if (!(error instanceof Refusal)) return undefined;
 
-  const quotes = quotesOf(error);
-  if (quotes === undefined || sendsSensitiveIn(sent, quotes)) return undefined;
+  const quotes = namesIn(error, 'quotes');
+  const quotesConfig = namesIn(error, 'quotesConfig');
+  if (quotes === undefined || quotesConfig === undefined) return undefined;
 
-  const reason = readable(() => error.message);
-  return sent.flatMap((part) => sensitiveTexts(part)).some((text) => reason.includes(text)) ? undefined : reason;
+  return new Refusal(
+    readable(() => error.message),
+    { quotes, quotesConfig }
+  );
+}
+
+/**
+ * A provider's word on which values its reason quotes is taken where none of them is sensitive, and the reason holds none of the sensitive
+ * values sent. What is shown is the text checked, with the lists, so a check of other values sent can read them.
+ */
+function plainReason(error: unknown, sent: readonly Sent[], whose: Whose): Refusal | undefined {
+  const refusal = refusalIn(error);
+  if (refusal === undefined || sendsSensitiveIn(sent, refusal[whose])) return undefined;
+
+  return sent.flatMap((part) => sensitiveTexts(part)).some((text) => refusal.message.includes(text)) ? undefined : refusal;
 }
 
 /** Why a call failed, left out as a value given to it is sensitive; the message says which call. */
@@ -297,15 +311,14 @@ export class HiddenReason extends Error {
 
 /**
  * A provider words what it throws itself, a string too, and may quote what it was given, so with a sensitive value sent none of it is
- * shown, but a reason the provider says quotes none of them.
+ * shown, but a reason the provider says quotes none of them. `whose` is the list of the reason that names the settings `sent` holds.
  */
-export async function hidingReason<T>(type: string, sent: readonly Sent[], ask: () => Promise<T>, doing = 'on its configuration'): Promise<T> {
+export async function hidingReason<T>(type: string, sent: readonly Sent[], ask: () => Promise<T>, doing = 'on its configuration', whose: Whose = 'quotes'): Promise<T> {
   try {
     return await ask();
   } catch (error) {
     if (!sendsSensitive(sent)) throw error;
 
-    const reason = plainReason(error, sent);
-    throw reason === undefined ? new HiddenReason(type, doing) : new Refusal(reason);
+    throw plainReason(error, sent, whose) ?? new HiddenReason(type, doing);
   }
 }

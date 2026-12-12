@@ -31,7 +31,9 @@ describe('a reason a provider gives', () => {
   it('is shown where the settings it quotes the values of are not sensitive', async () => {
     const sent: Sent = { sensitive: [['password']], values: [{ password: 's3cret', retry_max: 99 }] };
 
-    await expect(hidingReason('provider "x"', [sent], failing(new Refusal('"retry_max" is 99', { quotes: ['retry_max'] })))).rejects.toThrow(new Refusal('"retry_max" is 99'));
+    await expect(hidingReason('provider "x"', [sent], failing(new Refusal('"retry_max" is 99', { quotes: ['retry_max'] })))).rejects.toThrow(
+      new Refusal('"retry_max" is 99', { quotes: ['retry_max'] })
+    );
   });
 
   it('is hidden where a setting it quotes the value of is sent sensitive', async () => {
@@ -43,7 +45,9 @@ describe('a reason a provider gives', () => {
   it('is shown where a setting it quotes is marked sensitive and not set', async () => {
     const sent: Sent = { sensitive: [['url'], ['password']], values: [{ url: null, password: 's3cret' }] };
 
-    await expect(hidingReason('provider "x"', [sent], failing(new Refusal('"url" is not set', { quotes: ['url'] })))).rejects.toThrow(new Refusal('"url" is not set'));
+    await expect(hidingReason('provider "x"', [sent], failing(new Refusal('"url" is not set', { quotes: ['url'] })))).rejects.toThrow(
+      new Refusal('"url" is not set', { quotes: ['url'] })
+    );
   });
 
   it.each([
@@ -97,6 +101,49 @@ describe('a reason a provider gives', () => {
     const plain: Sent = { sensitive: [], values: [{}] };
 
     await expect(hidingReason('provider "x"', [plain, SECRET], failing(new Refusal('password s3cret is wrong')))).rejects.toThrow(HIDDEN);
+  });
+
+  it.each([
+    [
+      'cannot be read',
+      {
+        get: () => {
+          throw new Error('s3cret');
+        },
+      },
+    ],
+    ['are no list of names', { value: 'url' }],
+  ])('is hidden where the settings of the provider block it quotes %s', async (_title, quotesConfig) => {
+    const odd = new Refusal('"retry_max" is 99');
+    Object.defineProperty(odd, 'quotesConfig', quotesConfig);
+
+    await expect(hidingReason('provider "x"', [SECRET], failing(odd))).rejects.toThrow(HIDDEN);
+  });
+
+  it('is shown with the settings it quotes, so a check of the other list can read them', async () => {
+    const error = new Refusal('"path" is "/a" at https://api', { quotes: ['path'], quotesConfig: ['url'] });
+
+    await expect(hidingReason('provider "x"', [SECRET], failing(error))).rejects.toThrow(new Refusal('"path" is "/a" at https://api', { quotes: ['path'], quotesConfig: ['url'] }));
+  });
+
+  describe('of the provider block, checked by the settings of the block it quotes', () => {
+    const BLOCK: Sent = { sensitive: [['url']], values: [{ url: 'https://tenant.example' }] };
+    const hiding = (error: Error) => hidingReason('rest_object', [BLOCK], failing(error), 'to create', 'quotesConfig');
+    const HIDDEN_CREATE = 'rest_object failed to create; a value given to it is sensitive, so the reason is not shown';
+
+    it('is shown where it quotes no sensitive setting of the block, whatever it quotes of the call', async () => {
+      const error = new Refusal('"path" is "/url"', { quotes: ['url', 'path'] });
+
+      await expect(hiding(error)).rejects.toThrow(new Refusal('"path" is "/url"', { quotes: ['url', 'path'] }));
+    });
+
+    it('is hidden where it quotes a sensitive setting of the block', async () => {
+      await expect(hiding(new Refusal('POST /things answered 404', { quotesConfig: ['url'] }))).rejects.toThrow(HIDDEN_CREATE);
+    });
+
+    it('is hidden where it holds a sensitive value of the block', async () => {
+      await expect(hiding(new Refusal('POST https://tenant.example/things answered 404'))).rejects.toThrow(HIDDEN_CREATE);
+    });
   });
 
   it('is shown where an empty sensitive value is sent, which every reason holds', async () => {

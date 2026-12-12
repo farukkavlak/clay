@@ -8,6 +8,7 @@ import { tryAt, withPlace } from '../place';
 import { conformed, nameProblem, namesOf, writtenAt } from '../values/conformValues';
 import { marksOf } from '../values/schemaMarks';
 import { plainOf, Value } from '../values/Value';
+import { ConfigHiding } from './ConfigHiding';
 import { hidingReason } from './providerResult';
 import { Limit } from './Limit';
 import { ProviderRegistry } from './ProviderRegistry';
@@ -50,7 +51,7 @@ export class ProviderInstances {
     const provider = this.registry.create(name);
     await this.ask(name, written, { config, sensitive }, async () => provider.configure?.(config), 'to configure');
 
-    this.configured.set(providerKey(name, written?.block.alias?.value), provider);
+    this.configured.set(providerKey(name, written?.block.alias?.value), new ConfigHiding(provider, { sensitive, values: [config] }));
   }
 
   /** What the block sets, held to the provider's schema for it and to its own check; a check configures nothing, since a value may not be known yet. */

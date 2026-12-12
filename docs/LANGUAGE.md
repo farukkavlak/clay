@@ -354,11 +354,13 @@ provider says when a call fails is not shown where a value given to it is sensit
 that it failed: `command_exec failed to create; a value given to it is sensitive, so the
 reason is not shown`. That holds for every call, from validate and plan to create, update,
 destroy, read and identify, since a provider may quote what it was given, as `exec` quotes
-the whole command. Only a value the provider is sent counts: an attribute its schema marks
-sensitive hides nothing while it is unset, null or not known yet. A reason the provider
-says quotes no sensitive setting, and that holds no sensitive value, is shown: `provider "http" "retry_max" is 101; it takes
-0 to 100 tries` beside a sensitive `client_key_pem`, but not where `retry_max` itself
-comes from a sensitive variable.
+the whole command. A call on a resource or a data source counts the values of its
+`provider` block too, as a request to an API quotes the block's `url`. Only a value the
+provider is sent counts: an attribute its schema marks sensitive hides nothing while it is
+unset, null or not known yet. A reason the provider says quotes no sensitive setting, and
+that holds no sensitive value, is shown: `provider "http" "retry_max" is 101; it takes 0
+to 100 tries` beside a sensitive `client_key_pem`, but not where `retry_max` itself comes
+from a sensitive variable.
 
 A data source given a sensitive value gives it back sensitive at the same parts,
 `data.local_file.f.path` for a sensitive `path`. A value a provider works out from a

@@ -1296,8 +1296,17 @@ and one with an `alias` a second instance.
       failed TLS handshake, said only that its reason is hidden wherever a sensitive value
       was sent, as a token in `request_headers`, though the reason quotes only `method` and
       `url`. The read throws a `Refusal` now, which quotes those two
+- [x] A sensitive value of a `provider` block was printed in what a call on its resources
+      or data sources said: with `url = var.base`, `var.base` sensitive, a failed create
+      printed `POST https://api/s3cret-tenant/things got no answer`. Clay counted only the
+      values of the call itself. Now it counts the block's too, and a `Refusal` names the
+      settings of the block it quotes in `quotesConfig`
+- [ ] An import prints a sensitive value of the resource it imports to. With
+      `path = var.p` and `var.p` sensitive, an import of the id `..` says it names no
+      single object in `/s3cret-things`. Clay does not count what it sends `importResource`
 - [ ] `rest_object` and its token request fail with a reason Clay hides wherever a
-      sensitive value is sent, as a key in `data`, though most quote only the path
+      sensitive value is sent, as a key in `data` or a `password` of its block, though
+      most quote only the path and the block's `url`
 - [ ] `local_file`, the resource and the data source, `command_exec` and `local-exec` fail
       with a reason Clay hides wherever a sensitive value is sent, though most name only a
       path or an exit code
