@@ -130,10 +130,10 @@ describe('a module called with count = 0', () => {
     ['a resource the provider refuses', 'resource "local_file" "f" {\n  path    = ""\n  content = "x"\n}', 'resource "local_file"', 'local_file "path" must not be empty'],
     ['a data source the provider refuses', 'data "local_file" "f" {\n  path = ""\n}', 'data "local_file"', 'local_file "path" must not be empty'],
     [
-      'a resource the provider refuses, where a sensitive value is given',
+      'an empty path given sensitive, saying why',
       'resource "local_file" "f" {\n  path    = sensitive("")\n  content = "x"\n}',
       'resource "local_file"',
-      'local_file failed on its configuration; a value given to it is sensitive, so the reason is not shown',
+      'local_file "path" must not be empty',
     ],
     ["a rule's condition that is no boolean", rule('var.p + 1', '"x"'), 'var.p + 1', "A validation's condition takes a boolean, not a number"],
     ["a rule's message that is no string", rule('var.p > 0', '5'), '5\n', "A validation's error_message is a string, not a number"],
