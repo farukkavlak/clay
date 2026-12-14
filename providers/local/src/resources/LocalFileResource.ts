@@ -2,8 +2,20 @@ import type { CreateRequest, Identity, PlannedChange, PlanRequest, ProviderKit, 
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+import { quoting } from '../failing';
 import { missing } from '../missing';
 import { idOf } from './idOf';
+
+/** What `work` gives, or `null` where the file is not there. */
+async function orNull<T>(work: Promise<T>): Promise<T | null> {
+  try {
+    return await work;
+  } catch (error) {
+    if (missing(error)) return null;
+
+    throw error;
+  }
+}
 
 /** One case for names a file system that ignores case takes for one: `ß` and `SS` to `ss`. Unicode folds `ı` only in Turkish. */
 function folded(name: string): string {
@@ -121,6 +133,9 @@ async function keepingTheFile(change: PlannedChange, prior: Record<string, unkno
   return { ...change, replace: change.replace.filter(([name]) => name !== 'path') };
 }
 
+/** What the system says of the file quotes its path, which the id is too; none of it quotes the content. */
+const QUOTES = ['path', 'id'];
+
 export class LocalFileResource implements ResourceHandler {
   private readonly caseOf = askedOnce();
 
@@ -133,7 +148,7 @@ export class LocalFileResource implements ResourceHandler {
     return path.resolve(this.root, file);
   }
 
-  private readonly keyOf: KeyOf = async (file) => await inOneCase(await onDisk(this.at(file)), this.caseOf);
+  private readonly keyOf: KeyOf = async (file) => await quoting(this.kit, QUOTES, async () => await inOneCase(await onDisk(this.at(file)), this.caseOf));
 
   async getSchema(): Promise<Schema> {
     const { types } = this.kit;
@@ -159,47 +174,43 @@ export class LocalFileResource implements ResourceHandler {
   }
 
   async read(prior: Record<string, unknown>): Promise<Record<string, unknown> | null> {
-    try {
-      return { ...prior, content: await fs.readFile(this.at(idOf(prior)), 'utf8') };
-    } catch (error) {
-      if (missing(error)) return null;
+    const file = this.at(idOf(this.kit, prior));
+    const content = await quoting(this.kit, QUOTES, () => orNull(fs.readFile(file, 'utf8')));
 
-      throw error;
-    }
+    return content === null ? null : { ...prior, content };
   }
 
   async create({ planned }: CreateRequest): Promise<Record<string, unknown>> {
     const filePath = planned.path as string;
     const file = this.at(filePath);
 
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(file, planned.content as string, 'utf8');
+    await quoting(this.kit, QUOTES, async () => {
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, planned.content as string, 'utf8');
+    });
 
     return { ...planned, id: filePath };
   }
 
   async update({ prior, planned }: UpdateRequest): Promise<Record<string, unknown>> {
-    await fs.writeFile(this.at(idOf(prior)), planned.content as string, 'utf8');
+    const file = this.at(idOf(this.kit, prior));
+    await quoting(this.kit, QUOTES, () => fs.writeFile(file, planned.content as string, 'utf8'));
 
     return planned;
   }
 
   async delete(prior: Record<string, unknown>): Promise<void> {
+    const file = this.at(idOf(this.kit, prior));
     // A file already removed by hand counts as deleted.
-    await fs.unlink(this.at(idOf(prior))).catch((error: unknown) => {
-      if (!missing(error)) throw error;
-    });
+    await quoting(this.kit, QUOTES, () => orNull(fs.unlink(file)));
   }
 
   async importResource(id: string): Promise<Record<string, unknown> | null> {
     const file = this.at(id);
-    const entry = await fs.stat(file).catch((error: unknown) => {
-      if (missing(error)) return null;
-
-      throw error;
-    });
+    // The id is the import block's, which is never sensitive, and no setting of the resource.
+    const entry = await quoting(this.kit, [], () => orNull(fs.stat(file)));
     if (entry === null) return null;
-    if (!entry.isFile()) throw new Error(`${file} is not a file`);
+    if (!entry.isFile()) throw new this.kit.Refusal(`${file} is not a file`);
 
     return { id, path: id };
   }
@@ -208,8 +219,10 @@ export class LocalFileResource implements ResourceHandler {
   async identify(values: Record<string, unknown>): Promise<Identity | undefined> {
     const file = typeof values.id === 'string' ? values.id : values.path;
     if (typeof file !== 'string') return undefined;
-    const name = await onDisk(this.at(file));
 
-    return { key: `file ${await inOneCase(name, this.caseOf)}`, name: `the file ${name}` };
+    return await quoting(this.kit, QUOTES, async () => {
+      const name = await onDisk(this.at(file));
+      return { key: `file ${await inOneCase(name, this.caseOf)}`, name: `the file ${name}` };
+    });
   }
 }

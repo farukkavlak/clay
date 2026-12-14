@@ -351,7 +351,7 @@ parts change: `content: will be marked sensitive`.
 
 An error about a resource names a sensitive attribute and quotes neither value. What a
 provider says when a call fails is not shown where a value given to it is sensitive, only
-that it failed: `command_exec failed to create; a value given to it is sensitive, so the
+that it failed: `rest_object failed to create; a value given to it is sensitive, so the
 reason is not shown`. That holds for every call, from validate and plan to create, update,
 destroy, read and identify, since a provider may quote what it was given, as `exec` quotes
 the whole command. A call on a resource or a data source counts the values of its
@@ -361,7 +361,8 @@ unset, null or not known yet. A reason the provider says quotes no sensitive set
 that holds no sensitive value, is shown: `provider "http" "retry_max" is 101; it takes 0
 to 100 tries` beside a sensitive `client_key_pem`, but not where `retry_max` itself comes
 from a sensitive variable. Where Clay may not show a reason whole, it shows the shorter one
-the provider gives with it, if that one passes the same check.
+the provider gives with it, if that one passes the same check: a `command_exec` whose
+`command` is sensitive fails with `the command exited with 1`, and not with what it printed.
 
 A data source given a sensitive value gives it back sensitive at the same parts,
 `data.local_file.f.path` for a sensitive `path`. A value a provider works out from a
@@ -465,7 +466,8 @@ Apply prints the command, then each line it prints on stdout and stderr as it co
 `null_resource.n (local-exec): hello`. Lines from stdout and stderr keep their order within
 each stream, not between the two. `quiet = true` leaves out the command, and still prints
 its lines. Where a value given to the command is sensitive, apply prints one line that says
-so in place of all of them, and the error does not say why it failed.
+so in place of all of them, and where it fails the error says only how it ended: `the
+command exited with 1`.
 
 `validate` refuses a type no provisioner has, an argument it does not take, and a
 `command` that is missing, null, empty or not a string, an empty `working_dir`, and an

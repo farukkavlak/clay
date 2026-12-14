@@ -69,12 +69,12 @@ describe('LocalExecProvisioner', () => {
   it('fails with the code it exits with, and not the command, after giving what it printed', async () => {
     const lines: string[] = [];
 
-    await expect(provisioner.run({ command: 'echo s3cr3t; exit 3', quiet: true }, (line) => lines.push(line))).rejects.toThrow(/^the command exited with 3$/);
+    await expect(provisioner.run({ command: 'echo s3cr3t; exit 3', quiet: true }, (line) => lines.push(line))).rejects.toThrow(new Refusal('the command exited with 3'));
     expect(lines).toEqual(['s3cr3t']);
   });
 
   it('fails with the signal that stopped it', async () => {
-    await expect(printed({ command: 'kill -TERM $$' })).rejects.toThrow(/^the command was stopped by SIGTERM$/);
+    await expect(printed({ command: 'kill -TERM $$' })).rejects.toThrow(new Refusal('the command was stopped by SIGTERM'));
   });
 
   it('runs in the root, or in working_dir read from there', async () => {
@@ -95,9 +95,13 @@ describe('LocalExecProvisioner', () => {
     const lines: string[] = [];
 
     await expect(provisioner.run({ command: 'echo ran', working_dir: missing }, (line) => lines.push(line))).rejects.toThrow(
-      `working_dir ${JSON.stringify(missing)} is not a directory`
+      new Refusal(`working_dir ${JSON.stringify(missing)} is not a directory`, { quotes: ['working_dir'] })
     );
     expect(lines).toEqual([]);
+  });
+
+  it('fails as the system says where the command cannot be started, quoting none of it', async () => {
+    await expect(printed({ command: 'x'.repeat(3_000_000), quiet: true })).rejects.toThrow(new Refusal('spawn E2BIG'));
   });
 
   it('runs with the variables given set over its own environment, and leaves one given null as it is', async () => {

@@ -12,6 +12,12 @@ import { LocalFileResource } from '../src/resources/LocalFileResource';
 import { NullResource } from '../src/resources/NullResource';
 import { RandomStringResource } from '../src/resources/RandomStringResource';
 
+/** What a message about the file of a local_file quotes. */
+const FILE = { quotes: ['path', 'id'] };
+
+/** A Refusal about the file, with what the system says, which is not worded alike on each. */
+const refusalOf = (message: RegExp) => ({ name: 'Refusal', message: expect.stringMatching(message) as string, ...FILE });
+
 /** None of these creates fails after it made its object. */
 const made = () => {};
 
@@ -154,7 +160,7 @@ describe('LocalProvider', () => {
 
     it('still fails when the file cannot be removed for another reason', async () => {
       // A directory is not a file, so unlink refuses it with something other than ENOENT.
-      await expect(provider.delete('local_file', { id: tmpDir })).rejects.toThrow();
+      await expect(provider.delete('local_file', { id: tmpDir })).rejects.toMatchObject(refusalOf(/^E\w+: .*, unlink '.*'$/));
     });
   });
 
@@ -164,7 +170,7 @@ describe('LocalProvider', () => {
       ['update', () => provider.update('local_file', { prior: { path: 'a.txt', content: '' }, config: { path: 'a.txt', content: 'x' }, planned: { path: 'a.txt', content: 'x' } })],
       ['delete', () => provider.delete('local_file', { path: 'a.txt', content: '' })],
     ])('is refused on a %s, since there is nothing to find it by', async (_, call) => {
-      await expect(call()).rejects.toThrow('the resource holds no id to find it by');
+      await expect(call()).rejects.toThrow(new kit.Refusal('the resource holds no id to find it by'));
     });
   });
 
@@ -346,7 +352,7 @@ describe('LocalProvider', () => {
 
     // A directory exists but is not a file, so the read fails with something other than ENOENT.
     it('still fails as the system says when the file cannot be read for another reason', async () => {
-      await expect(provider.read('local_file', { id: tmpDir, path: tmpDir, content: '' })).rejects.toMatchObject({ code: 'EISDIR' });
+      await expect(provider.read('local_file', { id: tmpDir, path: tmpDir, content: '' })).rejects.toThrow(new kit.Refusal('EISDIR: illegal operation on a directory, read', FILE));
     });
 
     // These exist only in state, so a read returns them as applied.
@@ -393,14 +399,16 @@ describe('LocalProvider', () => {
       const shut = path.join(tmpDir, 'shut');
       await fs.mkdir(shut, { mode: 0o000 });
       try {
-        await expect(provider.importResource('local_file', path.join(shut, 'a.txt'), {})).rejects.toMatchObject({ code: 'EACCES' });
+        await expect(provider.importResource('local_file', path.join(shut, 'a.txt'), {})).rejects.toThrow(
+          new kit.Refusal(`EACCES: permission denied, stat '${path.join(shut, 'a.txt')}'`)
+        );
       } finally {
         await fs.chmod(shut, 0o700);
       }
     });
 
     it('refuses a directory, which is not a file', async () => {
-      await expect(provider.importResource('local_file', tmpDir, {})).rejects.toThrow(`${tmpDir} is not a file`);
+      await expect(provider.importResource('local_file', tmpDir, {})).rejects.toThrow(new kit.Refusal(`${tmpDir} is not a file`));
     });
 
     it('lists local_file alone as importable, since the others exist only in state', () => {
@@ -460,15 +468,16 @@ describe('LocalProvider', () => {
     it('refuses a file that is not there', async () => {
       const filePath = path.join(tmpDir, 'missing.txt');
 
-      await expect(provider.readDataSource('local_file', { path: filePath })).rejects.toMatchObject({
-        message: `local_file cannot read "${filePath}": there is no such file`,
-        cause: { code: 'ENOENT' },
-      });
+      await expect(provider.readDataSource('local_file', { path: filePath })).rejects.toThrow(
+        new kit.Refusal(`local_file cannot read "${filePath}": there is no such file`, { quotes: ['path'] })
+      );
     });
 
     // A directory exists but is not a file, so the read fails with something other than ENOENT.
     it('still fails as the system says when the file cannot be read for another reason', async () => {
-      await expect(provider.readDataSource('local_file', { path: tmpDir })).rejects.toMatchObject({ code: 'EISDIR' });
+      await expect(provider.readDataSource('local_file', { path: tmpDir })).rejects.toThrow(
+        new kit.Refusal('EISDIR: illegal operation on a directory, read', { quotes: ['path'] })
+      );
     });
 
     it.each([
@@ -599,12 +608,23 @@ describe('LocalProvider', () => {
       const cwd = path.join(tmpDir, name);
       const ran = path.join(tmpDir, 'ran');
 
-      await expect(create('command_exec', { command: `touch '${ran}'`, cwd })).rejects.toThrow(`cwd ${JSON.stringify(cwd)} is not a directory`);
+      await expect(create('command_exec', { command: `touch '${ran}'`, cwd })).rejects.toThrow(
+        new kit.Refusal(`cwd ${JSON.stringify(cwd)} is not a directory`, { quotes: ['cwd'] })
+      );
       await expect(fs.access(ran)).rejects.toMatchObject({ code: 'ENOENT' });
     });
 
-    it('should fail if command fails', async () => {
-      await expect(create('command_exec', { command: 'exit 1' })).rejects.toThrow();
+    it.each([
+      ['its code', 'echo why >&2; exit 3', 'the command exited with 3', 'why\n'],
+      ['the signal that stopped it', 'kill -TERM $$', 'the command was stopped by SIGTERM', ''],
+    ])('fails with the command and what it printed, and for short with %s', async (_title, command, short, printed) => {
+      await expect(create('command_exec', { command })).rejects.toThrow(
+        new kit.Refusal(`Command failed: ${command}\n${printed}`, { quotes: ['command', 'cwd'], shorter: new kit.Refusal(short) })
+      );
+    });
+
+    it('fails where the command prints more than Clay keeps, quoting none of it', async () => {
+      await expect(create('command_exec', { command: 'yes | head -c 3000000' })).rejects.toThrow(new kit.Refusal('stdout maxBuffer length exceeded'));
     });
 
     it('should not delete (no-op)', async () => {
@@ -772,7 +792,7 @@ describe('LocalProvider', () => {
       it('fails on a path the disk cannot follow', async () => {
         await fs.symlink('loop', path.join(real, 'loop'));
 
-        await expect(provider.identify('local_file', { path: path.join(real, 'loop', 'f.txt') })).rejects.toThrow('ELOOP');
+        await expect(provider.identify('local_file', { path: path.join(real, 'loop', 'f.txt') })).rejects.toMatchObject(refusalOf(/^ELOOP: /));
       });
 
       it('plans a path in another case to a file removed by hand as an update, where the file system ignores case', async (context) => {

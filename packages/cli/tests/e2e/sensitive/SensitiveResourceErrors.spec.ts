@@ -461,10 +461,21 @@ describe('an error about a resource, given a sensitive value', () => {
       expect(await planFails(run)).toContain('label "bad" is refused');
     });
 
-    it('hides the command of a command_exec that fails', async () => {
+    it('shows why a local_file with a sensitive content cannot be written, and hides it where the path is sensitive', async () => {
+      await fs.writeFile(path.join(dir, 'hunter2'), '', 'utf8');
+
+      const shown = await failureOf(`${MODULE}resource "local_file" "f" {\n path = "main.clay/a.txt"\n content = module.db.secret\n}`);
+      const hiding = await failureOf(`${MODULE}resource "local_file" "f" {\n path = "\${module.db.secret}/a.txt"\n content = "x"\n}`);
+
+      expect(shown.join('\n')).toContain(path.join(dir, 'main.clay'));
+      expect(hiding.join('\n')).toContain(`local_file ${hidden('to create')}`);
+      expect(hiding.join('\n')).not.toContain('hunter2');
+    });
+
+    it('shows how the command of a command_exec ended, and not the command', async () => {
       const failures = await failureOf(`${MODULE}resource "command_exec" "c" { command = "false \${module.db.secret}" }`);
 
-      expect(failures.join('\n')).toContain(`command_exec ${hidden('to create')}`);
+      expect(failures.join('\n')).toContain('the command exited with 1');
       expect(failures.join('\n')).not.toContain('hunter2');
     });
   });

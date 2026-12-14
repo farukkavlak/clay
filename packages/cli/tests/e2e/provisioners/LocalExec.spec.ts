@@ -208,7 +208,7 @@ describe('a local-exec provisioner', () => {
     await expect(read('log.txt')).rejects.toThrow('ENOENT');
   });
 
-  it('does not show why one with on_failure = continue failed when a value given to it is sensitive', async () => {
+  it('shows how one with on_failure = continue ended, and not its sensitive command', async () => {
     await write(
       'variable "token" {\n  default   = "s3cr3t-token"\n  sensitive = true\n}\n' +
         'resource "null_resource" "n" {\n  provisioner "local-exec" {\n    command    = "false ${var.token}"\n    on_failure = continue\n  }\n}\n'
@@ -216,9 +216,7 @@ describe('a local-exec provisioner', () => {
 
     const stdout = await clayIn('apply', '--yes');
 
-    expect(stdout).toContain(
-      '  null_resource.n (local-exec): local-exec failed to run; a value given to it is sensitive, so the reason is not shown, and the apply goes on as on_failure = continue says\n'
-    );
+    expect(stdout).toContain('  null_resource.n (local-exec): local-exec failed: the command exited with 1, and the apply goes on as on_failure = continue says\n');
     expect(stdout).not.toContain('s3cr3t-token');
   });
 
@@ -270,7 +268,7 @@ describe('a local-exec provisioner', () => {
     expect(after.resources['null_resource.n'].attributes.id).not.toBe(before.resources['null_resource.n'].attributes.id);
   });
 
-  it('does not show why it failed when a value given to it is sensitive', async () => {
+  it('shows how it ended, and not its sensitive command', async () => {
     await write(
       'variable "token" {\n  default   = "s3cr3t-token"\n  sensitive = true\n}\n' +
         'resource "null_resource" "n" {\n  provisioner "local-exec" {\n    command = "false ${var.token}"\n  }\n}\n'
@@ -278,7 +276,7 @@ describe('a local-exec provisioner', () => {
 
     const { stderr } = await failure('apply', '--yes');
 
-    expect(stderr).toContain('local-exec failed to run; a value given to it is sensitive, so the reason is not shown');
+    expect(stderr).toContain('local-exec failed: the command exited with 1');
     expect(stderr).not.toContain('s3cr3t-token');
   });
 
@@ -386,7 +384,7 @@ describe('a local-exec provisioner', () => {
     expect(stderr).toContain('line 4, in resource "null_resource" "n"');
   });
 
-  it('does not show why it failed when a value it reads through self is sensitive', async () => {
+  it('shows how it ended, and not a sensitive value it reads through self', async () => {
     await write(
       'variable "token" {\n  default   = "s3cr3t-token"\n  sensitive = true\n}\n' +
         'resource "local_file" "f" {\n  path    = "f.txt"\n  content = var.token\n' +
@@ -396,7 +394,7 @@ describe('a local-exec provisioner', () => {
 
     const { stderr } = await failure('apply', '--yes');
 
-    expect(stderr).toContain('local-exec failed to run; a value given to it is sensitive, so the reason is not shown');
+    expect(stderr).toContain('local-exec failed: the command exited with 1');
     expect(stderr).not.toContain('s3cr3t-token');
   });
 

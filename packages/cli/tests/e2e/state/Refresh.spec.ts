@@ -111,7 +111,10 @@ describe('a plan that reads each resource back', () => {
     await fs.rm(file);
     await fs.mkdir(file);
 
-    await expect(newOrchestrator().plan(config)).rejects.toMatchObject({ message: expect.stringMatching(/^local_file\.a: EISDIR/) as string, cause: { code: 'EISDIR' } });
+    await expect(newOrchestrator().plan(config)).rejects.toMatchObject({
+      message: expect.stringMatching(/^local_file\.a: EISDIR/) as string,
+      cause: { name: 'Refusal', cause: { code: 'EISDIR' } },
+    });
   });
 
   it('refuses a mistake in the configuration before it reads anything, so a failed read does not hide it', async () => {

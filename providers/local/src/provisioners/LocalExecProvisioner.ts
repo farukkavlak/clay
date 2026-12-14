@@ -5,6 +5,7 @@ import { Readable } from 'node:stream';
 import { createInterface } from 'node:readline';
 
 import { directoryOf } from '../directoryOf';
+import { endedBy, quoting } from '../failing';
 
 /** Every line read from `stream`, given as it comes; resolves once the stream ends. */
 function readLines(stream: Readable, output: (line: string) => void): Promise<unknown> {
@@ -55,16 +56,18 @@ export class LocalExecProvisioner implements Provisioner {
 
   async run(config: Record<string, unknown>, output: (line: string) => void): Promise<void> {
     const command = config.command as string;
-    const cwd = await directoryOf('working_dir', this.root, (config.working_dir as string | null) ?? undefined);
+    const cwd = await directoryOf({ Refusal }, 'working_dir', this.root, (config.working_dir as string | null) ?? undefined);
     if (config.quiet !== true) output(`Executing: ${JSON.stringify(command)}`);
 
-    const child = spawn(command, { shell: true, cwd, env: environmentOf(config.environment), stdio: ['ignore', 'pipe', 'pipe'] });
-    const read = Promise.all([readLines(child.stdout, output), readLines(child.stderr, output)]);
-    const [code, signal] = (await once(child, 'close')) as [number | null, NodeJS.Signals | null];
-    await read;
+    const [code, signal] = await quoting({ Refusal }, [], async () => {
+      const child = spawn(command, { shell: true, cwd, env: environmentOf(config.environment), stdio: ['ignore', 'pipe', 'pipe'] });
+      const read = Promise.all([readLines(child.stdout, output), readLines(child.stderr, output)]);
+      const ended = (await once(child, 'close')) as [number | null, NodeJS.Signals | null];
+      await read;
+      return ended;
+    });
 
     // Not the command, which `quiet` keeps from being shown.
-    if (signal) throw new Error(`the command was stopped by ${signal}`);
-    if (code !== 0) throw new Error(`the command exited with ${code}`);
+    if (signal || code !== 0) throw new Refusal(endedBy(code, signal));
   }
 }

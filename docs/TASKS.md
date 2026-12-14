@@ -1320,9 +1320,10 @@ and one with an `alias` a second instance.
       other parts and its keys too. With `data = { id = 5, password = var.p }`, a refusal
       of `POST https://api/guides` was hidden, as "guides" holds "id". Only the sensitive
       parts are looked for now
-- [ ] `local_file`, the resource and the data source, `command_exec` and `local-exec` fail
-      with a reason Clay hides wherever a sensitive value is sent, though most name only a
-      path or an exit code
+- [x] `local_file`, the resource and the data source, `command_exec` and `local-exec` failed
+      with a reason Clay hid wherever a sensitive value was sent, though most name only a
+      path or an exit code. A file error is now shown unless the path is sensitive. Where
+      the command of a `command_exec` is, only how it ended is shown
 - [x] `rest_object` cannot send a query, as an API that takes its key there asks: `url`
       refuses a `?`. Terraform's restapi sets one on each resource, in `query_string`,
       which a state keeps. The `provider "http"` block now sets `query`, added to every
