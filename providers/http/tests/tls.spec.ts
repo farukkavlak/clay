@@ -169,7 +169,7 @@ describe('provider "http" TLS settings', () => {
       ['client_certificate_pem', CLIENT],
     ])('refuses %s where no address is https', async (name, settings) => {
       await expect(provider.validateConfig!({ url: 'http://127.0.0.1:1', ...settings })).rejects.toThrow(
-        `provider "http" "${name}" is set, and neither "url" nor "oauth_token_url" is https, so it would never be used`
+        `provider "http" "${name}" is set, and neither "url" nor "oauth_token_url" is https, which it is for`
       );
     });
 
@@ -253,7 +253,7 @@ describe('the TLS settings of an http data source', () => {
       'http "client_certificate_pem" is set and "client_key_pem" is not; a client certificate is sent only with its key',
       [],
     ],
-    ['a setting where url is not https', { url: 'http://127.0.0.1:1', ...CA }, 'http "ca_certificate_pem" is set, and "url" is not https, so it would never be used', []],
+    ['a setting where url is not https', { url: 'http://127.0.0.1:1', ...CA }, 'http "ca_certificate_pem" is set, and "url" is not https, which it is for', []],
     [
       'a CA that is a key',
       { ca_certificate_pem: fixture('server.key') },

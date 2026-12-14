@@ -471,7 +471,7 @@ describe('a rest_object over TLS', () => {
 
     const { stderr } = await failureIn(dir, 'plan');
 
-    expect(stderr).toContain('provider "http" "client_certificate_pem" is set, and neither "url" nor "oauth_token_url" is https, so it would never be used');
+    expect(stderr).toContain('provider "http" "client_certificate_pem" is set, and neither "url" nor "oauth_token_url" is https, which it is for');
   });
 
   it('refuses a file name given in place of the CA text, with the position of the provider block', async () => {

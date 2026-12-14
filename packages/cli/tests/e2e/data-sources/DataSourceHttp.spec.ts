@@ -106,7 +106,26 @@ describe('an http data source, from the package that comes with Clay', () => {
     expect(hidden).not.toContain('/missing');
   });
 
-  it('says where a redirect points, but not beside a sensitive header, as the server may give it back', async () => {
+  it('follows a redirect to another server, with no header that may hold a secret', async () => {
+    const other = await AnsweringServer.start();
+    try {
+      server.answers('/greeting', { status: 302, headers: { location: `${other.url}/moved` } });
+      other.answers('/moved', { body: 'hello' });
+      await configure(`${server.url}/greeting`, '  request_headers = { x-api-key = "k" }\n');
+      await clayOutput(dir, 'init');
+
+      const applied = await clayOutput(dir, 'apply', '--yes');
+
+      expect(applied).toContain('body = "hello"');
+      expect(server.asked[0].headers).toHaveProperty('x-api-key', 'k');
+      expect(other.asked).toHaveLength(1);
+      expect(other.asked[0].headers).not.toHaveProperty('x-api-key');
+    } finally {
+      await other.stop();
+    }
+  });
+
+  it('says where a redirect led, but not beside a sensitive header, as the server may give it back', async () => {
     // In base64, which no search for the value finds.
     server.answers('/greeting', { status: 302, headers: { location: '/login/czNjcjN0' } });
     const configured = async (value: string) => {
@@ -119,8 +138,8 @@ describe('an http data source, from the package that comes with Clay', () => {
     await configured('var.token');
     const shorter = await refusal('plan');
 
-    expect(shown).toContain(`GET ${server.url}/greeting answered 302 to ${server.url}/login/czNjcjN0; Clay follows no redirect`);
-    expect(shorter).toContain(`GET ${server.url}/greeting answered 302; Clay follows no redirect`);
+    expect(shown).toContain(`GET ${server.url}/greeting was redirected, and ${server.url}/login/czNjcjN0 answered 404`);
+    expect(shorter).toContain(`GET ${server.url}/greeting was redirected, and the address it led to answered 404`);
     expect(shorter).not.toContain('login');
   });
 

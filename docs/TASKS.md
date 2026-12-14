@@ -1340,8 +1340,10 @@ and one with an `alias` a second instance.
       `Location` whole, which may hold a signature or a value the request sent. It is
       shown without its query now, and the data source leaves it out where a value it
       sent is sensitive
-- [ ] The `http` data source follows no redirect, so an address that moved fails the read.
-      A GET or HEAD may follow one, up to a limit it names
+- [x] The `http` data source followed no redirect, so an address that moved failed the
+      read. A GET or HEAD now follows up to 10. Terraform sends another server every
+      header but a few it knows as secret, so an `X-Api-Key` goes along; Clay sends only
+      the three that hold none, and no client certificate
 - [ ] The `http` data source reads a body that is no UTF-8 with U+FFFD in place of each
       bad byte, so a binary file cannot be read. Terraform gives `response_body_base64`
 - [x] `rest_object` and the OAuth2 token answer read JSON that is no UTF-8 with U+FFFD in

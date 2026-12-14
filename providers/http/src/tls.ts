@@ -21,14 +21,14 @@ const isSet = (value: unknown) => value !== undefined && value !== null;
 
 const isHttps = (text: unknown) => typeof text === 'string' && URL.canParse(text) && new URL(text).protocol === 'https:';
 
-/** A setting for TLS with no https address to use it on is a mistake in the address or the setting. */
+/** A setting for TLS with no https address is a mistake in the address or the setting. */
 function checkUsed({ isUnknown, Refusal }: ProviderKit, config: Record<string, unknown>, { named, addresses }: TlsPlace): void {
   if (addresses.some((name) => isUnknown(config[name]) || isHttps(config[name]))) return;
 
   const set = NAMES.find((name) => isSet(config[name]));
   const quoted = addresses.map((name) => `"${name}"`);
   const none = quoted.length === 1 ? `${quoted[0]} is not` : `neither ${quoted.join(' nor ')} is`;
-  if (set !== undefined) throw new Refusal(`${named(set)} is set, and ${none} https, so it would never be used`);
+  if (set !== undefined) throw new Refusal(`${named(set)} is set, and ${none} https, which it is for`);
 }
 
 const isPem = (value: unknown) => typeof value !== 'string' || value.includes('-----BEGIN ');

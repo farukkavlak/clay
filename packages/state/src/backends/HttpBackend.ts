@@ -1,5 +1,5 @@
 import { emptyState, reasonOf, State, utf8Text, WrittenState } from '@clay/core';
-import { ClientCertificate, NoReply, Outgoing, pointedTo, Reply, Retry, Roots, Sleep, Tls, trusted, tryAgain } from '@clay/http';
+import { ClientCertificate, NoReply, Outgoing, redirectTarget, Reply, Retry, Roots, shownAddress, Sleep, Tls, trusted, tryAgain } from '@clay/http';
 import { NoAnswer } from '@clay/provider';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -45,8 +45,8 @@ function why(url: URL, { status, headers }: Answer, withCredentials: boolean): s
   if (status === 401) return `: the server asks for credentials; give them in ${USERNAME} and ${PASSWORD}`;
   if (status === 403) return ': the server refuses this request';
   if (status >= 300 && status < 400) {
-    const to = pointedTo(url, headers.location);
-    return `${to === undefined ? '' : ` to ${to}`}; Clay follows no redirect, so the address must name where the server answers`;
+    const to = redirectTarget(url, headers.location);
+    return `${to === undefined ? '' : ` to ${shownAddress(to)}`}; Clay follows no redirect, so the address must name where the server answers`;
   }
 
   return '';

@@ -219,16 +219,26 @@ holds a value not known until apply, the import takes the server's value.
 `http` comes from `@clay/provider-http`, which comes with Clay: name it in
 `clay { providers = { http = "@clay/provider-http" } }` and install nothing. `method` is
 `GET`, `HEAD` or `POST`, and `GET` where it is left out. An answer outside 2xx fails the
-read, so an error page never stands for the value. Clay follows no redirect. An `http`
-data source takes the retry settings of `provider "http"`, with the same names and
-defaults: `retry_max` (2), `retry_wait_min` (1) and `retry_wait_max` (30) seconds, and
-`timeout` (30) seconds for one try. A GET or HEAD that gets no answer, a 429 or a 5xx other than 501
-is tried again; a POST only after a 429. It takes `ca_certificate_pem`,
+read, so an error page never stands for the value. An `http` data source takes
+the retry settings of `provider "http"`, with the same names and defaults: `retry_max`
+(2), `retry_wait_min` (1) and `retry_wait_max` (30) seconds, and `timeout` (30) seconds
+for one try. A GET or HEAD that gets no answer, a 429 or a 5xx other than 501 is tried
+again; a POST only after a 429. It takes `ca_certificate_pem`,
 `client_certificate_pem` and `client_key_pem` too, with the rules they have in
 `provider "http"`, where its own `url` is https. It reads none of them from the block, so
 give them to each data source that needs them. A header sent more than once is joined
 with `, `. A `url` with a username or password in it is refused, here and in
 `provider "http"`, since every message that names the address would print them.
+
+A GET or HEAD follows a redirect, up to 10 in a row, and each address gets its own tries.
+A POST follows none, and neither does any read from `https` to `http`. The same server is
+the same protocol, name and port, and `https` in place of `http` where both use their
+default port. Only that server gets the client certificate, `request_body` and every one
+of `request_headers`. Another server gets `Accept`, `Accept-Language` and `User-Agent`
+alone, since any other header may hold a secret, and a read with a `request_body` stops
+there. An address after that gets no more, on the first server either. A read that fails
+past that point says what was no longer sent; where a server needs it, name its address in
+`url`. `ca_certificate_pem` counts for every address. `rest_object` follows no redirect.
 
 ## How a run goes
 
