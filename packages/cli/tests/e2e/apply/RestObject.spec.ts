@@ -295,6 +295,15 @@ describe('a rest_object, from the package that comes with Clay', () => {
     expect(refused).not.toContain('got');
   });
 
+  it('says what the server answered where the address holds a key of data that is not sensitive', async () => {
+    const secret = 'variable "secret" {\n  default   = "s3cret"\n  sensitive = true\n}\n';
+    server.answers('/filenames', { status: 422 }, 'POST');
+    await configure(`${secret}provider "http" {\n  url = "${server.url}"\n}\n${secretThing('ann').replace('"/things"', '"/filenames"')}`);
+    await clayOutput(dir, 'init');
+
+    expect(await refusal('apply', '--yes')).toContain(`POST ${server.url}/filenames answered 422`);
+  });
+
   it('prints no sensitive path where a request fails', async () => {
     const secret = 'variable "where" {\n  default   = "/s3cret things"\n  sensitive = true\n}\n';
     await configure(`${secret}provider "http" {\n  url = "${server.url}"\n}\n${THING.replace('"/things"', 'var.where')}`);

@@ -15,7 +15,7 @@ import {
   typeNestingOf,
   unknownPaths,
 } from '@clay/provider';
-import { readable, touchesSensitive } from '@clay/core';
+import { Marks, marksOnly, readable, touchesSensitive } from '@clay/core';
 import { Mismatch, offFinal } from '@clay/planner';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -252,9 +252,16 @@ function textsIn(value: unknown): string[] {
   return [];
 }
 
-/** Read from the whole attribute a sensitive path is in, as a part of it may be quoted. */
-const sensitiveTexts = ({ sensitive, values }: Sent): string[] =>
-  values.flatMap((given) => sensitive.flatMap(([name]) => (typeof name === 'string' && Object.hasOwn(given, name) ? textsIn(given[name]) : [])));
+/** The texts of the parts `marks` reach. A text or number counts too where they name a part inside it, as the value is not what they were made for. */
+function textsUnder(value: unknown, marks: Marks): string[] {
+  if (marks.whole() || marks.maybeWhole() || marks.somewhere()) return textsIn(value);
+  if (Array.isArray(value)) return value.flatMap((item, index) => textsUnder(item, marks.under(index)));
+  if (isRecord(value)) return Object.entries(value).flatMap(([key, item]) => textsUnder(item, marks.under(key)));
+
+  return marksOnly(marks.paths()).length > 0 ? textsIn(value) : [];
+}
+
+const sensitiveTexts = ({ sensitive, values }: Sent): string[] => values.flatMap((given) => textsUnder(given, Marks.of(sensitive)));
 
 /** Which list of a refusal names the settings sent: a call's own, or those of the provider's block. */
 export type Whose = 'quotes' | 'quotesConfig';

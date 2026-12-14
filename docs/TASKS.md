@@ -1316,9 +1316,10 @@ and one with an `alias` a second instance.
       status, as in `POST https://api/things answered 422`, and adds the server's text
       only where nothing sent is sensitive. A token request names the error code of the
       OAuth2 standard
-- [ ] Clay hides a reason that holds any text of an attribute with a sensitive part, its
+- [x] Clay hid a reason that held any text of an attribute with a sensitive part, its
       other parts and its keys too. With `data = { id = 5, password = var.p }`, a refusal
-      of `POST https://api/guides` is hidden, as "guides" holds "id"
+      of `POST https://api/guides` was hidden, as "guides" holds "id". Only the sensitive
+      parts are looked for now
 - [ ] `local_file`, the resource and the data source, `command_exec` and `local-exec` fail
       with a reason Clay hides wherever a sensitive value is sent, though most name only a
       path or an exit code

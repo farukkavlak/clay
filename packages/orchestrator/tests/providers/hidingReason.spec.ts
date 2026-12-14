@@ -1,3 +1,4 @@
+import { MAYBE, SOMEWHERE } from '@clay/core';
 import { ExactNumber, Refusal } from '@clay/provider';
 import { describe, expect, it } from 'vitest';
 
@@ -90,11 +91,25 @@ describe('a reason a provider gives', () => {
     ['a sensitive text', SECRET, 'password s3cret is wrong'],
     ['a number', { sensitive: [['pin']], values: [{ pin: ExactNumber.parse('4821') }] }, 'pin 4821 is wrong'],
     ['a key of a sensitive map', { sensitive: [['tokens']], values: [{ tokens: { 'team-a': 'x' } }] }, 'tokens has team-a'],
-    ['an item of a sensitive list', { sensitive: [['keys', 0]], values: [{ keys: ['k1', 'k2'] }] }, 'keys hold k2'],
+    ['a sensitive item of a list', { sensitive: [['keys', 0]], values: [{ keys: ['k1', 'k2'] }] }, 'keys hold k1'],
+    ['a sensitive part of a map in a list', { sensitive: [['users', 1, 'pin']], values: [{ users: [{ pin: 'p1' }, { pin: 'p2' }] }] }, 'user with p2'],
+    ['a key of a map that may be sensitive', { sensitive: [['data', 'pins', MAYBE]], values: [{ data: { pins: { p1: 'x' } } }] }, 'pin p1 is wrong'],
+    ['a part sensitive where the marks cannot say', { sensitive: [['data', SOMEWHERE]], values: [{ data: { pin: 'p1' } }] }, 'pin p1 is wrong'],
+    ['a text where the marks have parts', { sensitive: [['data', 'pin']], values: [{ data: 'p1' }] }, 'data p1 is wrong'],
     ['a boolean', { sensitive: [['flag']], values: [{ flag: false }] }, 'flag is false'],
     ['a value in a later set of values', { sensitive: [['password']], values: [{}, { password: 's3cret' }] }, 'password s3cret is wrong'],
   ])('is hidden where the provider says it quotes no value, and it holds %s sent', async (_title, sent: Sent, message) => {
     await expect(hidingReason('provider "x"', [sent], failing(new Refusal(message)))).rejects.toThrow(HIDDEN);
+  });
+
+  it.each([
+    ['a key beside a sensitive part', 'POST https://api/guides answered 422'],
+    ['a value beside a sensitive part', 'POST https://api/things/5 answered 422'],
+    ['the key of a sensitive part', 'POST https://api/password answered 422'],
+  ])('is shown where it holds %s', async (_title, message) => {
+    const sent: Sent = { sensitive: [['data', 'password']], values: [{ data: { id: ExactNumber.parse('5'), password: 's3cret' } }] };
+
+    await expect(hidingReason('provider "x"', [sent], failing(new Refusal(message)))).rejects.toThrow(new Refusal(message));
   });
 
   it('is hidden where it quotes a sensitive value of a later part sent', async () => {
