@@ -6,10 +6,11 @@ import { Loaded, LoadedModule } from '../config/ModuleLoader';
 import { aliasIn, blockKey } from '../keys';
 import { withPlace } from '../place';
 import { Limit } from '../providers/Limit';
-import { checkObject } from '../providers/providerResult';
+import { checkObject, hidingReason } from '../providers/providerResult';
 import { ProviderInstances } from '../providers/ProviderInstances';
 import { ProviderRegistry } from '../providers/ProviderRegistry';
 import { checkKeys, ImportTarget, ImportTo, refuseImport } from './importTargets';
+import { Configured } from './ResourcePlanner';
 
 /** The import blocks of the root module. One elsewhere is refused: a module others call cannot know what each caller has. */
 export function importsIn(modules: LoadedModule[]): ImportBlock[] {
@@ -112,22 +113,26 @@ export class Imports {
   }
 
   /** Into `state` as the walk reaches the instance, so it is planned against what was imported; `alias` is the instance that imports. */
-  async importBy(target: ImportTarget, alias: string | undefined, id: string, state: State, config: Record<string, unknown>): Promise<void> {
+  async importBy(target: ImportTarget, alias: string | undefined, id: string, state: State, given: Configured): Promise<void> {
     const key = target.address.toString();
-    state.resources[key] = await this.importOne(target, alias, id, config);
+    state.resources[key] = await this.importOne(target, alias, id, given);
     this.ids.set(key, id);
   }
 
-  private async importOne({ block, address }: ImportTarget, alias: string | undefined, id: string, config: Record<string, unknown>): Promise<Resource> {
+  private async importOne({ block, address }: ImportTarget, alias: string | undefined, id: string, { config, sensitive }: Configured): Promise<Resource> {
     const nothing = () => refuseImport(block, `import to ${address} found no ${address.resourceType} with the id "${id}"`);
     try {
       const provider = this.providers.get({ resourceType: address.resourceType, alias });
-      const given: unknown = await this.limit.run(() => provider.importResource!(address.resourceType, id, config));
-      if (given === null) throw nothing();
-      checkObject(address.resourceType, 'imported', given);
+      const found: unknown = await hidingReason(
+        address.resourceType,
+        [{ sensitive, values: [config] }],
+        () => this.limit.run(() => provider.importResource!(address.resourceType, id, config)),
+        'to import'
+      );
+      if (found === null) throw nothing();
+      checkObject(address.resourceType, 'imported', found);
 
-      // Read with no marks: they come from the block, which is planned after the import.
-      const resource: Resource = { ...fieldsOf(address), ...aliasIn(alias), attributes: given };
+      const resource: Resource = { ...fieldsOf(address), ...aliasIn(alias), attributes: found, ...(sensitive.length > 0 && { sensitive }) };
       const attributes = await this.limit.run(() => this.readBack(address.toString(), resource));
       if (attributes === null) throw nothing();
 
@@ -156,8 +161,10 @@ export class Imports {
       const key = address.toString();
       if (!this.ids.has(key)) continue;
 
+      // The import's marks are the whole block's, and the plan's leave out an ignored value the object does not hold.
+      const { sensitive: _whole, ...held } = state.resources[key];
       state.resources[key] = {
-        ...state.resources[key],
+        ...held,
         ...(sensitive.length > 0 && { sensitive }),
         dependencies,
         ...(preventDestroy && { preventDestroy }),

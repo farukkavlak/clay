@@ -7,9 +7,11 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { errorOf, orchestratorIn, placeOf } from '../helpers';
 
+const UNREADABLE = 's3cret-label';
+
 const THING: Schema = { label: { type: types.string, required: true }, size: { type: types.number } };
 
-/** Notes what each import is given, and refuses the label "bad". */
+/** Notes what each import is given, refuses the label "bad", and quotes the configuration where it finds nothing by an id or cannot read it. */
 class Recorder implements Provider {
   readonly name = 'rec';
   readonly resources = ['rec_thing'];
@@ -30,6 +32,7 @@ class Recorder implements Provider {
   }
 
   async read(_type: string, prior: Record<string, unknown>): Promise<Record<string, unknown> | null> {
+    if (prior.label === UNREADABLE) throw new Error(`cannot read ${UNREADABLE}`);
     return prior;
   }
 
@@ -55,11 +58,14 @@ class Recorder implements Provider {
 
   async importResource(_type: string, id: string, config: Record<string, unknown>): Promise<Record<string, unknown> | null> {
     this.imports.push({ id, config });
-    return { label: id };
+    if (id === 'lost') throw new Error(`nothing in ${String(config.label)}`);
+    return { label: id === 'unreadable' ? config.label : id };
   }
 }
 
-const imported = 'import {\n to = rec_thing.a\n id = "x"\n}\n';
+const importedBy = (id: string) => `import {\n to = rec_thing.a\n id = "${id}"\n}\n`;
+
+const imported = importedBy('x');
 
 describe('an import block, as the provider sees it', () => {
   let dir: string;
@@ -98,5 +104,33 @@ describe('an import block, as the provider sees it', () => {
     expect([error.message, error.position.line]).toEqual(['rec_thing refuses the label "bad"', placeOf(config, 'resource "rec_thing"').line]);
 
     expect(recorder.imports).toEqual([]);
+  });
+
+  describe('of a block with a sensitive value', () => {
+    const secret = `variable "s" {\n type = string\n sensitive = true\n default = "${UNREADABLE}"\n}\n`;
+    const ignoring = `resource "rec_thing" "a" {\n label = var.s\n size = 3\n lifecycle {\n  ignore_changes = [label, size]\n }\n}\n`;
+
+    it.each([
+      ['the import', 'lost', 'rec_thing failed to import; a value given to it is sensitive, so the reason is not shown'],
+      ['the read after it', 'unreadable', 'rec_thing.a: rec_thing failed to read; a value given to it is sensitive, so the reason is not shown'],
+    ])('hides why %s failed', async (_call, id, message) => {
+      const error = await errorOf(() => plan(`${secret}resource "rec_thing" "a" {\n label = var.s\n}\n${importedBy(id)}`));
+
+      expect(error.message).toBe(message);
+    });
+
+    it('keeps what was imported sensitive where its changes are ignored', async () => {
+      const error = await errorOf(() => plan(`${secret}${ignoring}output "o" {\n value = rec_thing.a.label\n}\n${imported}`));
+
+      expect(error.message).toBe('output "o" holds a sensitive value; write sensitive = true to export it');
+    });
+
+    it('marks no ignored value the object does not hold, so the import plans no change', async () => {
+      const config = ignoring.replace('size = 3', 'size = var.n').replace('label = var.s', 'label = "x"');
+      const { actions } = await plan(`variable "n" {\n type = number\n sensitive = true\n default = 3\n}\n${config}${imported}`);
+
+      expect(actions).toEqual([expect.objectContaining({ type: 'NO_OP', importedFrom: 'x' })]);
+      expect(actions[0]).not.toHaveProperty('marksChange');
+    });
   });
 });

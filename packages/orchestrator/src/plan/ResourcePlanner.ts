@@ -18,13 +18,16 @@ export interface Ignoring {
 }
 
 /** `config` is converted to the schema, as the provider receives it. `sensitive` holds the steps to each sensitive part of it. */
-export interface ResourcePlan {
+export interface Configured {
+  config: Record<string, unknown>;
+  sensitive: AttributePath[];
+}
+
+export interface ResourcePlan extends Configured {
   after: Record<string, unknown>;
   replace: boolean;
   /** On a replace: the attributes whose change forces it. Left out where none does, as for a tainted object. */
   forcedBy?: string[];
-  config: Record<string, unknown>;
-  sensitive: AttributePath[];
 }
 
 /** Kept out of the configuration, so a message never says the configuration sets what it left out. */
@@ -124,9 +127,8 @@ export class ResourcePlanner {
   }
 
   /** The configuration as the provider receives it, once the provider has checked it. */
-  async configOf(type: string, schema: Schema, written: Record<string, Value>): Promise<Record<string, unknown>> {
-    const { config } = await this.validated(type, schema, written);
-    return config;
+  async configOf(type: string, schema: Schema, written: Record<string, Value>): Promise<Configured> {
+    return await this.validated(type, schema, written);
   }
 
   /** For a check, which configures no provider to ask: a create planned from the schema alone. */
@@ -137,7 +139,7 @@ export class ResourcePlanner {
     return { after, replace: false, config, sensitive };
   }
 
-  private async validated(type: string, schema: Schema, written: Record<string, Value>, ignoring?: Ignoring): Promise<Pick<ResourcePlan, 'config' | 'sensitive'>> {
+  private async validated(type: string, schema: Schema, written: Record<string, Value>, ignoring?: Ignoring): Promise<Configured> {
     const given = conformed(type, schema, written);
     const kept = ignoring ? keepPrior(plainOf(given), sensitiveAmong(given), ignoring.prior, ignoring.paths) : { config: plainOf(given), sensitive: sensitiveAmong(given) };
     // After keepPrior, so an attribute made from an ignored one follows the mark it keeps.

@@ -1301,9 +1301,11 @@ and one with an `alias` a second instance.
       printed `POST https://api/s3cret-tenant/things got no answer`. Clay counted only the
       values of the call itself. Now it counts the block's too, and a `Refusal` names the
       settings of the block it quotes in `quotesConfig`
-- [ ] An import prints a sensitive value of the resource it imports to. With
-      `path = var.p` and `var.p` sensitive, an import of the id `..` says it names no
-      single object in `/s3cret-things`. Clay does not count what it sends `importResource`
+- [x] An import printed a sensitive value of the resource it imports to. With
+      `path = var.p` and `var.p` sensitive, an import of the id `..` said it names no
+      single object in `/s3cret-things`, and the read after it quoted the path too. With
+      `ignore_changes = [data]`, an output showed a password in `data`. An import now
+      keeps the marks of the block for both calls and for what it brings in
 - [ ] `rest_object` and its token request fail with a reason Clay hides wherever a
       sensitive value is sent, as a key in `data` or a `password` of its block, though
       most quote only the path and the block's `url`

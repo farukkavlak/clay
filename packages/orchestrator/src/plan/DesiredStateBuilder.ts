@@ -26,7 +26,7 @@ import { Imports } from './imports';
 import { Refresh } from './refresh';
 import { idFrom, ImportTarget, targetsOf } from './importTargets';
 import { Versions } from '../values/Versions';
-import { Ignoring, ResourcePlan, ResourcePlanner } from './ResourcePlanner';
+import { Configured, Ignoring, ResourcePlan, ResourcePlanner } from './ResourcePlanner';
 import { keptFor, Provisioning } from '../providers/Provisioning';
 import { Queue } from '../Queue';
 import { ProviderInstances } from '../providers/ProviderInstances';
@@ -268,11 +268,11 @@ export class DesiredStateBuilder {
     const id = this.reads.readAt(this.walk, block.id, block, item ?? ModuleAddress.root, state, (value) => idFrom(value, item));
     if (id === undefined || this.walk !== 'plan') return;
 
-    const config = await this.configOf(target.address, resource, attributes);
-    await this.imports!.importBy(target, alias, id, state, config);
+    const given = await this.configOf(target.address, resource, attributes);
+    await this.imports!.importBy(target, alias, id, state, given);
   }
 
-  private async configOf(address: Address, block: ResourceBlock, attributes: Record<string, Value>): Promise<Record<string, unknown>> {
+  private async configOf(address: Address, block: ResourceBlock, attributes: Record<string, Value>): Promise<Configured> {
     try {
       return await this.resourcePlanner.configOf(block.resourceType, this.schemas.get(block.resourceType), attributes);
     } catch (error) {
