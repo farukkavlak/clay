@@ -37,8 +37,9 @@ export class HttpDataSource implements DataSourceHandler {
       request_headers: { type: types.map(types.string) },
       request_body: { type: types.string },
       status_code: { type: types.number, computed: true },
-      response_body: { type: types.string, computed: true },
-      response_headers: { type: types.map(types.string), computed: true },
+      // A server may give back what it was sent.
+      response_body: { type: types.string, computed: true, sensitiveWith: ['request_body'] },
+      response_headers: { type: types.map(types.string), computed: true, sensitiveWith: ['request_body'] },
       ...Object.fromEntries(RETRY_NAMES.map((name) => [name, { type: types.number }])),
     };
   }

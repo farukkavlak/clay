@@ -99,7 +99,8 @@ export class RestObject implements ResourceHandler {
       data: { type: types.dynamic, required: true },
       update_method: { type: types.string, default: DEFAULT_UPDATE_METHOD },
       id: { type: types.string, computed: true, kept: true },
-      response: { type: types.dynamic, computed: true },
+      // An API often gives back what it was sent.
+      response: { type: types.dynamic, computed: true, sensitiveWith: ['data'] },
     };
   }
 

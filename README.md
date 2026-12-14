@@ -143,7 +143,8 @@ path as written, the string, a random UUID, or the id the server gave. A relativ
 or `cwd` is read from the root module's directory, so a copy of the project with its
 state names its own files. Only the provider makes `id`, `result`, `stdout` and
 `response`, so setting one in the configuration is refused; `null` sets none. A value made from a sensitive one is sensitive too:
-`local_file.id` where `path` is, `stdout` where `command` or `cwd` is.
+`local_file.id` where `path` is, `stdout` where `command` or `cwd` is, `response` as a
+whole where a part of `data` is.
 
 `rest_object` comes from `@clay/provider-http`, and a `provider "http"` block gives `url`,
 where the API is. A create sends `data` in a POST to `url` and `path`, and takes `id` from

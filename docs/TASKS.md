@@ -1306,6 +1306,10 @@ and one with an `alias` a second instance.
       single object in `/s3cret-things`, and the read after it quoted the path too. With
       `ignore_changes = [data]`, an output showed a password in `data`. An import now
       keeps the marks of the block for both calls and for what it brings in
+- [x] `rest_object` printed a sensitive part of `data` that the server gave back. With
+      `data = { password = var.p }`, `plan`, `state show` and an output showed the password
+      in `response`. So did `response_body` and `response_headers` of the `http` data
+      source for a sensitive `request_body`. Each is now sensitive where what was sent is
 - [ ] `rest_object` and its token request fail with a reason Clay hides wherever a
       sensitive value is sent, as a key in `data` or a `password` of its block, though
       most quote only the path and the block's `url`

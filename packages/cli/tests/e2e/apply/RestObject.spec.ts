@@ -15,6 +15,9 @@ const THING = `resource "rest_object" "thing" {\n  path = "/things"\n  data = { 
 /** THING with another name, updated with PATCH. */
 const patched = (name: string) => THING.replace('"a"', `"${name}"`).replace('size = 3 }', 'size = 3 }\n  update_method = "PATCH"');
 
+/** THING with a password from a sensitive variable in `data`, and no output. */
+const secretThing = (name: string) => `resource "rest_object" "thing" {\n  path = "/things"\n  data = { name = "${name}", password = var.secret }\n}\n`;
+
 const failureIn = async (dir: string, ...args: string[]): Promise<{ stdout: string; stderr: string }> => {
   try {
     await promisify(execFile)('node', [clay, ...args], { cwd: dir });
@@ -274,6 +277,26 @@ describe('a rest_object, from the package that comes with Clay', () => {
     expect(server.asked.map(({ path: at }) => at)).toEqual(['/things?api_key=s3cret', '/things/7?api_key=s3cret']);
     expect(stderr).toContain('rest_object failed to create; a value given to it is sensitive, so the reason is not shown');
     expect(`${stdout}${stderr}`).not.toContain('s3cret');
+  });
+
+  it('prints no sensitive part of data the server gives back in its answer', async () => {
+    const secret = 'variable "secret" {\n  default   = "s3cret"\n  sensitive = true\n}\n';
+    const block = `${secret}provider "http" {\n  url = "${server.url}"\n}\n`;
+    server.answers('/things/7', { body: '{"id":7,"name":"a","password":"s3cret"}' }, 'GET');
+    await configure(`${block}${secretThing('a')}`);
+    await clayOutput(dir, 'init');
+    await clayOutput(dir, 'apply', '--yes');
+
+    const held = await clayOutput(dir, 'state', 'show', 'rest_object.thing');
+    await configure(`${block}${secretThing('b')}`);
+    const planned = await clayOutput(dir, 'plan');
+    await configure(`${block}${secretThing('a')}output "answer" {\n  value = rest_object.thing.response\n}\n`);
+    const refused = await refusal('plan');
+
+    expect(held).toContain('response = (sensitive value)');
+    expect(planned).toContain('response: (sensitive value) -> (sensitive value)');
+    expect(refused).toContain('output "answer" holds a sensitive value; write sensitive = true to export it');
+    expect(`${held}${planned}${refused}`).not.toContain('s3cret');
   });
 
   it('prints no sensitive address of the provider block where a request fails', async () => {

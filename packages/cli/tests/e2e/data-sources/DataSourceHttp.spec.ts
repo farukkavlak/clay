@@ -63,6 +63,25 @@ describe('an http data source, from the package that comes with Clay', () => {
     expect(server.asked).toHaveLength(2);
   });
 
+  it.each(['response_body', 'response_headers'])('keeps %s sensitive where the request body is, as a server may give it back', async (name) => {
+    server.answers('/greeting', { headers: { 'x-sent': 's3cr3t' }, body: 's3cr3t' });
+    const configured = (value: string) =>
+      fs.writeFile(
+        path.join(dir, 'main.clay'),
+        `${USE}variable "token" {\n  default   = "s3cr3t"\n  sensitive = true\n}\ndata "http" "greeting" {\n  url = "${server.url}/greeting"\n  method = "POST"\n  request_body = ${value}\n}\noutput "o" {\n  value = data.http.greeting.${name}\n}\n`
+      );
+    await configured('var.token');
+    await clayOutput(dir, 'init');
+
+    const refused = await refusal('plan');
+    await configured('"hi"');
+    const shown = await clayOutput(dir, 'plan');
+
+    expect(refused).toContain('output "o" holds a sensitive value; write sensitive = true to export it');
+    expect(refused).not.toContain('s3cr3t');
+    expect(shown).toContain('s3cr3t');
+  });
+
   it('stops the plan where the address answers outside 2xx', async () => {
     await configure(`${server.url}/missing`);
     await clayOutput(dir, 'init');
