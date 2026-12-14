@@ -290,15 +290,32 @@ function refusalIn(error: unknown): Refusal | undefined {
   );
 }
 
+/** Undefined where a refusal has no shorter reason, or one that cannot be read, as reading it runs the provider's code. */
+function shorterIn(error: unknown): Refusal | undefined {
+  try {
+    return error instanceof Refusal ? refusalIn(error.shorter) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether the provider names no sensitive setting among those it quotes, and the text holds no sensitive value sent. */
+const mayShow = (refusal: Refusal, sent: readonly Sent[], whose: Whose): boolean =>
+  !sendsSensitiveIn(sent, refusal[whose]) && !sent.flatMap((part) => sensitiveTexts(part)).some((text) => refusal.message.includes(text));
+
 /**
- * A provider's word on which values its reason quotes is taken where none of them is sensitive, and the reason holds none of the sensitive
- * values sent. What is shown is the text checked, with the lists, so a check of other values sent can read them.
+ * The reason, or the shorter one where only that may be shown. It is a copy of what was checked. It keeps its lists and a shorter one that
+ * passed, as the reason may be checked again, against other values.
  */
 function plainReason(error: unknown, sent: readonly Sent[], whose: Whose): Refusal | undefined {
   const refusal = refusalIn(error);
-  if (refusal === undefined || sendsSensitiveIn(sent, refusal[whose])) return undefined;
+  if (refusal === undefined) return undefined;
 
-  return sent.flatMap((part) => sensitiveTexts(part)).some((text) => refusal.message.includes(text)) ? undefined : refusal;
+  const given = shorterIn(error);
+  const shorter = given !== undefined && mayShow(given, sent, whose) ? given : undefined;
+  if (!mayShow(refusal, sent, whose)) return shorter;
+
+  return new Refusal(refusal.message, { quotes: refusal.quotes, quotesConfig: refusal.quotesConfig, shorter });
 }
 
 /** Why a call failed, left out as a value given to it is sensitive; the message says which call. */

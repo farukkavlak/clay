@@ -77,6 +77,22 @@ describe('a configured instance whose block sets a sensitive value', () => {
     );
   });
 
+  const CALL: Sent = { sensitive: [['data']], values: [{ data: 's3cret' }] };
+
+  it('leaves the shorter reason to be shown where the whole quotes a sensitive setting of the call', async () => {
+    const provider = throwing(new Refusal('POST answered 422: taken', { quotes: ['data'], shorter: new Refusal('POST answered 422') }));
+
+    await expect(hidingReason('t', [CALL], () => provider.create('t', CREATE), 'to create')).rejects.toThrow(new Refusal('POST answered 422'));
+  });
+
+  it('drops a shorter reason that quotes a sensitive setting of the block, so the call cannot show it', async () => {
+    const provider = throwing(new Refusal('answered 422: taken', { quotes: ['data'], shorter: new Refusal('POST /things answered 422', { quotesConfig: ['url'] }) }));
+
+    await expect(hidingReason('t', [CALL], () => provider.create('t', CREATE), 'to create')).rejects.toThrow(
+      't failed to create; a value given to it is sensitive, so the reason is not shown'
+    );
+  });
+
   it('shows every reason where the block sets no sensitive value', async () => {
     const provider = new ConfigHiding(anyProvider({ create: failing }), { sensitive: [], values: [{ url: 'https://tenant.example' }] });
 

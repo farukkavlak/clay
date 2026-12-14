@@ -415,7 +415,10 @@ backend of Clay's own:
    `url` and no other; with no `quotes` it names settings alone. Clay shows it where none
    of those settings was sent sensitive and the message holds no sensitive value. A call
    on a resource or a data source counts the provider block's values as sent too, and
-   `quotesConfig` names the settings of the block the message quotes.
+   `quotesConfig` names the settings of the block the message quotes. A server can
+   put any value it was sent in its answer. So a message with the server's text must name
+   every setting sent, and Clay often hides it. Give a second `Refusal` without that text
+   in `shorter`; Clay shows it where it hides the first.
 2. Install the package in a project with npm and name it in the root module:
    `clay { providers = { cloud = "clay-provider-cloud" } }`. The key is the provider's
    `name`. CommonJS and ESM both work; a package with `exports` gives its entry under

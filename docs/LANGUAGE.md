@@ -360,7 +360,8 @@ provider is sent counts: an attribute its schema marks sensitive hides nothing w
 unset, null or not known yet. A reason the provider says quotes no sensitive setting, and
 that holds no sensitive value, is shown: `provider "http" "retry_max" is 101; it takes 0
 to 100 tries` beside a sensitive `client_key_pem`, but not where `retry_max` itself comes
-from a sensitive variable.
+from a sensitive variable. Where Clay may not show a reason whole, it shows the shorter one
+the provider gives with it, if that one passes the same check.
 
 A data source given a sensitive value gives it back sensitive at the same parts,
 `data.local_file.f.path` for a sensitive `path`. A value a provider works out from a

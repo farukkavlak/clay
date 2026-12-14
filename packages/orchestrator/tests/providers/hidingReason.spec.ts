@@ -146,6 +146,47 @@ describe('a reason a provider gives', () => {
     });
   });
 
+  describe('with a shorter one', () => {
+    const URL_SENT: Sent = { sensitive: [['password']], values: [{ url: '/a', password: 's3cret' }] };
+    const SHORT = new Refusal('POST /a answered 422', { quotes: ['url'] });
+    const full = (message = 'POST /a answered 422: taken', quotes = ['url', 'password']) => new Refusal(message, { quotes, shorter: SHORT });
+
+    it('is shown whole where nothing it quotes is sensitive, with the shorter for the next check', async () => {
+      const error = full(undefined, ['url']);
+
+      await expect(hidingReason('provider "x"', [URL_SENT], failing(error))).rejects.toThrow(
+        new Refusal('POST /a answered 422: taken', { quotes: ['url'], shorter: new Refusal('POST /a answered 422', { quotes: ['url'] }) })
+      );
+    });
+
+    it.each([
+      ['quotes a sensitive setting', full()],
+      ['holds a sensitive value', full('POST /a answered 422: s3cret', ['url'])],
+    ])('gives way to the shorter where it %s', async (_title, error) => {
+      await expect(hidingReason('provider "x"', [URL_SENT], failing(error))).rejects.toThrow(new Refusal('POST /a answered 422', { quotes: ['url'] }));
+    });
+
+    it.each([
+      ['quotes a sensitive setting', new Refusal('password is set', { quotes: ['password'] })],
+      ['holds a sensitive value', new Refusal('s3cret is wrong')],
+      ['is no Refusal', new Error('password is set') as Refusal],
+      ['may not be shown, though it has one of its own that may', new Refusal('s3cret is wrong', { shorter: SHORT })],
+    ])('is hidden where the shorter %s', async (_title, shorter) => {
+      await expect(hidingReason('provider "x"', [URL_SENT], failing(new Refusal('s3cret', { shorter })))).rejects.toThrow(HIDDEN);
+    });
+
+    it('is hidden where the shorter cannot be read', async () => {
+      const odd = full();
+      Object.defineProperty(odd, 'shorter', {
+        get: () => {
+          throw new Error('s3cret');
+        },
+      });
+
+      await expect(hidingReason('provider "x"', [URL_SENT], failing(odd))).rejects.toThrow(HIDDEN);
+    });
+  });
+
   it('is shown where an empty sensitive value is sent, which every reason holds', async () => {
     const error = new Refusal('"password" is empty');
 

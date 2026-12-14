@@ -3,6 +3,8 @@ export interface RefusalOptions extends ErrorOptions {
   readonly quotes?: readonly string[];
   /** The same for the settings of the provider's own block, which a call on a resource or a data source may show too. */
   readonly quotesConfig?: readonly string[];
+  /** Says less and quotes less, as without what a server answered: Clay shows it where it may not show the whole. One of its own is not read. */
+  readonly shorter?: Refusal;
 }
 
 /**
@@ -13,11 +15,13 @@ export interface RefusalOptions extends ErrorOptions {
 export class Refusal extends Error {
   readonly quotes: readonly string[];
   readonly quotesConfig: readonly string[];
+  readonly shorter?: Refusal;
 
-  constructor(message: string, { quotes = [], quotesConfig = [], ...options }: RefusalOptions = {}) {
+  constructor(message: string, { quotes = [], quotesConfig = [], shorter, ...options }: RefusalOptions = {}) {
     super(message, options);
     this.name = 'Refusal';
     this.quotes = quotes;
     this.quotesConfig = quotesConfig;
+    this.shorter = shorter;
   }
 }
