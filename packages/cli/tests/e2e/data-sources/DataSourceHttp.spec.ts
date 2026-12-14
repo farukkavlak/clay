@@ -106,6 +106,24 @@ describe('an http data source, from the package that comes with Clay', () => {
     expect(hidden).not.toContain('/missing');
   });
 
+  it('says where a redirect points, but not beside a sensitive header, as the server may give it back', async () => {
+    // In base64, which no search for the value finds.
+    server.answers('/greeting', { status: 302, headers: { location: '/login/czNjcjN0' } });
+    const configured = async (value: string) => {
+      await configure(`${server.url}/greeting`, `  request_headers = { authorization = ${value} }\n`);
+      await fs.appendFile(path.join(dir, 'main.clay'), 'variable "token" {\n  default   = "s3cr3t"\n  sensitive = true\n}\n');
+    };
+    await configured('"hi"');
+    await clayOutput(dir, 'init');
+    const shown = await refusal('plan');
+    await configured('var.token');
+    const shorter = await refusal('plan');
+
+    expect(shown).toContain(`GET ${server.url}/greeting answered 302 to ${server.url}/login/czNjcjN0; Clay follows no redirect`);
+    expect(shorter).toContain(`GET ${server.url}/greeting answered 302; Clay follows no redirect`);
+    expect(shorter).not.toContain('login');
+  });
+
   it('reads over TLS with the CA and the client certificate it is given, read with file()', async () => {
     const secure = await AnsweringServer.start({ tls: true, askClient: true });
     try {

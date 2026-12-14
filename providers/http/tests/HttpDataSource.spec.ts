@@ -63,11 +63,24 @@ describe('the http data source', () => {
     await expect(read({})).rejects.toThrow(new kit.Refusal(`GET ${server.url}/a answered 404`, { quotes: ['method', 'url'] }));
   });
 
-  it('fails on a redirect, saying where it points', async () => {
-    server.answers('/a', { status: 301, headers: { location: '/b' } });
+  // Where it points is the server's text, which may hold what it was sent.
+  it('fails on a redirect, saying where it points, and without it in the shorter reason', async () => {
+    server.answers('/a', { status: 301, headers: { location: '/b?sig=s3cr3t' } });
+    const follows = '; Clay follows no redirect, so "url" must name where the server answers';
 
     await expect(read({})).rejects.toThrow(
-      new kit.Refusal(`GET ${server.url}/a answered 301 to /b; Clay follows no redirect, so "url" must name where the server answers`, { quotes: ['method', 'url'] })
+      new kit.Refusal(`GET ${server.url}/a answered 301 to ${server.url}/b?…${follows}`, {
+        quotes: ['method', 'url', 'request_headers', 'request_body', 'client_certificate_pem'],
+        shorter: new kit.Refusal(`GET ${server.url}/a answered 301${follows}`, { quotes: ['method', 'url'] }),
+      })
+    );
+  });
+
+  it('fails on a redirect that points nowhere', async () => {
+    server.answers('/a', { status: 301 });
+
+    await expect(read({})).rejects.toThrow(
+      new kit.Refusal(`GET ${server.url}/a answered 301; Clay follows no redirect, so "url" must name where the server answers`, { quotes: ['method', 'url'] })
     );
   });
 

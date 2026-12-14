@@ -1,5 +1,5 @@
 import { emptyState, reasonOf, State, utf8Text, WrittenState } from '@clay/core';
-import { ClientCertificate, NoReply, Outgoing, Reply, Retry, Roots, Sleep, Tls, trusted, tryAgain } from '@clay/http';
+import { ClientCertificate, NoReply, Outgoing, pointedTo, Reply, Retry, Roots, Sleep, Tls, trusted, tryAgain } from '@clay/http';
 import { NoAnswer } from '@clay/provider';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -40,11 +40,14 @@ function withBody(method: string, body: string): Outgoing {
 
 const triedOf = (tries: number) => (tries > 1 ? ` after ${tries} tries` : '');
 
-function why({ status, headers: { location } }: Answer, withCredentials: boolean): string {
+function why(url: URL, { status, headers }: Answer, withCredentials: boolean): string {
   if (status === 401 && withCredentials) return `: the server refuses the credentials in ${USERNAME} and ${PASSWORD}`;
   if (status === 401) return `: the server asks for credentials; give them in ${USERNAME} and ${PASSWORD}`;
   if (status === 403) return ': the server refuses this request';
-  if (status >= 300 && status < 400) return `${location ? ` to ${location}` : ''}; Clay follows no redirect, so the address must name where the server answers`;
+  if (status >= 300 && status < 400) {
+    const to = pointedTo(url, headers.location);
+    return `${to === undefined ? '' : ` to ${to}`}; Clay follows no redirect, so the address must name where the server answers`;
+  }
 
   return '';
 }
@@ -53,7 +56,7 @@ function unexpectedAnswer(method: string, url: URL, answer: Answer, withCredenti
   const retryAfter = answer.headers['retry-after'];
   const asked = retryAfter === undefined ? '' : `; it asks to be tried again after ${retryAfter}`;
 
-  return new Error(`${method} ${url.href} answered ${answer.status}${triedOf(answer.tries)}${why(answer, withCredentials)}${asked}`);
+  return new Error(`${method} ${url.href} answered ${answer.status}${triedOf(answer.tries)}${why(url, answer, withCredentials)}${asked}`);
 }
 
 function settled(reply: Reply | NoReply, tries: number): Answer {

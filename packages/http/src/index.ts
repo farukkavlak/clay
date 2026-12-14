@@ -2,6 +2,7 @@ export { certificatesIn, clientCertificate, readCertificates } from './certifica
 export { basicAuthorization, checkedUrl, checkWaits, retryValue } from './checks';
 export type { BasicNames } from './checks';
 export type { MakeRefusal, Refuse } from './certificates';
+export { pointedTo } from './redirect';
 export { HandshakeFailed, NoReply, trusted, tryOnce } from './request';
 export type { ClientCertificate, Outgoing, Reply, Roots, Tls } from './request';
 export { RETRY_LIMITS, RETRY_NAMES, tryAgain } from './retry';

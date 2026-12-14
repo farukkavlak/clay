@@ -1,4 +1,4 @@
-import { RETRY_NAMES } from '@clay/http';
+import { pointedTo, RETRY_NAMES } from '@clay/http';
 import type { Outgoing } from '@clay/http';
 import type { DataSourceHandler, ProviderKit, Schema } from '@clay/provider';
 
@@ -15,13 +15,21 @@ const named = (name: string) => `http "${name}"`;
 
 const TLS_PLACE = { named, addresses: ['url'] };
 
-/** What a failed read quotes of the block; the rest is the status, the server's text or a connection code. */
+/** What a failed read quotes of the block; the rest is the status or a connection code. */
 const QUOTES = ['method', 'url'];
 
-function refused({ Refusal }: ProviderKit, method: string, url: URL, { status, headers: { location }, tries }: Answer): Error {
-  const redirect = status >= 300 && status < 400 ? `${location ? ` to ${location}` : ''}; Clay follows no redirect, so "url" must name where the server answers` : '';
+/** All a request sends of the block, which a server may give back in where it redirects to. */
+const SENT = [...QUOTES, 'request_headers', 'request_body', 'client_certificate_pem'];
 
-  return new Refusal(`${method} ${url.href} answered ${status}${triedOf(tries)}${redirect}`, { quotes: QUOTES });
+function refused({ Refusal }: ProviderKit, method: string, url: URL, { status, headers, tries }: Answer): Error {
+  const answered = `${method} ${url.href} answered ${status}${triedOf(tries)}`;
+  if (status < 300 || status >= 400) return new Refusal(answered, { quotes: QUOTES });
+
+  const follows = '; Clay follows no redirect, so "url" must name where the server answers';
+  const shorter = new Refusal(`${answered}${follows}`, { quotes: QUOTES });
+  const to = pointedTo(url, headers.location);
+
+  return to === undefined ? shorter : new Refusal(`${answered} to ${to}${follows}`, { quotes: SENT, shorter });
 }
 
 /** Reads what an address answers; an answer outside 2xx fails the read, so a page of errors never stands for the value. */

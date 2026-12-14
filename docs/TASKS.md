@@ -1336,6 +1336,10 @@ and one with an `alias` a second instance.
       `ca_cert_pem`, and `client_cert_pem` with `client_key_pem`. It now takes
       `ca_certificate_pem`, `client_certificate_pem` and `client_key_pem`, as the
       `provider "http"` block names them
+- [x] A redirect the `http` data source or the `http` backend was answered printed its
+      `Location` whole, which may hold a signature or a value the request sent. It is
+      shown without its query now, and the data source leaves it out where a value it
+      sent is sensitive
 - [ ] The `http` data source follows no redirect, so an address that moved fails the read.
       A GET or HEAD may follow one, up to a limit it names
 - [ ] The `http` data source reads a body that is no UTF-8 with U+FFFD in place of each

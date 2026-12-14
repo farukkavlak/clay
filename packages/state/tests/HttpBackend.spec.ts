@@ -240,11 +240,11 @@ describe('a state kept on an HTTP server', () => {
     ['a write', 'POST /state', 302, (backend: HttpBackend) => backend.write({ ...emptyState(), lineage: 'lineage' })],
     ['a lock', 'LOCK /lock', 303, (backend: HttpBackend) => backend.lock(newLockInfo('apply'))],
   ])('follows no redirect of %s', async (_title, request, status, act) => {
-    server.override(request, { status, location: `${server.url}/other` });
+    server.override(request, { status, location: '/other?sig=s3cr3t' });
     const [method, at] = request.split(' ');
 
     await expect(act(backendOn())).rejects.toThrow(
-      `${method} ${server.url}${at} answered ${status} to ${server.url}/other; Clay follows no redirect, so the address must name where the server answers`
+      `${method} ${server.url}${at} answered ${status} to ${server.url}/other?…; Clay follows no redirect, so the address must name where the server answers`
     );
     expect(sent()).not.toContain('GET /other');
   });
