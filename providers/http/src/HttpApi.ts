@@ -14,6 +14,8 @@ const URL_SETTING = 'provider "http" "url"';
 
 const named = (name: string) => `provider "http" "${name}"`;
 
+const TLS_PLACE = { named, addresses: ['url', 'oauth_token_url'] };
+
 /** Settings that stay here: what Clay trusts, the key it signs a handshake with, and how it tries. */
 const NEVER_SENT = new Set(['ca_certificate_pem', 'client_key_pem', ...RETRY_NAMES]);
 
@@ -43,7 +45,7 @@ export class HttpApi implements Api {
   ) {
     this.tokens = new Tokens(kit, client);
     this.retries = retryIn(kit, {}, named);
-    this.settings = tlsIn(kit, {});
+    this.settings = tlsIn(kit, {}, TLS_PLACE);
   }
 
   schema(): Schema {
@@ -75,7 +77,7 @@ export class HttpApi implements Api {
     retryIn(this.kit, config, named);
     credentialsIn(this.kit, config);
     oauthIn(this.kit, config);
-    checkTls(this.kit, config);
+    checkTls(this.kit, config, TLS_PLACE);
   }
 
   configure(config: Record<string, unknown>): void {
@@ -83,7 +85,7 @@ export class HttpApi implements Api {
     this.retries = retryIn(this.kit, config, named);
     this.given = credentialsIn(this.kit, config);
     this.oauth = oauthIn(this.kit, config);
-    this.settings = tlsIn(this.kit, config);
+    this.settings = tlsIn(this.kit, config, TLS_PLACE);
     this.tokens = new Tokens(this.kit, this.client);
     this.address = undefined;
     if (this.kit.isUnknown(url)) this.address = 'unknown';

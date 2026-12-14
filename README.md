@@ -211,10 +211,10 @@ holds a value not known until apply, the import takes the server's value.
 
 ## Data sources
 
-| Type         | Attributes                                                                                                                          |
-| ------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `local_file` | `path`; gives the file's `content`                                                                                                  |
-| `http`       | `url`, `method`, `request_headers`, `request_body`, the retry settings; gives `status_code`, `response_body` and `response_headers` |
+| Type         | Attributes                                                                                                                                          |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `local_file` | `path`; gives the file's `content`                                                                                                                  |
+| `http`       | `url`, `method`, `request_headers`, `request_body`, the retry and certificate settings; gives `status_code`, `response_body` and `response_headers` |
 
 `http` comes from `@clay/provider-http`, which comes with Clay: name it in
 `clay { providers = { http = "@clay/provider-http" } }` and install nothing. `method` is
@@ -223,9 +223,12 @@ read, so an error page never stands for the value. Clay follows no redirect. An 
 data source takes the retry settings of `provider "http"`, with the same names and
 defaults: `retry_max` (2), `retry_wait_min` (1) and `retry_wait_max` (30) seconds, and
 `timeout` (30) seconds for one try. A GET or HEAD that gets no answer, a 429 or a 5xx other than 501
-is tried again; a POST only after a 429. A header sent more than once is joined with `, `. A `url`
-with a username or password in it is refused, here and in `provider "http"`, since every
-message that names the address would print them.
+is tried again; a POST only after a 429. It takes `ca_certificate_pem`,
+`client_certificate_pem` and `client_key_pem` too, with the rules they have in
+`provider "http"`, where its own `url` is https. It reads none of them from the block, so
+give them to each data source that needs them. A header sent more than once is joined
+with `, `. A `url` with a username or password in it is refused, here and in
+`provider "http"`, since every message that names the address would print them.
 
 ## How a run goes
 

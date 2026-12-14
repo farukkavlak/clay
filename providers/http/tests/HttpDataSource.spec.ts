@@ -76,19 +76,6 @@ describe('the http data source', () => {
 
     await expect(read({})).rejects.toThrow(new kit.Refusal(`GET ${server.url}/a answered 200, but the body was cut off (ECONNRESET)`, { quotes: ['method', 'url'] }));
   });
-
-  it('fails where the TLS handshake fails', async () => {
-    const tls = await AnsweringServer.start({ tls: true });
-    try {
-      await expect(read({ url: `${tls.url}/a` })).rejects.toThrow(
-        new kit.Refusal(`GET ${tls.url}/a failed the TLS handshake (UNABLE_TO_VERIFY_LEAF_SIGNATURE); name the CA that signed its certificate in NODE_EXTRA_CA_CERTS`, {
-          quotes: ['method', 'url'],
-        })
-      );
-    } finally {
-      await tls.stop();
-    }
-  });
 });
 
 describe('the http data source tried again', () => {

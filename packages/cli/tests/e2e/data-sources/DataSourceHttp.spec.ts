@@ -105,4 +105,26 @@ describe('an http data source, from the package that comes with Clay', () => {
     expect(hidden).toContain('http failed to read; a value given to it is sensitive, so the reason is not shown');
     expect(hidden).not.toContain('/missing');
   });
+
+  it('reads over TLS with the CA and the client certificate it is given, read with file()', async () => {
+    const secure = await AnsweringServer.start({ tls: true, askClient: true });
+    try {
+      secure.answers('/greeting', { body: 'hello' });
+      for (const name of ['ca.pem', 'client.pem', 'client.key', 'server.key']) await fs.copyFile(path.join(__dirname, '../../../../../tests/tls', name), path.join(dir, name));
+      const settings = (key: string) => `  ca_certificate_pem = file("ca.pem")\n  client_certificate_pem = file("client.pem")\n  client_key_pem = file("${key}")\n`;
+      await configure(`${secure.url}/greeting`, settings('client.key'));
+      await clayOutput(dir, 'init');
+
+      const applied = await clayOutput(dir, 'apply', '--yes');
+      await configure(`${secure.url}/greeting`, settings('server.key'));
+      const refused = await refusal('validate');
+
+      expect(applied).toContain('body = "hello"');
+      expect(refused).toContain('http "client_key_pem" is not the key of the first certificate in http "client_certificate_pem"');
+      expect(refused).toContain('in data "http" "greeting":');
+      expect(secure.asked).toHaveLength(1);
+    } finally {
+      await secure.stop();
+    }
+  });
 });

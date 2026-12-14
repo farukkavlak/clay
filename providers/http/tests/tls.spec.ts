@@ -14,6 +14,9 @@ const ONE_TRY = { retry_max: ExactNumber.parse('0') };
 
 const THING = { path: '/things', data: { name: 'a' }, update_method: 'PUT', id: UNKNOWN, response: UNKNOWN };
 
+const CA = { ca_certificate_pem: fixture('ca.pem') };
+const CLIENT = { client_certificate_pem: fixture('client.pem'), client_key_pem: fixture('client.key') };
+
 describe('provider "http" TLS settings', () => {
   let server: AnsweringServer;
   let provider: Provider;
@@ -26,8 +29,6 @@ describe('provider "http" TLS settings', () => {
   };
   const configure = (config: Record<string, unknown>) => provider.configure!({ url: server.url, ...ONE_TRY, ...config });
   const create = () => provider.create('rest_object', { config: {}, planned: THING, made: (object) => made.push(object) });
-  const CA = { ca_certificate_pem: fixture('ca.pem') };
-  const CLIENT = { client_certificate_pem: fixture('client.pem'), client_key_pem: fixture('client.key') };
 
   beforeEach(() => {
     provider = httpProvider(kit, { root: '/' });
@@ -194,5 +195,85 @@ describe('provider "http" TLS settings', () => {
       await expect(create()).rejects.toThrow('provider "http" sets certificates not known until apply, so rest_object cannot reach its API yet');
       expect(server.asked).toEqual([]);
     });
+  });
+});
+
+describe('the TLS settings of an http data source', () => {
+  const provider = httpProvider(kit, { root: '/' });
+  let server: AnsweringServer;
+
+  const serve = async (serving: Serving) => {
+    server = await AnsweringServer.start(serving);
+    server.answers('/a', { body: 'hello' });
+  };
+  const read = (inputs: Record<string, unknown>) => provider.readDataSource('http', { url: `${server.url}/a`, ...ONE_TRY, ...inputs });
+  const validate = (inputs: Record<string, unknown>) => provider.validateDataSource('http', { url: 'https://127.0.0.1:1', ...inputs });
+
+  describe('as it reads', () => {
+    afterEach(async () => {
+      await server.stop();
+    });
+
+    it('trusts the CAs of ca_certificate_pem', async () => {
+      await serve({ tls: true });
+
+      expect(await read(CA)).toMatchObject({ response_body: 'hello' });
+    });
+
+    it.each([
+      ['where none is given', {}, '; give the CA that signed its certificate in http "ca_certificate_pem"'],
+      ['where it holds another CA', { ca_certificate_pem: fixture('self.pem') }, '; the CA that signed it is not in http "ca_certificate_pem"'],
+    ])('names ca_certificate_pem %s that signed the certificate', async (_title, settings, hint) => {
+      await serve({ tls: true });
+
+      await expect(read(settings)).rejects.toThrow(
+        new kit.Refusal(`GET ${server.url}/a failed the TLS handshake (UNABLE_TO_VERIFY_LEAF_SIGNATURE)${hint}`, { quotes: ['method', 'url'] })
+      );
+    });
+
+    it('shows its client certificate to a server that asks for it', async () => {
+      await serve({ tls: true, askClient: true });
+
+      expect(await read({ ...CA, ...CLIENT })).toMatchObject({ response_body: 'hello' });
+      await expect(read(CA)).rejects.toThrow(/failed the TLS handshake \(ERR_SSL_\w+_ALERT_\w+\)$/);
+    });
+  });
+
+  it('marks client_key_pem sensitive, and the certificates not', async () => {
+    const schema = await provider.getDataSourceSchema('http');
+
+    expect([schema.ca_certificate_pem.sensitive, schema.client_certificate_pem.sensitive, schema.client_key_pem.sensitive]).toEqual([undefined, undefined, true]);
+  });
+
+  it.each([
+    ['a file name', { ca_certificate_pem: 'certs/ca.pem' }, 'http "ca_certificate_pem" holds no PEM text; give the text itself, which file() reads from a file', []],
+    [
+      'a certificate with no key',
+      { client_certificate_pem: CLIENT.client_certificate_pem },
+      'http "client_certificate_pem" is set and "client_key_pem" is not; a client certificate is sent only with its key',
+      [],
+    ],
+    ['a setting where url is not https', { url: 'http://127.0.0.1:1', ...CA }, 'http "ca_certificate_pem" is set, and "url" is not https, so it would never be used', []],
+    [
+      'a CA that is a key',
+      { ca_certificate_pem: fixture('server.key') },
+      'http "ca_certificate_pem" holds a PRIVATE KEY block, where only certificates are taken',
+      ['ca_certificate_pem'],
+    ],
+    [
+      'a key of another certificate',
+      { ...CLIENT, client_key_pem: fixture('server.key') },
+      'http "client_key_pem" is not the key of the first certificate in http "client_certificate_pem"',
+      ['client_certificate_pem'],
+    ],
+  ])('refuses %s before it reads', async (_title, inputs, message, quotes) => {
+    await expect(validate(inputs)).rejects.toThrow(new kit.Refusal(message, { quotes }));
+  });
+
+  it.each([
+    ['a certificate', { ...CLIENT, ca_certificate_pem: UNKNOWN }],
+    ['the address', { url: UNKNOWN, ...CA }],
+  ])('takes %s not known until apply', async (_title, inputs) => {
+    await expect(validate(inputs)).resolves.toBeUndefined();
   });
 });

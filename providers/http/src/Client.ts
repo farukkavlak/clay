@@ -1,4 +1,4 @@
-import { checkedUrl, HandshakeFailed, NoReply, RETRY_LIMITS, trusted, tryAgain } from '@clay/http';
+import { checkedUrl, HandshakeFailed, NoReply, tryAgain } from '@clay/http';
 import type { Outgoing, Reply, Retry, Sleep, Tls } from '@clay/http';
 import type { ProviderKit } from '@clay/provider';
 import { isUtf8 } from 'node:buffer';
@@ -11,25 +11,20 @@ export interface Answer extends Reply {
   readonly tries: number;
 }
 
-/** How a request is tried. `repeatable` where sending it twice does what sending it once does; `tls` in place of the client's own. */
+/** How a request is tried. `repeatable` where sending it twice does what sending it once does. */
 export interface Tries {
   readonly retry: Retry;
   readonly repeatable: boolean;
-  readonly tls?: Tls;
+  readonly tls: Tls;
 }
-
-/** One try, with the default time for it. */
-export const ONCE: Tries = { retry: { max: 0, waitMin: 0, waitMax: 0, timeout: RETRY_LIMITS.timeout.fallback }, repeatable: false };
 
 export const triedOf = (tries: number) => (tries > 1 ? ` after ${tries} tries` : '');
 
 /** Sends a request; one with no answer fails, and the status is the caller's to judge. */
 export class Client {
-  private readonly tls: Tls = { ca: trusted(), untrusted: '; name the CA that signed its certificate in NODE_EXTRA_CA_CERTS' };
-
   constructor(private readonly sleep: Sleep = delay) {}
 
-  async send(url: URL, request: Outgoing, { retry, repeatable, tls = this.tls }: Tries = ONCE): Promise<Answer> {
+  async send(url: URL, request: Outgoing, { retry, repeatable, tls }: Tries): Promise<Answer> {
     const { reply, tries } = await tryAgain(url, request, { retry, repeatable, tls, sleep: this.sleep });
     if (reply instanceof NoReply) throw new NoReply(`${reply.message}${triedOf(tries)}`, reply.cause);
 

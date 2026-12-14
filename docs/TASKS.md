@@ -1331,9 +1331,11 @@ and one with an `alias` a second instance.
 - [x] The `http` data source sends its request once, with 30 seconds for it, and has no
       block to say otherwise. Terraform gives it `retry` and `request_timeout_ms`. It now
       takes the retry settings of `provider "http"`, with their names and defaults
-- [ ] The `http` data source trusts only the CAs Node and the system trust, and those
-      named in NODE_EXTRA_CA_CERTS, and shows no client certificate. Terraform gives it
-      `ca_cert_pem`, and `client_cert_pem` with `client_key_pem`
+- [x] The `http` data source trusted only the CAs Node and the system trust, and those
+      named in NODE_EXTRA_CA_CERTS, and showed no client certificate. Terraform gives it
+      `ca_cert_pem`, and `client_cert_pem` with `client_key_pem`. It now takes
+      `ca_certificate_pem`, `client_certificate_pem` and `client_key_pem`, as the
+      `provider "http"` block names them
 - [ ] The `http` data source follows no redirect, so an address that moved fails the read.
       A GET or HEAD may follow one, up to a limit it names
 - [ ] The `http` data source reads a body that is no UTF-8 with U+FFFD in place of each
