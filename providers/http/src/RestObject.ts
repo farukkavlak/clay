@@ -1,14 +1,16 @@
 import type { Retry, Tls } from '@clay/http';
 import { isRecord, MAX_NESTING, nestingOf } from '@clay/provider';
-import type { CreateRequest, PlannedChange, PlanRequest, ProviderKit, ResourceHandler, Schema, UpdateRequest } from '@clay/provider';
+import type { CreateRequest, PlannedChange, PlanRequest, ProviderKit, Refusal, ResourceHandler, Schema, UpdateRequest } from '@clay/provider';
 
-import { Answer, Client, isSuccess, jsonTextIn, textIn, triedOf } from './Client';
+import { Answer, Client, isSuccess, isUnanswered, jsonTextIn, textIn, triedOf } from './Client';
 
 /** The API, from the provider's configuration; asked only when a request is sent. */
 export interface Api {
   readonly base: () => URL;
   readonly retry: () => Retry;
   readonly tls: () => Tls;
+  /** The settings of the provider's block a request may send, by name. */
+  readonly sent: () => string[];
   /** Sent with every request; Node sends a header once whatever its case, the last given, so one of its headers takes a default's place. */
   readonly credentials: () => Promise<{ readonly headers: Record<string, string>; readonly query: Record<string, string> }>;
 }
@@ -49,12 +51,8 @@ function checkPath({ Refusal }: ProviderKit, path: string): void {
     );
 }
 
-function refused(method: string, url: URL, { status, body: bytes, tries }: Answer): Error {
-  const body = textIn(bytes);
-  const reason = body.trim() === '' ? '' : `: ${body.length > REASON_LENGTH ? `${body.slice(0, REASON_LENGTH)}…` : body}`;
-
-  return new Error(`${method} ${url.href} answered ${status}${triedOf(tries)}${reason}`);
-}
+/** What a message quotes that names a request by its method and address. */
+const ADDRESS = { quotes: ['path', 'id', 'update_method'], quotesConfig: ['url'] };
 
 /**
  * The keys `data` set, with what the server holds for each, so a change made outside Clay shows. A key the server adds is left out. A key
@@ -136,7 +134,7 @@ export class RestObject implements ResourceHandler {
   async create({ planned, made }: CreateRequest): Promise<Record<string, unknown>> {
     const collection = this.collectionAt(planned.path as string);
     const answer = await this.send('POST', collection, SENT, JSON.stringify(planned.data));
-    if (!isSuccess(answer.status)) throw refused('POST', collection, answer);
+    if (!isSuccess(answer.status)) throw this.refused('POST', collection, answer);
 
     const id = this.idIn(this.objectIn('POST', collection, answer), collection);
     made({ ...planned, id });
@@ -150,7 +148,7 @@ export class RestObject implements ResourceHandler {
     const item = this.itemAt(prior.path as string, prior.id as string);
     const method = planned.update_method as string;
     const answer = await this.send(method, item, SENT, JSON.stringify(planned.data));
-    if (!isSuccess(answer.status)) throw refused(method, item, answer);
+    if (!isSuccess(answer.status)) throw this.refused(method, item, answer);
 
     return { ...planned, response: await this.readAfter(item, `${method} ${item.href} changed it`) };
   }
@@ -158,13 +156,13 @@ export class RestObject implements ResourceHandler {
   async delete(prior: Record<string, unknown>): Promise<void> {
     const item = this.itemAt(prior.path as string, prior.id as string);
     const reply = await this.send('DELETE', item, ASKED);
-    if (!isSuccess(reply.status) && !GONE.has(reply.status)) throw refused('DELETE', item, reply);
+    if (!isSuccess(reply.status) && !GONE.has(reply.status)) throw this.refused('DELETE', item, reply);
   }
 
   /** The object a write left, which must be there. */
   private async readAfter(item: URL, written: string): Promise<Record<string, unknown>> {
     const response = await this.fetch(item);
-    if (response === null) throw new Error(`${written}, but GET answered 404 for it`);
+    if (response === null) throw this.failed(`${written}, but GET answered 404 for it`);
 
     return response;
   }
@@ -173,7 +171,7 @@ export class RestObject implements ResourceHandler {
   private async fetch(item: URL): Promise<Record<string, unknown> | null> {
     const reply = await this.send('GET', item, ASKED);
     if (reply.status === 404) return null;
-    if (!isSuccess(reply.status)) throw refused('GET', item, reply);
+    if (!isSuccess(reply.status)) throw this.refused('GET', item, reply);
 
     return this.objectIn('GET', item, reply);
   }
@@ -182,7 +180,31 @@ export class RestObject implements ResourceHandler {
   private async send(method: string, url: URL, headers: Record<string, string>, body?: string): Promise<Answer> {
     const own = await this.api.credentials();
     const request = { method, headers: { ...headers, ...own.headers }, body, query: own.query };
-    return await this.client.send(url, request, { retry: this.api.retry(), repeatable: method !== 'POST', tls: this.api.tls() });
+    const tries = { retry: this.api.retry(), repeatable: method !== 'POST', tls: this.api.tls() };
+    try {
+      return await this.client.send(url, request, tries);
+    } catch (error) {
+      if (isUnanswered(error)) throw this.failed(error.message, error);
+      throw error;
+    }
+  }
+
+  private failed(message: string, cause?: Error): Refusal {
+    return new this.kit.Refusal(message, { ...ADDRESS, cause });
+  }
+
+  /** `text` is the server's, which may hold whatever it was sent, in another form too, so it is left out of the shorter reason. */
+  private failedWith(message: string, text: string, cause?: Error): Refusal {
+    const quotes = { quotes: [...ADDRESS.quotes, 'data'], quotesConfig: this.api.sent() };
+    return new this.kit.Refusal(`${message}: ${text}`, { ...quotes, shorter: this.failed(message), cause });
+  }
+
+  private refused(method: string, url: URL, { status, body, tries }: Answer): Refusal {
+    const message = `${method} ${url.href} answered ${status}${triedOf(tries)}`;
+    const text = textIn(body);
+    if (text.trim() === '') return this.failed(message);
+
+    return this.failedWith(message, text.length > REASON_LENGTH ? `${text.slice(0, REASON_LENGTH)}…` : text);
   }
 
   private collectionAt(path: string): URL {
@@ -196,16 +218,16 @@ export class RestObject implements ResourceHandler {
   /** Numbers stay exact, as a configuration's do. */
   private objectIn(method: string, url: URL, answer: Answer): Record<string, unknown> {
     const said = `${method} ${url.href} answered`;
-    const body = jsonTextIn(answer.body, said);
+    const body = jsonTextIn(answer.body, (what) => this.failed(`${said} ${what}`));
     let plain: unknown;
     try {
       plain = JSON.parse(body);
     } catch (error) {
-      if (error instanceof SyntaxError) throw new Error(`${said} no JSON: ${error.message}`, { cause: error });
+      if (error instanceof SyntaxError) throw this.failedWith(`${said} no JSON`, error.message, error);
       throw error;
     }
-    if (!isRecord(plain)) throw new Error(`${said} ${kindOf(plain)}, where Clay takes a JSON object`);
-    if (nestingOf(plain) > MAX_NESTING) throw new Error(`${said} JSON nested more than ${MAX_NESTING} levels deep, which Clay cannot hold`);
+    if (!isRecord(plain)) throw this.failed(`${said} ${kindOf(plain)}, where Clay takes a JSON object`);
+    if (nestingOf(plain) > MAX_NESTING) throw this.failed(`${said} JSON nested more than ${MAX_NESTING} levels deep, which Clay cannot hold`);
 
     return this.exactly(said, body);
   }
@@ -215,7 +237,7 @@ export class RestObject implements ResourceHandler {
     try {
       return ExactNumber.readJSON(body) as Record<string, unknown>;
     } catch (error) {
-      if (error instanceof NumberError) throw new Error(`${said} a number Clay cannot hold: ${error.message}`, { cause: error });
+      if (error instanceof NumberError) throw this.failedWith(`${said} a number Clay cannot hold`, error.message, error);
       throw error;
     }
   }
@@ -225,6 +247,6 @@ export class RestObject implements ResourceHandler {
     if (typeof id === 'string' && id !== '' && !DOTS.has(id)) return id;
     if (id instanceof this.kit.ExactNumber) return id.toString();
 
-    throw new Error(`POST ${collection.href} answered no "id" that is a number or a string other than "", "." and "..", so Clay cannot find what it may have made there`);
+    throw this.failed(`POST ${collection.href} answered no "id" that is a number or a string other than "", "." and "..", so Clay cannot find what it may have made there`);
   }
 }

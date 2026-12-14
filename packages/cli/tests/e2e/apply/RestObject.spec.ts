@@ -275,8 +275,45 @@ describe('a rest_object, from the package that comes with Clay', () => {
     const { stdout, stderr } = await failure('apply', '--yes');
 
     expect(server.asked.map(({ path: at }) => at)).toEqual(['/things?api_key=s3cret', '/things/7?api_key=s3cret']);
-    expect(stderr).toContain('rest_object failed to create; a value given to it is sensitive, so the reason is not shown');
+    expect(stderr).toContain(`GET ${server.url}/things/7 answered 503`);
     expect(`${stdout}${stderr}`).not.toContain('s3cret');
+  });
+
+  it.each([
+    ['the password of its block', '  username  = "ann"\n  password  = var.secret\n', THING],
+    ['a part of data', '', secretThing('ann')],
+  ])('says what the server answered beside a sensitive value in %s, without the text of the server', async (_title, settings, thing) => {
+    // As a server that gives a request back may, which a search for the value itself does not find.
+    server.answers('/things', { status: 422, body: `{"got":"${Buffer.from('ann:s3cret').toString('base64')}"}` }, 'POST');
+    const secret = 'variable "secret" {\n  default   = "s3cret"\n  sensitive = true\n}\n';
+    await configure(`${secret}provider "http" {\n  url       = "${server.url}"\n${settings}}\n${thing}`);
+    await clayOutput(dir, 'init');
+
+    const refused = await refusal('apply', '--yes');
+
+    expect(refused).toMatch(new RegExp(`POST ${server.url}/things answered 422$`, 'm'));
+    expect(refused).not.toContain('got');
+  });
+
+  it('prints no sensitive path where a request fails', async () => {
+    const secret = 'variable "where" {\n  default   = "/s3cret things"\n  sensitive = true\n}\n';
+    await configure(`${secret}provider "http" {\n  url = "${server.url}"\n}\n${THING.replace('"/things"', 'var.where')}`);
+    await clayOutput(dir, 'init');
+
+    const refused = await refusal('apply', '--yes');
+
+    expect(refused).toContain('rest_object failed to create; a value given to it is sensitive, so the reason is not shown');
+    expect(refused).not.toContain('s3cret');
+  });
+
+  it('says why the token server refused the credentials', async () => {
+    server.answers('/token', { status: 401, body: '{"error":"invalid_client"}' }, 'POST');
+    await configure(
+      `provider "http" {\n  url                 = "${server.url}"\n  oauth_token_url     = "${server.url}/token"\n  oauth_client_id     = "app"\n  oauth_client_secret = "s3cret"\n}\n${THING}`
+    );
+    await clayOutput(dir, 'init');
+
+    expect(await refusal('apply', '--yes')).toContain(`POST ${server.url}/token answered 401: invalid_client`);
   });
 
   it('prints no sensitive part of data the server gives back in its answer', async () => {

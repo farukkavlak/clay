@@ -1310,9 +1310,15 @@ and one with an `alias` a second instance.
       `data = { password = var.p }`, `plan`, `state show` and an output showed the password
       in `response`. So did `response_body` and `response_headers` of the `http` data
       source for a sensitive `request_body`. Each is now sensitive where what was sent is
-- [ ] `rest_object` and its token request fail with a reason Clay hides wherever a
-      sensitive value is sent, as a key in `data` or a `password` of its block, though
-      most quote only the path and the block's `url`
+- [x] `rest_object` and its token request failed with a reason Clay hid wherever a
+      sensitive value was sent, as a key in `data` or a `password` of its block, though
+      most quote only the path and the block's `url`. Clay now shows the request and its
+      status, as in `POST https://api/things answered 422`, and adds the server's text
+      only where nothing sent is sensitive. A token request names the error code of the
+      OAuth2 standard
+- [ ] Clay hides a reason that holds any text of an attribute with a sensitive part, its
+      other parts and its keys too. With `data = { id = 5, password = var.p }`, a refusal
+      of `POST https://api/guides` is hidden, as "guides" holds "id"
 - [ ] `local_file`, the resource and the data source, `command_exec` and `local-exec` fail
       with a reason Clay hides wherever a sensitive value is sent, though most name only a
       path or an exit code

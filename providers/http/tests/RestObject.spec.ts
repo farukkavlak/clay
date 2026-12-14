@@ -9,6 +9,25 @@ const number = (text: string) => ExactNumber.parse(text);
 
 const planning = (planned: Record<string, unknown>) => ({ path: '/things', data: { name: 'a' }, id: UNKNOWN, response: UNKNOWN, ...planned });
 
+/** What a message with the address of a request quotes, and what one with the server's text may. */
+const ADDRESS = { quotes: ['path', 'id', 'update_method'], quotesConfig: ['url'] };
+const ALL_SENT = {
+  quotes: [...ADDRESS.quotes, 'data'],
+  quotesConfig: [
+    'url',
+    'headers',
+    'query',
+    'username',
+    'password',
+    'oauth_token_url',
+    'oauth_client_id',
+    'oauth_client_secret',
+    'oauth_scopes',
+    'oauth_params',
+    'client_certificate_pem',
+  ],
+};
+
 describe('rest_object', () => {
   let server: AnsweringServer;
   let provider: Provider;
@@ -89,7 +108,30 @@ describe('rest_object', () => {
   it('fails with the reason the server gives for a refusal', async () => {
     server.answers('/things', { status: 422, body: '{"error":"name is taken"}' }, 'POST');
 
-    await expect(create()).rejects.toThrow(`POST ${server.url}/things answered 422: {"error":"name is taken"}`);
+    const answered = `POST ${server.url}/things answered 422`;
+    await expect(create()).rejects.toThrow(new kit.Refusal(`${answered}: {"error":"name is taken"}`, { ...ALL_SENT, shorter: new kit.Refusal(answered, ADDRESS) }));
+  });
+
+  it('quotes only the address where the server gives no reason', async () => {
+    server.answers('/things', { status: 503 }, 'POST');
+
+    await expect(create()).rejects.toThrow(new kit.Refusal(`POST ${server.url}/things answered 503`, ADDRESS));
+  });
+
+  it.each([
+    ['no JSON', 'oops', 'answered no JSON', `Unexpected token 'o', "oops" is not valid JSON`],
+    ['a number out of reach', '{"id":1e2000}', 'answered a number Clay cannot hold', '"1e2000" is out of range: a number reaches at most 1000 places either side of the point'],
+  ])('gives a reason without the text of the server where it answers %s', async (_title, body, said, text) => {
+    server.answers('/things', { body }, 'POST');
+
+    const answered = `POST ${server.url}/things ${said}`;
+    await expect(create()).rejects.toThrow(new kit.Refusal(`${answered}: ${text}`, { ...ALL_SENT, shorter: new kit.Refusal(answered, ADDRESS) }));
+  });
+
+  it('quotes only the address where the server gives no answer', async () => {
+    await provider.configure!({ url: 'http://127.0.0.1:1', retry_max: number('0') });
+
+    await expect(create()).rejects.toThrow(new kit.Refusal('POST http://127.0.0.1:1/things got no answer (ECONNREFUSED)', ADDRESS));
   });
 
   it('reads JSON after a byte order mark', async () => {

@@ -1,8 +1,8 @@
-import { HandshakeFailed, NoReply, RETRY_NAMES } from '@clay/http';
+import { RETRY_NAMES } from '@clay/http';
 import type { Outgoing, Retry } from '@clay/http';
 import type { DataSourceHandler, ProviderKit, Schema } from '@clay/provider';
 
-import { Answer, Client, isSuccess, textIn, triedOf, urlOf } from './Client';
+import { Answer, Client, isSuccess, isUnanswered, textIn, triedOf, urlOf } from './Client';
 import { checkHeader } from './headers';
 import { retryIn } from './retrySettings';
 
@@ -71,7 +71,7 @@ export class HttpDataSource implements DataSourceHandler {
     try {
       return await this.client.send(url, request, { retry, repeatable: request.method !== 'POST' });
     } catch (error) {
-      if (error instanceof NoReply || error instanceof HandshakeFailed) throw new this.kit.Refusal(error.message, { quotes: QUOTES, cause: error });
+      if (isUnanswered(error)) throw new this.kit.Refusal(error.message, { quotes: QUOTES, cause: error });
       throw error;
     }
   }

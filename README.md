@@ -159,7 +159,8 @@ back, such as a password, or gives as null counts as unchanged. A key set to nul
 the server's value.
 
 A GET that answers 404 means the object is gone, and so does a DELETE that answers
-404 or 410. Any other answer outside 2xx fails, with the start of what the server said.
+404 or 410. Any other answer outside 2xx fails, with the start of what the server said,
+or with the status alone where a value the request may carry is sensitive.
 Where the POST made an object but the GET after it fails, the object stays in state,
 tainted, and the next plan replaces it. Where the PUT is done but the GET after it fails,
 the next refresh reads what the PUT left.
@@ -177,8 +178,9 @@ username alone goes with an empty password. A password with no username, a usern
 colon, a username beside an `Authorization` header, a header set twice in two cases, or
 `Content-Length` is refused. `password` is sensitive; mark a token in `headers` sensitive
 where it comes from, such as a `sensitive` variable. `query` is a map added to the address
-of every request, for an API that takes its key there; `url` takes no `?`. No message names
-the query, so a key in it is printed nowhere. While a credential or a query value is not
+of every request, for an API that takes its key there; `url` takes no `?`. Clay names the
+query in no message, but a server may repeat it in its answer, so mark a key in it
+sensitive too. While a credential or a query value is not
 known until apply, no request is sent, as one without it would be answered as for no one.
 
 An API that signs in with OAuth2 takes `oauth_token_url`, `oauth_client_id` and
@@ -187,7 +189,8 @@ asks the token URL for a token with the client credentials grant, and sends it a
 `Authorization: Bearer` with each request. The id and secret go in a basic auth header,
 or in the body where the server refuses the header. A token is asked for once a run, and
 again 30 seconds before the `expires_in` it came with. `oauth_client_secret` is sensitive,
-and a message about the token names only the `error` the server gave. OAuth2 beside
+and a message about the token names only a standard error code, such as
+`invalid_client`. OAuth2 beside
 `username` or an `Authorization` header is refused.
 
 For an API whose certificate a company CA signed, `ca_certificate_pem` holds the PEM text

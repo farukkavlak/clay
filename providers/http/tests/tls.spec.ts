@@ -53,7 +53,10 @@ describe('provider "http" TLS settings', () => {
     it('is named where a server shows a certificate no trusted CA signed', async () => {
       await configure({});
 
-      await expect(create()).rejects.toThrow(/failed the TLS handshake \(\w+\); give the CA that signed its certificate in provider "http" "ca_certificate_pem"$/);
+      const refused = create();
+
+      await expect(refused).rejects.toThrow(/failed the TLS handshake \(\w+\); give the CA that signed its certificate in provider "http" "ca_certificate_pem"$/);
+      await expect(refused).rejects.toBeInstanceOf(kit.Refusal);
     });
 
     it('is named where it holds no CA that signed the certificate', async () => {

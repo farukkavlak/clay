@@ -1,4 +1,4 @@
-import { checkedUrl, NoReply, RETRY_LIMITS, trusted, tryAgain } from '@clay/http';
+import { checkedUrl, HandshakeFailed, NoReply, RETRY_LIMITS, trusted, tryAgain } from '@clay/http';
 import type { Outgoing, Reply, Retry, Sleep, Tls } from '@clay/http';
 import type { ProviderKit } from '@clay/provider';
 import { isUtf8 } from 'node:buffer';
@@ -37,12 +37,15 @@ export class Client {
   }
 }
 
+/** A request that got no answer; its message holds the method, the address and a connection code. */
+export const isUnanswered = (error: unknown): error is NoReply | HandshakeFailed => error instanceof NoReply || error instanceof HandshakeFailed;
+
 /** The decoder drops a byte order mark, and puts U+FFFD for a byte that is no UTF-8. */
 export const textIn = (body: Buffer) => new TextDecoder().decode(body);
 
-/** JSON is UTF-8, and a byte that is not would reach the state as U+FFFD. `said` names the request, as "GET <url> answered". */
-export function jsonTextIn(body: Buffer, said: string): string {
-  if (!isUtf8(body)) throw new Error(`${said} a body that is not UTF-8, which JSON must be`);
+/** JSON is UTF-8, and a byte that is not would reach the state as U+FFFD. `failed` makes the error of what the answer is. */
+export function jsonTextIn(body: Buffer, failed: (what: string) => Error): string {
+  if (!isUtf8(body)) throw failed('a body that is not UTF-8, which JSON must be');
 
   return textIn(body);
 }

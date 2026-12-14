@@ -12,6 +12,8 @@ const ONCE = { max: 0, waitMin: 0, waitMax: 0, timeout: 5 };
 
 const PLAIN = { ca: trusted(), untrusted: '' };
 const TOKEN = '{"access_token":"t1","token_type":"Bearer","expires_in":3600}';
+/** What every message about a token request quotes. */
+const TOKEN_URL = { quotesConfig: ['oauth_token_url'] };
 const prior = { path: '/things', data: {}, id: '7', response: {} };
 
 describe('rest_object with OAuth2 client credentials', () => {
@@ -89,27 +91,47 @@ describe('rest_object with OAuth2 client credentials', () => {
     server.answers('/token', { status: 401, body: '{"error":"invalid_client","error_description":"bad secret s3cret"}' }, 'POST');
     await configure();
 
-    await expect(provider.read('rest_object', prior)).rejects.toThrow(new Error(`POST ${server.url}/token answered 401: invalid_client`));
+    await expect(provider.read('rest_object', prior)).rejects.toThrow(new kit.Refusal(`POST ${server.url}/token answered 401: invalid_client`, TOKEN_URL));
     expect(server.asked.filter(({ path }) => path === '/things/7')).toEqual([]);
+  });
+
+  it.each(['invalid_request', 'invalid_grant', 'unauthorized_client', 'unsupported_grant_type', 'invalid_scope'])('names the standard error code %s', async (code) => {
+    server.answers('/token', { status: 400, body: JSON.stringify({ error: code }) }, 'POST');
+    await configure();
+
+    await expect(provider.read('rest_object', prior)).rejects.toThrow(new kit.Refusal(`POST ${server.url}/token answered 400: ${code}`, TOKEN_URL));
   });
 
   it('names the token URL without its query, which may hold a key', async () => {
     server.answers('/token?key=k1', { status: 500 }, 'POST');
     await configure({ oauth_token_url: `${server.url}/token?key=k1` });
 
-    await expect(provider.read('rest_object', prior)).rejects.toThrow(new Error(`POST ${server.url}/token answered 500`));
+    await expect(provider.read('rest_object', prior)).rejects.toThrow(new kit.Refusal(`POST ${server.url}/token answered 500`, TOKEN_URL));
+  });
+
+  it('names it without its query where the server gives no answer', async () => {
+    await configure({ oauth_token_url: 'http://127.0.0.1:1/token?key=k1' });
+
+    await expect(provider.read('rest_object', prior)).rejects.toThrow(new kit.Refusal('POST http://127.0.0.1:1/token got no answer (ECONNREFUSED)', TOKEN_URL));
+  });
+
+  it('leaves out an error the server words itself, which may hold the secret', async () => {
+    server.answers('/token', { status: 400, body: '{"error":"czNjcmV0 is wrong"}' }, 'POST');
+    await configure();
+
+    await expect(provider.read('rest_object', prior)).rejects.toThrow(new kit.Refusal(`POST ${server.url}/token answered 400`, TOKEN_URL));
   });
 
   it.each([
     ['no JSON', 'nope', 'answered no JSON'],
     ['JSON that is not UTF-8', Buffer.concat([Buffer.from('{"access_token":"t'), Buffer.from([0xff]), Buffer.from('"}')]), 'answered a body that is not UTF-8, which JSON must be'],
     ['no token', '{"token_type":"Bearer"}', 'answered no "access_token"'],
-    ['another type of token', '{"access_token":"t1","token_type":"mac"}', 'answered a token of type "mac", where Clay sends a bearer token'],
+    ['another type of token', '{"access_token":"t1","token_type":"mac"}', 'answered a token of another type than bearer, the one Clay sends'],
   ])('refuses a token answer with %s', async (_title, body, said) => {
     server.answers('/token', { body }, 'POST');
     await configure();
 
-    await expect(provider.read('rest_object', prior)).rejects.toThrow(`POST ${server.url}/token ${said}`);
+    await expect(provider.read('rest_object', prior)).rejects.toThrow(new kit.Refusal(`POST ${server.url}/token ${said}`, TOKEN_URL));
   });
 
   it('sends nothing while a value of it is not known until apply', async () => {
@@ -137,7 +159,7 @@ describe('a token', () => {
 
   it('is asked for once by requests that need it at the same time', async () => {
     server.answers('/token', { body: '{"access_token":"t1"}' });
-    const tokens = new Tokens(new Client(), () => now);
+    const tokens = new Tokens(kit, new Client(), () => now);
 
     const bearers = await Promise.all([1, 2, 3].map(async () => await tokens.bearer(oauthAt(), ONCE, PLAIN)));
 
@@ -147,7 +169,7 @@ describe('a token', () => {
 
   it('takes an expires_in sent as text', async () => {
     server.answers('/token', { body: '{"access_token":"t1","expires_in":"100"}', afterwards: () => server.answers('/token', { body: '{"access_token":"t2"}' }) });
-    const tokens = new Tokens(new Client(), () => now);
+    const tokens = new Tokens(kit, new Client(), () => now);
 
     await tokens.bearer(oauthAt(), ONCE, PLAIN);
     now = 70_000;
@@ -158,7 +180,7 @@ describe('a token', () => {
   it('is asked for again a while before it ends, and not before', async () => {
     server.answers('/token', { body: '{"access_token":"t1","expires_in":100}', afterwards: () => server.answers('/token', { body: '{"access_token":"t2"}' }) });
     const oauth: OAuth = { tokenUrl: new URL(`${server.url}/token`), clientId: 'app', clientSecret: 's', scopes: [], params: {} };
-    const tokens = new Tokens(new Client(), () => now);
+    const tokens = new Tokens(kit, new Client(), () => now);
 
     const first = await tokens.bearer(oauth, ONCE, PLAIN);
     now = 69_000;

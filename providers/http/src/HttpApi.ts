@@ -14,6 +14,9 @@ const URL_SETTING = 'provider "http" "url"';
 
 const named = (name: string) => `provider "http" "${name}"`;
 
+/** Settings that stay here: what Clay trusts, the key it signs a handshake with, and how it tries. */
+const NEVER_SENT = new Set(['ca_certificate_pem', 'client_key_pem', ...RETRY_NAMES]);
+
 /** Paths are joined to it, so it takes no query or fragment. */
 function baseOf(kit: ProviderKit, text: string): URL {
   const url = urlOf(kit, text, 'url', URL_SETTING);
@@ -38,7 +41,7 @@ export class HttpApi implements Api {
     private readonly kit: ProviderKit,
     private readonly client: Client
   ) {
-    this.tokens = new Tokens(client);
+    this.tokens = new Tokens(kit, client);
     this.retries = retryIn(kit, {}, named);
     this.settings = tlsIn(kit, {});
   }
@@ -63,6 +66,10 @@ export class HttpApi implements Api {
     };
   }
 
+  sent(): string[] {
+    return Object.keys(this.schema()).filter((name) => !NEVER_SENT.has(name));
+  }
+
   check(config: Record<string, unknown>): void {
     if (typeof config.url === 'string') baseOf(this.kit, config.url);
     retryIn(this.kit, config, named);
@@ -77,7 +84,7 @@ export class HttpApi implements Api {
     this.given = credentialsIn(this.kit, config);
     this.oauth = oauthIn(this.kit, config);
     this.settings = tlsIn(this.kit, config);
-    this.tokens = new Tokens(this.client);
+    this.tokens = new Tokens(this.kit, this.client);
     this.address = undefined;
     if (this.kit.isUnknown(url)) this.address = 'unknown';
     else if (typeof url === 'string') this.address = baseOf(this.kit, url);

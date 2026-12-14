@@ -1,8 +1,8 @@
 import type { Retry, Tls } from '@clay/http';
 import { isRecord } from '@clay/provider';
-import type { ProviderKit } from '@clay/provider';
+import type { ProviderKit, Refusal } from '@clay/provider';
 
-import { Client, isSuccess, jsonTextIn, textIn, triedOf, urlOf } from './Client';
+import { Client, isSuccess, isUnanswered, jsonTextIn, textIn, triedOf, urlOf } from './Client';
 
 /** What the client credentials grant of OAuth2 asks for a token with. */
 export interface OAuth {
@@ -75,7 +75,10 @@ const formEncoded = (text: string) => new URLSearchParams([['', text]]).toString
 /** RFC 6749 form-encodes the id and the secret before they go in the header. */
 const basicOf = ({ clientId, clientSecret }: OAuth) => `Basic ${Buffer.from(`${formEncoded(clientId)}:${formEncoded(clientSecret)}`, 'utf8').toString('base64')}`;
 
-/** The OAuth2 error code alone: a description is the server's own words, and some quote the secret back. */
+/** The codes RFC 6749 gives a token request. */
+const ERROR_CODES = new Set(['invalid_request', 'invalid_client', 'invalid_grant', 'unauthorized_client', 'unsupported_grant_type', 'invalid_scope']);
+
+/** A code of the standard alone: anything else is the server's own words, and some quote the secret back. */
 function errorIn(body: string): string {
   let said: unknown;
   try {
@@ -85,7 +88,7 @@ function errorIn(body: string): string {
     throw error;
   }
 
-  return isRecord(said) && typeof said.error === 'string' ? `: ${said.error}` : '';
+  return isRecord(said) && typeof said.error === 'string' && ERROR_CODES.has(said.error) ? `: ${said.error}` : '';
 }
 
 /** Seconds, as a number or as text, which some servers send; anything else is no end. */
@@ -122,6 +125,7 @@ export class Tokens {
   private inBody = false;
 
   constructor(
+    private readonly kit: ProviderKit,
     private readonly client: Client,
     private readonly now: () => number = Date.now
   ) {}
@@ -143,7 +147,7 @@ export class Tokens {
       this.inBody = true;
       answer = await this.post(oauth, retry, tls);
     }
-    if (!isSuccess(answer.status)) throw new Error(`POST ${shown(oauth.tokenUrl)} answered ${answer.status}${triedOf(answer.tries)}${errorIn(textIn(answer.body))}`);
+    if (!isSuccess(answer.status)) throw this.failed(oauth, `answered ${answer.status}${triedOf(answer.tries)}${errorIn(textIn(answer.body))}`);
 
     return this.heldIn(oauth, answer.body);
   }
@@ -151,22 +155,38 @@ export class Tokens {
   private async post(oauth: OAuth, retry: Retry, tls: Tls) {
     const headers = { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded', ...(this.inBody ? {} : { authorization: basicOf(oauth) }) };
 
-    return await this.client.send(oauth.tokenUrl, { method: 'POST', headers, body: formOf(oauth, this.inBody) }, { retry, repeatable: true, tls });
+    try {
+      return await this.client.send(oauth.tokenUrl, { method: 'POST', headers, body: formOf(oauth, this.inBody) }, { retry, repeatable: true, tls });
+    } catch (error) {
+      if (isUnanswered(error))
+        throw this.refusal(
+          error.message.replace(oauth.tokenUrl.href, () => shown(oauth.tokenUrl)),
+          error
+        );
+      throw error;
+    }
   }
 
-  private heldIn({ tokenUrl }: OAuth, bytes: Buffer): Held {
-    const said = `POST ${shown(tokenUrl)} answered`;
-    const body = jsonTextIn(bytes, said);
+  private refusal(message: string, cause?: Error): Refusal {
+    return new this.kit.Refusal(message, { quotesConfig: ['oauth_token_url'], cause });
+  }
+
+  private failed({ tokenUrl }: OAuth, what: string, cause?: Error): Refusal {
+    return this.refusal(`POST ${shown(tokenUrl)} ${what}`, cause);
+  }
+
+  private heldIn(oauth: OAuth, bytes: Buffer): Held {
+    const odd = (what: string, cause?: Error) => this.failed(oauth, `answered ${what}`, cause);
+    const body = jsonTextIn(bytes, odd);
     let read: unknown;
     try {
       read = JSON.parse(body);
     } catch (error) {
-      if (error instanceof SyntaxError) throw new Error(`${said} no JSON`, { cause: error });
+      if (error instanceof SyntaxError) throw odd('no JSON', error);
       throw error;
     }
-    if (!isRecord(read) || typeof read.access_token !== 'string' || read.access_token === '') throw new Error(`${said} no "access_token"`);
-    if (typeof read.token_type === 'string' && read.token_type.toLowerCase() !== 'bearer')
-      throw new Error(`${said} a token of type "${read.token_type}", where Clay sends a bearer token`);
+    if (!isRecord(read) || typeof read.access_token !== 'string' || read.access_token === '') throw odd('no "access_token"');
+    if (typeof read.token_type === 'string' && read.token_type.toLowerCase() !== 'bearer') throw odd('a token of another type than bearer, the one Clay sends');
 
     return { token: read.access_token, until: this.now() + secondsIn(read.expires_in) * 1000 };
   }
