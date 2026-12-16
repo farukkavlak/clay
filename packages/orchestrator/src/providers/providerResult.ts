@@ -106,15 +106,15 @@ export function checkDataSourceGiven(type: string, schema: Schema, given: Record
 }
 
 /** Otherwise a bad definition would only fail when a saved plan holding it is read back. */
-function checkDefinitions(named: string, schema: unknown): asserts schema is Schema {
-  if (!isRecord(schema)) throw new Error(`${named} gives no schema, which is a bug in the provider`);
+function checkDefinitions(named: string, schema: unknown, owner = 'provider'): asserts schema is Schema {
+  if (!isRecord(schema)) throw new Error(`${named} gives no schema, which is a bug in the ${owner}`);
 
   for (const [name, definition] of Object.entries(schema)) {
-    if (!isRecord(definition)) throw new Error(`${named} gives ${name} no definition, which is a bug in the provider`);
-    if (!isType(definition.type)) throw new Error(`${named} gives ${name} a type Clay cannot read, which is a bug in the provider`);
-    if (typeNestingOf(definition.type) > MAX_NESTING) throw new Error(`${named} gives ${name} a type nested more than ${MAX_NESTING} levels deep, which is a bug in the provider`);
+    if (!isRecord(definition)) throw new Error(`${named} gives ${name} no definition, which is a bug in the ${owner}`);
+    if (!isType(definition.type)) throw new Error(`${named} gives ${name} a type Clay cannot read, which is a bug in the ${owner}`);
+    if (typeNestingOf(definition.type) > MAX_NESTING) throw new Error(`${named} gives ${name} a type nested more than ${MAX_NESTING} levels deep, which is a bug in the ${owner}`);
     const flag = SCHEMA_FLAGS.find((each) => definition[each] !== undefined && typeof definition[each] !== 'boolean');
-    if (flag !== undefined) throw new Error(`${named} gives ${name} a ${flag} that is no boolean, which is a bug in the provider`);
+    if (flag !== undefined) throw new Error(`${named} gives ${name} a ${flag} that is no boolean, which is a bug in the ${owner}`);
   }
 }
 
@@ -197,7 +197,7 @@ export function checkSchema(type: string, schema: unknown): Schema {
 
 /** What only takes what the configuration gives has nothing planned or computed, so a flag about that is a bug in it. */
 function checkGivenOnly(what: string, owner: string, schema: unknown): Schema {
-  checkDefinitions(what, schema);
+  checkDefinitions(what, schema, owner);
   for (const [name, definition] of Object.entries(schema)) {
     const flag = (['forceNew', 'computed', 'optional', 'kept', 'sensitiveWith', 'default'] as const).find((key) => definition[key] !== undefined);
     if (flag) throw new Error(`${what} gives ${name} ${flag}, but only a resource takes it, which is a bug in the ${owner}`);

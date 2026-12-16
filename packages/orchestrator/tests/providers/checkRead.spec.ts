@@ -1,4 +1,4 @@
-import { Schema, types, UNKNOWN } from '@clay/provider';
+import { MAX_NESTING, Schema, Type, types, UNKNOWN } from '@clay/provider';
 import { describe, expect, it } from 'vitest';
 
 import { checkDataSourceRead, checkDataSourceSchema, checkProvisionerSchema, checkRead, checkSchema } from '../../src/providers/providerResult';
@@ -144,8 +144,17 @@ describe('a schema a provisioner gives', () => {
     expect(() => checkProvisionerSchema('echo', given)).toThrow(`provisioner echo gives command ${flag}, but only a resource takes it, which is a bug in the provisioner`);
   });
 
-  it('is refused where a type is one Clay cannot read', () => {
-    expect(() => checkProvisionerSchema('echo', { command: { type: { kind: 'text' } } } as unknown as Schema)).toThrow('provisioner echo gives command a type Clay cannot read');
+  const deep = Array.from({ length: MAX_NESTING + 1 }).reduce<Type>((inner) => types.list(inner), types.string);
+
+  // The provisioner gave it, so the message blames the provisioner.
+  it.each([
+    ['no schema', 'x', 'provisioner echo gives no schema'],
+    ['no definition', { command: 'x' }, 'provisioner echo gives command no definition'],
+    ['a type Clay cannot read', { command: { type: { kind: 'text' } } }, 'provisioner echo gives command a type Clay cannot read'],
+    ['a type nested too deep', { command: { type: deep } }, `provisioner echo gives command a type nested more than ${MAX_NESTING} levels deep`],
+    ['a flag that is no boolean', { command: { type: types.string, required: 'yes' } }, 'provisioner echo gives command a required that is no boolean'],
+  ])('is refused where it is %s, as a bug in the provisioner', (_, given, message) => {
+    expect(() => checkProvisionerSchema('echo', given)).toThrow(`${message}, which is a bug in the provisioner`);
   });
 
   it('is taken as it is when it marks only what the configuration gives', () => {
