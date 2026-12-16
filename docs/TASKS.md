@@ -1412,9 +1412,11 @@ and one with an `alias` a second instance.
       a computed value set, two of a `oneOf` group, `for_each` beside `count`, and a
       name the parser refuses in `variable`, `output`, `import`, `moved`, `validation`
       and `clay`. Blocks checked outside the parser now keep where each name is written
-- [ ] A reference in a string that fails as it is resolved points at the string, not at
-      the reference. The parse and the graph point at the reference; a resolver throws
-      plain errors, and one of them means "not in state yet", so it cannot be wrapped blindly
+- [x] A reference in a string that fails as it is resolved pointed at the string, not at
+      the reference. A reference now fails at its own position, and a part that cannot
+      be joined at the part's, so an index past the end, a missing key, a null, an
+      instance a resource does not make or an operation that fails points at the
+      reference, at plan and at apply
 - [x] A literal cannot be indexed, where HCL reads one: `value = [1, 2][0]` and
       `value = { a = 1 }.a` are refused with `Expect attribute name.`, and inside a call with
       `Expect ')' after the arguments.` Now any value that is not a reference takes steps:

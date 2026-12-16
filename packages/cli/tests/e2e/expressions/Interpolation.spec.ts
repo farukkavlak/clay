@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { orchestratorIn } from '../helpers';
+import { orchestratorIn, placeOf } from '../helpers';
 import { start } from '../start';
 
 describe('a string with an interpolation', () => {
@@ -113,15 +113,32 @@ describe('a string with an interpolation', () => {
     await expect(planned).rejects.toMatchObject({ message: 'tolist(...)[0] is a tuple and cannot be joined into a string' });
   });
 
-  // An error about one reference in a string points at that reference, not the string.
+  // An error about one reference in a string points at that reference, not the string, whichever step of reading it fails.
   it.each([
-    ['one that is not declared', 'resource "null_resource" "t" { triggers = { label = "a ${var.tags} b ${var.nope}" } }', 'variable "nope" is not defined', 72],
-    ['one that reads a key a list does not have', 'resource "null_resource" "t" { triggers = { label = "a ${var.tags.x}" } }', 'var.tags is a tuple and has no key "x"', 58],
-  ])('points at the reference in a string for %s', async (_, block, message, column) => {
-    const planned = newOrchestrator().plan(`variable "tags" { default = ["a", "b"] }\n${block}`);
+    ['one that is not declared', '"a ${var.tags} b ${var.nope}"', 'variable "nope" is not defined', 'var.nope'],
+    ['one that reads a key a list does not have', '"a ${var.tags.x}"', 'var.tags is a tuple and has no key "x"', 'var.tags.x'],
+    ['an index past the end of a list', '"a ${var.tags[0]} b ${var.tags[5]}"', 'var.tags has no item [5]: it holds 2', 'var.tags[5]'],
+    ['a key a map does not have', '"a ${var.map.nope}"', 'var.map has no key "nope"', 'var.map.nope'],
+    ['a null', '"a ${var.none}"', 'var.none is null and cannot be joined into a string', 'var.none'],
+    ['an instance a resource does not make', '"a ${null_resource.each["zz"].id}"', 'null_resource.each has no instance ["zz"], only ["a"]', 'null_resource.each["zz"]'],
+    ['a key a module output does not have', '"a ${module.m.o.nope}"', 'module.m.o has no key "nope"', 'module.m.o.nope'],
+    ['an operation on a value it does not take', '"a ${var.map.a + 1}"', '+ takes a number, and "x" is not a number', 'var.map.a + 1'],
+  ])('points at the reference in a string for %s', async (_, text, message, needle) => {
+    await fs.mkdir(path.join(dir, 'm'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'm', 'main.clay'), 'output "o" { value = { a = "x" } }', 'utf8');
+    const config = [
+      'variable "tags" { default = ["a", "b"] }',
+      'variable "map" { default = { a = "x" } }',
+      'variable "none" { default = null }',
+      'module "m" { source = "./m" }',
+      'resource "null_resource" "each" { for_each = { a = "x" } }',
+      `resource "null_resource" "t" { triggers = { label = ${text} } }`,
+    ].join('\n');
+
+    const planned = newOrchestrator().plan(config);
 
     await expect(planned).rejects.toBeInstanceOf(ConfigError);
-    await expect(planned).rejects.toMatchObject({ message: expect.stringContaining(message) as string, position: { file: 'main.clay', line: 2, column } });
+    await expect(planned).rejects.toMatchObject({ message: expect.stringContaining(message) as string, position: { file: 'main.clay', ...placeOf(config, needle) } });
   });
 
   // An interpolation makes the source a template, not a string, so the source check refuses it.
