@@ -2,7 +2,7 @@ import { LocalBlock, ProviderBlock, Statement } from '../ast';
 import { Attribute, Block, Header, Inside, Schema, spellHeader } from '../body';
 import { checkKey } from '../checkKey';
 import { ConfigError } from '../ConfigError';
-import { attributesIn, attributesOnly, refuseBlock } from './attributes';
+import { attributesIn, attributesOnly, namesIn, refuseBlock } from './attributes';
 import { checkBackendArgument, checkClayArgument, checkClayHeader, decodeClay } from './decodeClay';
 import { decodeData } from './decodeData';
 import { readAlias } from './providerChoice';
@@ -27,7 +27,7 @@ interface Kind {
 function decodeProvider(block: Block, name: string): ProviderBlock {
   const { alias, ...attributes } = attributesIn(block.body);
 
-  return { type: 'Provider', name, ...(alias && { alias: readAlias(alias) }), attributes, position: block.position };
+  return { type: 'Provider', name, ...(alias && { alias: readAlias(alias) }), attributes, names: namesIn(block.body), position: block.position };
 }
 
 /** A statement for each name, so several blocks merge and a name set twice is a duplicate like any other. */

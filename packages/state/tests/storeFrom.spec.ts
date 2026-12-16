@@ -60,7 +60,6 @@ describe('a backend on a store of a package', () => {
   });
 
   it.each([
-    ['a name it does not take', 'more = "x"', 'backend "cloud" "bucket" takes only "bucket", "mode", "fast", "site", "key", not "more"', 'more'],
     ['a credential', 'token = "x"', 'token of backend "cloud" "bucket" is read from CLOUD_TOKEN, never from the configuration, which is checked in', 'token'],
     ['a text of another type', 'mode = 1', 'mode of backend "cloud" "bucket" is a string written out', 'mode'],
     ['a flag of another type', 'fast = "yes"', 'fast of backend "cloud" "bucket" is true or false written out', 'fast'],
@@ -71,6 +70,13 @@ describe('a backend on a store of a package', () => {
 
     expect(error.message).toBe(message);
     expect(error.position).toMatchObject({ line: 3, column: name.length + 8 });
+  });
+
+  it('refuses a name it does not take, at the name', () => {
+    const error = errorOf(storeBlock(`more = "x"\n    ${PLACE}`));
+
+    expect(error.message).toBe('backend "cloud" "bucket" takes only "bucket", "mode", "fast", "site", "key", not "more"');
+    expect(error.position).toMatchObject({ line: 3, column: 5 });
   });
 
   it.each([

@@ -114,6 +114,6 @@ describe('the store of backend "aws" "s3"', () => {
     const error = errorOf(s3(`${PLACE}\n    profile = "work"`));
 
     expect(error.message).toBe('backend "aws" "s3" takes only "bucket", "region", "endpoint", "use_path_style", "key", not "profile"');
-    expect(error.position).toMatchObject({ line: 6, column: 15 });
+    expect(error.position).toMatchObject({ line: 6, column: 5 });
   });
 });

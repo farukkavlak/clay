@@ -47,7 +47,7 @@ describe('Parser - moved block', () => {
   it.each([
     ['no to', 'moved {\n  from = local_file.a\n}', 'moved needs a "to"', [1, 1]],
     ['no from', 'moved {\n  to = local_file.a\n}', 'moved needs a "from"', [1, 1]],
-    ['another attribute', 'moved {\n  from = local_file.a\n  by = local_file.b\n}', 'moved takes only "from" and "to", not "by".', [3, 8]],
+    ['another attribute', 'moved {\n  from = local_file.a\n  by = local_file.b\n}', 'moved takes only "from" and "to", not "by".', [3, 3]],
     ['an attribute twice', 'moved {\n  from = local_file.a\n  from = local_file.b\n}', 'from is set twice', [3, 3]],
     ['a block inside', 'moved {\n  lifecycle {}\n}', "Expect '=' after attribute name.", [2, 13]],
     ['a label', 'moved "x" {\n}', "Expect '{' after 'moved'.", [1, 7]],

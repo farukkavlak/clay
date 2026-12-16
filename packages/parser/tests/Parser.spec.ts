@@ -272,7 +272,7 @@ describe('Clay Parser', () => {
       const error = errorOf('output "o" { data = 1 }');
 
       expect(error.message).toBe('Output "o" takes only "value", "type", "sensitive", "description" and "depends_on", not "data".');
-      expect(error.position).toEqual(at(1, 21));
+      expect(error.position).toEqual(at(1, 14));
     });
 
     it.each([
@@ -1237,11 +1237,11 @@ describe('Clay Parser', () => {
       expect(error.position).toEqual(position);
     });
 
-    it('refuses a misspelled default in a variable block, at its value', () => {
+    it('refuses a misspelled default in a variable block, at its name', () => {
       const error = errorOf('variable "v" { defualt = "a" }');
 
       expect(error.message).toBe('Variable "v" takes only "default", "type", "sensitive" and "description", not "defualt".');
-      expect(error.position).toEqual(at(1, 26));
+      expect(error.position).toEqual(at(1, 16));
     });
 
     it.each([
@@ -1344,7 +1344,7 @@ describe('Clay Parser', () => {
       ['a block its kind does not take', 'resource "t" "a" {\n  tags {}\nresource "t" "b" {}', "Expect '=' after attribute name.", at(2, 8)],
       ['a block a missing } let in', 'resource "t" "a" {\n  a = 1\nresource "t" "b" {}', "Expect '=' after attribute name.", at(3, 10)],
       ['a value an attribute cannot be', 'variable "v" {\n  sensitive = maybe\n', 'sensitive is true or false.', at(2, 15)],
-      ['an attribute its block does not take', 'variable "v" {\n  foo = 1\n', 'Variable "v" takes only "default", "type", "sensitive" and "description", not "foo".', at(2, 9)],
+      ['an attribute its block does not take', 'variable "v" {\n  foo = 1\n', 'Variable "v" takes only "default", "type", "sensitive" and "description", not "foo".', at(2, 3)],
       ['a lifecycle argument it cannot be', 'resource "t" "a" {\n  lifecycle {\n    prevent_destroy = maybe\n', 'prevent_destroy is true or false.', at(3, 23)],
       ['a validation given a label', 'variable "v" {\n  validation "x" {}\n', "Expect '{' after validation.", at(2, 14)],
       ['a block whose meaning is wrong', 'output "o" {}\nresource "t" "a" {\n', 'Output "o" has no "value".', at(1, 1)],
@@ -1434,11 +1434,11 @@ describe('Clay Parser', () => {
       });
     });
 
-    it('refuses a resource with both count and for_each, at for_each', () => {
+    it('refuses a resource with both count and for_each, at the name for_each', () => {
       const error = errorOf('resource "local_file" "a" { count = 2 for_each = ["x"] }');
 
       expect(error.message).toBe('resource "local_file" "a" has count or for_each, not both');
-      expect(error.position).toEqual(at(1, 50));
+      expect(error.position).toEqual(at(1, 39));
     });
 
     it('keeps for_each on a data source apart from what its provider is sent', () => {
@@ -1448,11 +1448,11 @@ describe('Clay Parser', () => {
       expect(block.attributes).toEqual({ path: { type: 'String', value: 'a', position: at(1, 49) } });
     });
 
-    it('refuses a data source with both count and for_each, at for_each', () => {
+    it('refuses a data source with both count and for_each, at the name for_each', () => {
       const error = errorOf('data "local_file" "a" { count = 2 for_each = ["x"] }');
 
       expect(error.message).toBe('data "local_file" "a" has count or for_each, not both');
-      expect(error.position).toEqual(at(1, 46));
+      expect(error.position).toEqual(at(1, 35));
     });
 
     it('keeps for_each on a module apart from its inputs', () => {
@@ -1462,11 +1462,11 @@ describe('Clay Parser', () => {
       expect(block.attributes).toEqual({ source: { type: 'String', value: './m', position: at(1, 23) } });
     });
 
-    it('refuses a module with both count and for_each, at for_each', () => {
+    it('refuses a module with both count and for_each, at the name for_each', () => {
       const error = errorOf('module "m" { source = "./m" count = 2 for_each = ["x"] }');
 
       expect(error.message).toBe('module "m" has count or for_each, not both');
-      expect(error.position).toEqual(at(1, 50));
+      expect(error.position).toEqual(at(1, 39));
     });
   });
 
@@ -1516,7 +1516,7 @@ describe('Clay Parser', () => {
         'another attribute',
         'variable "v" {\n  validation {\n    condition = var.v\n    error_message = "x"\n    when = true\n  }\n}',
         'validation takes only "condition" and "error_message", not "when".',
-        at(5, 12),
+        at(5, 5),
       ],
       ['a condition set twice', 'variable "v" {\n  validation {\n    condition = var.v\n    condition = var.v\n  }\n}', 'condition is set twice', at(4, 5)],
       [

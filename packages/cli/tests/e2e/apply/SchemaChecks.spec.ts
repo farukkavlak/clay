@@ -126,7 +126,7 @@ describe('a configuration held to the schema', () => {
 
     await expect(newOrchestrator().plan(config)).rejects.toMatchObject({
       message: 'local_file has no attribute "contnet"',
-      position: { file: 'main.clay', line: 4, column: 13 },
+      position: { file: 'main.clay', line: 4, column: 3 },
       block: 'resource "local_file" "a"',
     });
   });
@@ -229,7 +229,7 @@ describe('a configuration held to the schema', () => {
       for await (const event of newOrchestrator(new PairlessProvider()).runPlan(saved, config)) if (event.type === 'failed') throw event.error;
     };
 
-    await expect(run()).rejects.toMatchObject({ message: 'tally has no attribute "pair"', position: { line: 2, column: 10 } });
+    await expect(run()).rejects.toMatchObject({ message: 'tally has no attribute "pair"', position: { line: 2, column: 3 } });
   });
 
   it('takes null for a name its object type requires, since null is a value of every type', async () => {
@@ -316,10 +316,10 @@ describe('a data block held to the schema', () => {
 
   // Each is refused before the file is read, so the path need not exist.
   it.each([
-    ['a name it does not have', '  path    = "a.txt"\n  contnet = "x"', 'local_file has no attribute "contnet"', { line: 3, column: 13 }],
-    ['a name written in place of one it requires', '  paht = "a.txt"', 'local_file has no attribute "paht"', { line: 2, column: 10 }],
+    ['a name it does not have', '  path    = "a.txt"\n  contnet = "x"', 'local_file has no attribute "contnet"', { line: 3, column: 3 }],
+    ['a name written in place of one it requires', '  paht = "a.txt"', 'local_file has no attribute "paht"', { line: 2, column: 3 }],
     ['a value of a type it does not take', '  path = [5]', 'path is a tuple, where local_file takes a string', { line: 2, column: 10 }],
-    ['a value it computes', '  path    = "a.txt"\n  content = "x"', 'content is computed by local_file and cannot be set', { line: 3, column: 13 }],
+    ['a value it computes', '  path    = "a.txt"\n  content = "x"', 'content is computed by local_file and cannot be set', { line: 3, column: 3 }],
   ])('refuses %s, where it is written', async (_, body, message, at) => {
     await expect(plan(`data "local_file" "f" {\n${body}\n}`)).rejects.toMatchObject({
       message,

@@ -89,7 +89,7 @@ describe('Parser - import block', () => {
   it.each([
     ['no to', 'import {\n  id = "x"\n}', 'import needs a "to"', [1, 1]],
     ['no id', 'import {\n  to = local_file.a\n}', 'import needs an "id"', [1, 1]],
-    ['another attribute', 'import {\n  to = local_file.a\n  from = local_file.b\n}', 'import takes only "to", "id" and "for_each", not "from".', [3, 10]],
+    ['another attribute', 'import {\n  to = local_file.a\n  from = local_file.b\n}', 'import takes only "to", "id" and "for_each", not "from".', [3, 3]],
     ['an attribute twice', 'import {\n  to = local_file.a\n  to = local_file.b\n}', 'to is set twice', [3, 3]],
     ['a block inside', 'import {\n  lifecycle {}\n}', "Expect '=' after attribute name.", [2, 13]],
     ['a label', 'import "x" {\n}', "Expect '{' after 'import'.", [1, 8]],

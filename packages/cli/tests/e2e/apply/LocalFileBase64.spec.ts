@@ -85,7 +85,7 @@ describe('a local_file written from base64', () => {
 
     await expect(newOrchestrator().plan(config)).rejects.toMatchObject({
       message: 'local_file takes only one of "content" and "content_base64"',
-      position: { file: 'main.clay', ...placeOf(config, '"aGk="') },
+      position: { file: 'main.clay', ...placeOf(config, 'content_base64 =') },
     });
   });
 

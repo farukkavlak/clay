@@ -2,7 +2,7 @@ import { AttributeValue, IgnoredPath, Lifecycle, ProvisionerBlock, ResourceBlock
 import { Attribute, Block } from '../body';
 import { ConfigError } from '../ConfigError';
 import { stepKey } from '../reference';
-import { attributesIn, attributesOnly, flagOf } from './attributes';
+import { attributesIn, attributesOnly, flagOf, namesIn } from './attributes';
 import { metaArgumentsOf } from './metaArguments';
 import { providerChoiceOf } from './providerChoice';
 
@@ -90,7 +90,7 @@ export function checkProvisionerArgument({ name, value }: Attribute): void {
 function decodeProvisioner({ labels: [provisionerType], body, position }: Block): ProvisionerBlock {
   const { when, on_failure: onFailure, ...attributes } = attributesIn(body);
 
-  return { provisionerType, ...(when && { when: whenOf(when) }), ...(onFailure && { onFailure: onFailureOf(onFailure) }), attributes, position };
+  return { provisionerType, ...(when && { when: whenOf(when) }), ...(onFailure && { onFailure: onFailureOf(onFailure) }), attributes, names: namesIn(body), position };
 }
 
 export function decodeResource(block: Block, [resourceType, name]: string[]): ResourceBlock {
@@ -100,7 +100,8 @@ export function decodeResource(block: Block, [resourceType, name]: string[]): Re
     if (inner.name === 'provisioner') provisioners.push(decodeProvisioner(inner));
     else lifecycle = decodeLifecycle(inner);
   });
-  const [meta, { provider, ...attributes }] = metaArgumentsOf(block, written);
+  const names = namesIn(block.body);
+  const [meta, { provider, ...attributes }] = metaArgumentsOf(block, written, names);
 
   return {
     type: 'Resource',
@@ -111,6 +112,7 @@ export function decodeResource(block: Block, [resourceType, name]: string[]): Re
     ...(lifecycle && { lifecycle }),
     ...(provisioners.length > 0 && { provisioners }),
     attributes,
+    names,
     position: block.position,
   };
 }

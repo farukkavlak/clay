@@ -170,7 +170,7 @@ export class ModuleLoader {
     for (const [key, value] of Object.entries(stmt.attributes)) {
       if (key === 'source') continue;
       const variable = declared.get(key);
-      if (!variable) throw new ConfigError(`module "${stmt.name}" has no variable "${key}"`, value.position, { block, module: scopeOf(parentAddress) || undefined });
+      if (!variable) throw new ConfigError(`module "${stmt.name}" has no variable "${key}"`, stmt.names[key], { block, module: scopeOf(parentAddress) || undefined });
 
       this.scopeManager.setVariable(childScope, key, {
         value,

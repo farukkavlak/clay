@@ -10,8 +10,8 @@ const TARGET = 'is a resource or an instance of one, as in local_file.a, local_f
 const ARGUMENTS = new Set(['to', 'id', 'for_each']);
 
 /** Checked as it is read. */
-export function checkImportArgument({ name, value }: Attribute): void {
-  if (!ARGUMENTS.has(name)) throw new ConfigError(`import takes only "to", "id" and "for_each", not "${name}".`, value.position);
+export function checkImportArgument({ name, position }: Attribute): void {
+  if (!ARGUMENTS.has(name)) throw new ConfigError(`import takes only "to", "id" and "for_each", not "${name}".`, position);
 }
 
 /** A key read from a value reads only `each`, so the resource is known before any value is. */

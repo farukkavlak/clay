@@ -253,7 +253,7 @@ describe('a value only the provider knows', () => {
 
     await expect(newOrchestrator().plan(config)).rejects.toMatchObject({
       message: `${name} is computed by ${type} and cannot be set`,
-      position: { file: 'main.clay', line: 3, column: name.length + 6 },
+      position: { file: 'main.clay', line: 3, column: 3 },
       block: `resource "${type}" "a"`,
     });
   });

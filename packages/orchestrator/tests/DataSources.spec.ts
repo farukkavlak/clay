@@ -182,7 +182,7 @@ describe('Orchestrator - Data Sources', () => {
     await expect(apply(orchestrator, config)).rejects.toMatchObject({
       message: expect.stringContaining('mock_data has no attribute "idd"'),
       block: 'data "mock_data" "other"',
-      position: { line: 6, column: 15 },
+      position: { line: 6, column: 9 },
     });
     expect(mockProvider.reads).toBe(0);
   });

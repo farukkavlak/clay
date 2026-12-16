@@ -2,7 +2,7 @@ import { BackendBlock, Label, ProvidersArgument, spellBackend } from '../ast';
 import { Attribute, Block, Header } from '../body';
 import { checkConstant } from '../checkConstant';
 import { ConfigError } from '../ConfigError';
-import { attributesIn } from './attributes';
+import { attributesIn, namesIn } from './attributes';
 import { providerPackagesOf } from './providerPackages';
 
 const TAKES = 'clay takes only a backend block and providers';
@@ -20,8 +20,8 @@ export function checkClayHeader({ name, labels, position, open }: Header): void 
   if (labels.length > 2) throw new ConfigError("Expect '{' after backend type.", labels[2].position);
 }
 
-export function checkClayArgument({ name, value }: Attribute): void {
-  if (name !== 'providers') throw new ConfigError(TAKES, value.position);
+export function checkClayArgument({ name, value, position }: Attribute): void {
+  if (name !== 'providers') throw new ConfigError(TAKES, position);
 
   providerPackagesOf(value);
 }
@@ -35,7 +35,7 @@ export function checkBackendArgument({ name, value }: Attribute, { labels }: Hea
 export function decodeClay(block: Block): (BackendBlock | ProvidersArgument)[] {
   const backends: BackendBlock[] = [];
   const { providers } = attributesIn(block.body, (inner) =>
-    backends.push({ type: 'Backend', ...placeOf(inner.labels), attributes: attributesIn(inner.body), position: inner.position })
+    backends.push({ type: 'Backend', ...placeOf(inner.labels), attributes: attributesIn(inner.body), names: namesIn(inner.body), position: inner.position })
   );
 
   return providers ? [...backends, { type: 'Providers', packages: providerPackagesOf(providers), position: providers.position }] : backends;

@@ -42,7 +42,7 @@ describe('ModuleInstances', () => {
 
   it('makes an instance for each key the for_each of a call gives, and keeps the value of each', () => {
     const modules = new ModuleInstances();
-    const block = { type: 'Module', name: 'web', attributes: {}, forEach: str('x'), position: str('x').position } as const;
+    const block = { type: 'Module', name: 'web', attributes: {}, names: {}, forEach: str('x'), position: str('x').position } as const;
 
     modules.expandCall(ModuleAddress.root, block, read);
 

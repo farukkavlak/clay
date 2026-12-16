@@ -78,8 +78,7 @@ describe('validate against real files', () => {
 
     expect(output).toContain('module "m" has no variable "contnet"');
     expect(output).toContain('on main.clay line 3, in module "m":');
-    // The caret is under the value, since an attribute name has no position of its own in the AST.
-    expect(output).toContain('\n  3:   contnet = "typo"\n                 ^');
+    expect(output).toContain('\n  3:   contnet = "typo"\n       ^');
   });
 
   it('refuses a name an address could never read back, and points at it', async () => {
@@ -140,7 +139,7 @@ describe('validate against real files', () => {
     const output = await validate('variable "v" {\n  default     = "a"\n  descriptoin = "typo"\n}');
 
     expect(output).toContain('Variable "v" takes only "default", "type", "sensitive" and "description", not "descriptoin".');
-    expect(output).toContain('\n  3:   descriptoin = "typo"\n                     ^');
+    expect(output).toContain('\n  3:   descriptoin = "typo"\n       ^');
   });
 
   it('refuses a reference in a default its module call gives a value in place of, and points into the module', async () => {

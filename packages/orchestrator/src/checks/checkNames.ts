@@ -16,7 +16,7 @@ function typeOf(block: Block): string {
 function computedSet(block: Block, schema: Schema): { message: string; position: Position } | undefined {
   for (const [name, value] of Object.entries(block.attributes)) {
     const { computed, optional } = schema[name];
-    if (value.type !== 'Null' && computed && !optional) return { message: `${name} is computed by ${typeOf(block)} and cannot be set`, position: value.position };
+    if (value.type !== 'Null' && computed && !optional) return { message: `${name} is computed by ${typeOf(block)} and cannot be set`, position: block.names[name] };
   }
 
   return undefined;
@@ -37,7 +37,7 @@ function ignoredProblem(block: Block, schema: Schema): { message: string; positi
 /** A wrong name is reported at its position, a missing one at the block. */
 function problemIn(block: Block, schema: Schema): { message: string; position: Position } | undefined {
   const named = nameProblem(typeOf(block), namesOf(schema), Object.keys(block.attributes));
-  if (named?.set !== undefined) return { message: named.message, position: block.attributes[named.set].position };
+  if (named?.set !== undefined) return { message: named.message, position: block.names[named.set] };
 
   return computedSet(block, schema) ?? ignoredProblem(block, schema) ?? (named && { message: named.message, position: block.position });
 }
@@ -49,10 +49,10 @@ export function checkNames(block: Block, schema: Schema, address: Context): void
 }
 
 /** A provisioner takes only what its schema names, and needs what it requires; `within` is the resource block it is written in. */
-export function checkProvisionerNames({ provisionerType, attributes, position }: ProvisionerBlock, schema: Schema, within: ResourceBlock, address: Context): void {
+export function checkProvisionerNames({ provisionerType, attributes, names, position }: ProvisionerBlock, schema: Schema, within: ResourceBlock, address: Context): void {
   const named = nameProblem(provisionerType.value, namesOf(schema), Object.keys(attributes));
   if (!named) return;
 
-  const at = named.set === undefined ? position : attributes[named.set].position;
+  const at = named.set === undefined ? position : names[named.set];
   throw withPlace(new ConfigError(named.message, at), at, spell(within), address);
 }

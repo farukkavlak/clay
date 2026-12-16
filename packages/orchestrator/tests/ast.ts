@@ -17,11 +17,15 @@ export const map = (value: Record<string, AttributeValue>): AttributeValue => ({
   position,
 });
 
+/** Each name written where the block is, as `position` stands for every place. */
+const namesOf = (attributes: Record<string, AttributeValue>) => Object.fromEntries(Object.keys(attributes).map((name) => [name, position]));
+
 export const resourceBlock = (resourceType: string, name: string, attributes: Record<string, AttributeValue> = {}): ResourceBlock => ({
   type: 'Resource',
   resourceType,
   name,
   attributes,
+  names: namesOf(attributes),
   position,
 });
 
@@ -30,6 +34,7 @@ export const dataBlock = (dataSourceType: string, name: string, attributes: Reco
   dataSourceType,
   name,
   attributes,
+  names: namesOf(attributes),
   position,
 });
 
@@ -37,4 +42,4 @@ export const outputBlock = (name: string, value: AttributeValue, sensitive?: tru
 
 export const variableBlock = (name: string, attributes: Record<string, AttributeValue>): VariableBlock => ({ type: 'Variable', name, attributes, position });
 
-export const moduleBlock = (name: string, attributes: Record<string, AttributeValue>): ModuleBlock => ({ type: 'Module', name, attributes, position });
+export const moduleBlock = (name: string, attributes: Record<string, AttributeValue>): ModuleBlock => ({ type: 'Module', name, attributes, names: namesOf(attributes), position });

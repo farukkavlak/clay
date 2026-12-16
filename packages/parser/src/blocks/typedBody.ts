@@ -45,7 +45,7 @@ export function checkTypedBlock(inner: Header, { label, variable }: TypedRules):
 }
 
 /** What one attribute gives the block; checked as it is read, and again when the block is. Any other name is refused, since nothing would read it. */
-export function typedAttribute({ name, value }: Attribute, rules: TypedRules): Partial<TypedBody> {
+export function typedAttribute({ name, value, position }: Attribute, rules: TypedRules): Partial<TypedBody> {
   switch (name) {
     case 'type': {
       return { declared: decodeType(value) };
@@ -59,7 +59,7 @@ export function typedAttribute({ name, value }: Attribute, rules: TypedRules): P
     }
     default: {
       if (name === rules.valueName || (rules.waits && name === 'depends_on')) return { attributes: { [name]: value } };
-      throw new ConfigError(`${takenBy(rules)}, not "${name}".`, value.position);
+      throw new ConfigError(`${takenBy(rules)}, not "${name}".`, position);
     }
   }
 }

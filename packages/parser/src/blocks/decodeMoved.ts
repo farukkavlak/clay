@@ -9,8 +9,8 @@ import { attributesIn } from './attributes';
 const ENDPOINT = 'is a resource, a module call or an instance of either, as in local_file.a, local_file.a[0], module.m or module.m[0]';
 
 /** Checked as it is read. */
-export function checkMovedArgument({ name, value }: Attribute): void {
-  if (name !== 'from' && name !== 'to') throw new ConfigError(`moved takes only "from" and "to", not "${name}".`, value.position);
+export function checkMovedArgument({ name, position }: Attribute): void {
+  if (name !== 'from' && name !== 'to') throw new ConfigError(`moved takes only "from" and "to", not "${name}".`, position);
 }
 
 /** Written out, since the move is made before any value is known. */

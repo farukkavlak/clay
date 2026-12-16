@@ -375,6 +375,14 @@ describe('a local-exec provisioner', () => {
     expect(await read('a.txt')).toBe('made\n');
   });
 
+  it('points at the name of an argument local-exec does not take', async () => {
+    await write('resource "null_resource" "n" {\n  provisioner "local-exec" {\n    shell = "sh"\n  }\n}\n');
+
+    const { stderr } = await failure('validate');
+
+    expect(stderr).toContain('\n  3:     shell = "sh"\n         ^');
+  });
+
   it('refuses an attribute self does not have in a block that makes no instance', async () => {
     await write('resource "null_resource" "n" {\n  count = 0\n' + step('echo ${self.nope}') + '}\n');
 

@@ -19,6 +19,8 @@ export interface Settings {
   flag(name: string): boolean | undefined;
   /** Refuses the value of `name`, or the backend as a whole. */
   refuse(problem: string, name?: string): never;
+  /** Refuses `name` itself, set where it is not taken. */
+  refuseName(problem: string, name: string): never;
   /** Stops at what `init` may have written, the value of `name` or the backend as a whole, which names something gone or wrong since. */
   cannotUse(problem: string, name?: string, cause?: unknown): never;
 }
@@ -71,6 +73,9 @@ export function blockSettings(block: BackendBlock): Settings {
     number: (name) => numberOf(block, name),
     flag: (name) => flagOf(block, name),
     refuse,
+    refuseName: (problem, name) => {
+      throw new ConfigError(problem, block.names[name]);
+    },
     cannotUse: refuse,
   };
 }
@@ -95,6 +100,7 @@ export function recordSettings(type: string, values: Readonly<Record<string, unk
     number: (name) => (Object.hasOwn(values, name) ? numberIn(values[name]) : undefined),
     flag: (name) => (Object.hasOwn(values, name) ? flagIn(values[name]) : undefined),
     refuse,
+    refuseName: refuse,
     cannotUse: (problem, _name, cause) => {
       throw new Error(problem, { cause });
     },
@@ -122,5 +128,5 @@ export const urlOf = (settings: Settings, value: string, name: string): URL => c
 /** Refuses a setting the backend does not take. */
 export function checkNames(settings: Settings, takes: readonly string[]): void {
   for (const name of settings.names)
-    if (!takes.includes(name)) settings.refuse(`${settings.backend} takes only ${takes.map((known) => `"${known}"`).join(', ')}, not "${name}"`, name);
+    if (!takes.includes(name)) settings.refuseName(`${settings.backend} takes only ${takes.map((known) => `"${known}"`).join(', ')}, not "${name}"`, name);
 }

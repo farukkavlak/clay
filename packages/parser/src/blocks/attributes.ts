@@ -1,4 +1,5 @@
 import { AttributeValue } from '../ast';
+import { Position } from '../Position';
 import { Attribute, Block, Body, Header } from '../body';
 import { ConfigError } from '../ConfigError';
 
@@ -20,6 +21,11 @@ export function attributesIn(body: Body, onBlock?: (block: Block) => void): Reco
 /** The attributes of a body the schema let no block into. */
 export function attributesOnly(body: Body): Attribute[] {
   return body.filter((item): item is Attribute => item.type === 'Attribute');
+}
+
+/** Where the name of each attribute is written, by name. */
+export function namesIn(body: Body): Record<string, Position> {
+  return Object.fromEntries(attributesOnly(body).map(({ name, position }) => [name, position]));
 }
 
 /** Read with the block, before any reference has a value, so it is written out. */

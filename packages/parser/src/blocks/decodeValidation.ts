@@ -7,8 +7,8 @@ import { attributesOnly } from './attributes';
 const readsVariable = (reference: ParsedReference, name: string) => reference.kind === 'variable' && reference.name === name;
 
 /** Checked as it is read. */
-export function checkValidationArgument({ name, value }: Attribute): void {
-  if (name !== 'condition' && name !== 'error_message') throw new ConfigError(`validation takes only "condition" and "error_message", not "${name}".`, value.position);
+export function checkValidationArgument({ name, position }: Attribute): void {
+  if (name !== 'condition' && name !== 'error_message') throw new ConfigError(`validation takes only "condition" and "error_message", not "${name}".`, position);
 }
 
 /** A rule on `variable`, which its condition has to read. */

@@ -146,7 +146,7 @@ describe('the store of backend "azure" "blob"', () => {
     const error = errorOf(azure(`${PLACE}\n    use_msi = true`));
 
     expect(error.message).toBe('backend "azure" "blob" takes only "storage_account_name", "container_name", "endpoint", "key", not "use_msi"');
-    expect(error.position).toMatchObject({ line: 6, column: 15 });
+    expect(error.position).toMatchObject({ line: 6, column: 5 });
   });
 
   it('refuses both a key and a SAS token in the environment', () => {

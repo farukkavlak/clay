@@ -98,15 +98,21 @@ export interface Lifecycle extends Node {
   ignoreChanges?: 'all' | IgnoredPath[];
 }
 
+/** The attributes of a block that is checked against a schema outside the parser, by name. */
+export interface Attributes {
+  attributes: Record<string, AttributeValue>;
+  /** Where each attribute's name is written, so a message about the name points there and not at the value. */
+  names: Record<string, Position>;
+}
+
 /** A step run on the object a resource block makes, once it is made, or before it is destroyed. */
-export interface ProvisionerBlock extends Node {
+export interface ProvisionerBlock extends Node, Attributes {
   /** As its label names it, at the label. */
   provisionerType: Label;
   /** Where it is set; `destroy` runs it before the object is destroyed, where `create` runs it once the object is made. */
   when?: 'create' | 'destroy';
   /** Where it is set; `continue` goes on past a command that fails, where `fail` stops, tainting an object just made or keeping one about to be destroyed. */
   onFailure?: 'continue' | 'fail';
-  attributes: Record<string, AttributeValue>;
 }
 
 /** `local` or `local.west`: the provider instance that handles a block's objects. */
@@ -123,7 +129,7 @@ export interface MetaArguments {
   dependsOn?: ReferenceNode[];
 }
 
-export interface ResourceBlock extends Node, MetaArguments {
+export interface ResourceBlock extends Node, MetaArguments, Attributes {
   type: 'Resource';
   resourceType: string;
   name: string;
@@ -132,7 +138,6 @@ export interface ResourceBlock extends Node, MetaArguments {
   lifecycle?: Lifecycle;
   /** In the order written, which is the order they run in. */
   provisioners?: ProvisionerBlock[];
-  attributes: Record<string, AttributeValue>;
 }
 
 export interface VariableBlock extends Node {
@@ -177,21 +182,19 @@ export interface OutputBlock extends Node {
   dependsOn?: ReferenceNode[];
 }
 
-export interface DataBlock extends Node, MetaArguments {
+export interface DataBlock extends Node, MetaArguments, Attributes {
   type: 'Data';
   dataSourceType: string;
   name: string;
   /** Read by the engine, never sent to the provider. Left out for the default instance. */
   provider?: ProviderChoice;
-  attributes: Record<string, AttributeValue>;
 }
 
-export interface ModuleBlock extends Node, MetaArguments {
+export interface ModuleBlock extends Node, MetaArguments, Attributes {
   type: 'Module';
   name: string;
   /** The caller's instance each provider in the module takes in place of its default one. */
   providers?: ProviderPass[];
-  attributes: Record<string, AttributeValue>;
 }
 
 /** `name = to` or `name.alias = to` in a module call's `providers`, placed at the key. */
@@ -202,12 +205,11 @@ export interface ProviderPass extends Node {
 }
 
 /** How the provider `name` is configured; its arguments are checked against the provider's schema for them. */
-export interface ProviderBlock extends Node {
+export interface ProviderBlock extends Node, Attributes {
   type: 'Provider';
   name: string;
   /** Read by the engine, never sent to the provider. Left out on the default instance. */
   alias?: Label;
-  attributes: Record<string, AttributeValue>;
 }
 
 /** One name of a `locals` block, so the names of several blocks are told apart like any other statements. */
@@ -254,13 +256,12 @@ function spellImportTo({ to, keys }: ImportBlock): string {
 }
 
 /** Where the state lives, from the `clay` block of the root module. */
-export interface BackendBlock extends Node {
+export interface BackendBlock extends Node, Attributes {
   type: 'Backend';
   /** The provider whose store it is, where a provider's. */
   provider?: Label;
   /** As its last label names it, at the label. */
   backendType: Label;
-  attributes: Record<string, AttributeValue>;
 }
 
 /** A provider that comes from a package, each as written. */

@@ -71,11 +71,11 @@ describe('backendFrom', () => {
     expect(error.position).toMatchObject({ line: 3, column: 12 });
   });
 
-  it('refuses an attribute the backend does not take, at its value', () => {
+  it('refuses an attribute the backend does not take, at its name', () => {
     const error = errorOf(blockOf('bucket = "b"'));
 
     expect(error.message).toBe('backend "local" takes only "path", not "bucket"');
-    expect(error.position).toMatchObject({ line: 3, column: 14 });
+    expect(error.position).toMatchObject({ line: 3, column: 5 });
   });
 
   it.each(['s3', 'toString'])('refuses the type %s at its label', (type) => {
@@ -184,7 +184,7 @@ describe('backendFrom', () => {
       expect(error.message).toBe(
         'backend "http" takes only "address", "update_method", "lock_address", "lock_method", "unlock_address", "unlock_method", "ca_certificate", "retry_max", "retry_wait_min", "retry_wait_max", "timeout", not "bucket"'
       );
-      expect(error.position).toMatchObject({ line: 5, column: 14 });
+      expect(error.position).toMatchObject({ line: 5, column: 5 });
     });
 
     it('takes how it tries a request again, in seconds, and fills in the rest', () => {

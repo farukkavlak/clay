@@ -1,6 +1,6 @@
 import { AttributePath, ExactNumber, isRecord, isUnknown, NumberError, Schema, Type, typeAt, UNKNOWN } from '@clay/provider';
 import { isExact, isMaybe, MAYBE, SENSITIVE } from '@clay/core';
-import { AttributeValue, Position } from '@clay/parser';
+import { Attributes, Position } from '@clay/parser';
 
 import { setOf } from './setMembers';
 import { shown } from '../shown';
@@ -9,19 +9,22 @@ import { article, child, described, nullSource, plainOf, sensitiveOf, unordered,
 import { isSensitive, mayBeAllSensitive } from './sensitive';
 import { ObjectType, withLeftOut } from './withLeftOut';
 
-/** Carries the attribute, so the caller can report its position; undefined for a missing attribute. */
+/** Carries the attribute, so the caller can report its position; undefined for a missing attribute. `atName` where the name itself is wrong. */
 export class SchemaMismatch extends Error {
   constructor(
     message: string,
-    readonly attribute?: string
+    readonly attribute?: string,
+    readonly atName = false
   ) {
     super(message);
     this.name = 'SchemaMismatch';
   }
 }
 
-export function writtenAt(error: unknown, block: { attributes: Record<string, AttributeValue>; position: Position }): Position {
-  return error instanceof SchemaMismatch && error.attribute !== undefined ? block.attributes[error.attribute].position : block.position;
+export function writtenAt(error: unknown, block: Attributes & { position: Position }): Position {
+  if (!(error instanceof SchemaMismatch) || error.attribute === undefined) return block.position;
+
+  return error.atName ? block.names[error.attribute] : block.attributes[error.attribute].position;
 }
 
 /** `set` is the offending name when it was written, so it has a position. */
@@ -274,7 +277,7 @@ function checkOneOf(resource: string, group: string[], config: Record<string, Va
   const given = written.filter((name) => config[name].data !== null);
 
   const known = given.filter((name) => !isUnknown(config[name].data));
-  if (known.length > 1) throw new SchemaMismatch(`${resource} takes only one of ${listed(group, 'and')}`, known[1]);
+  if (known.length > 1) throw new SchemaMismatch(`${resource} takes only one of ${listed(group, 'and')}`, known[1], true);
 
   const first = written.at(0);
   if (given.length === 0) throw new SchemaMismatch(`${resource} requires ${listed(group, 'or')}${nullSource(first === undefined ? undefined : config[first])}`, first);
@@ -283,7 +286,7 @@ function checkOneOf(resource: string, group: string[], config: Record<string, Va
 /** A name set to null counts as missing, so a required one is refused at its position. */
 function checkNames(resource: string, schema: Schema, config: Record<string, Value>): void {
   const named = nameProblem(resource, { known: Object.keys(schema), required: [], oneOf: [] }, Object.keys(config));
-  if (named) throw new SchemaMismatch(named.message, named.set);
+  if (named) throw new SchemaMismatch(named.message, named.set, true);
 
   const missing = namesOf(schema).required.find((name) => !Object.hasOwn(config, name) || config[name].data === null);
   if (missing !== undefined) throw new SchemaMismatch(`${resource} requires "${missing}"${nullSource(config[missing])}`, Object.hasOwn(config, missing) ? missing : undefined);

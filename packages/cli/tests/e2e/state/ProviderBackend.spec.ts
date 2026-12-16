@@ -266,7 +266,7 @@ describe('a state kept in a store of a package', () => {
         CONFIG.replace('key ', 'more = "x"\n    key '),
         `exports.stores = ${stores()};`,
         'backend "cloud" "bucket" takes only "bucket", "key", not "more"',
-        '"x"',
+        'more',
       ],
     ])('for %s', async (_title, config, code, message, needle) => {
       await write('main.clay', config);

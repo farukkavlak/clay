@@ -88,7 +88,10 @@ describe('attributes of which exactly one is set', () => {
   ])('refuses both for %s, at the one written second', async (_, kind) => {
     const config = `${kind} "parcel" "p" {\n  bytes = "YQ=="\n  text  = "a"\n}`;
 
-    await expect(newOrchestrator().plan(config)).rejects.toMatchObject({ message: 'parcel takes only one of "text" and "bytes"', position: { file: 'main.clay', line: 3 } });
+    await expect(newOrchestrator().plan(config)).rejects.toMatchObject({
+      message: 'parcel takes only one of "text" and "bytes"',
+      position: { file: 'main.clay', line: 3, column: 3 },
+    });
   });
 
   it('says where a null came from', async () => {

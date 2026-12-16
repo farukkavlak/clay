@@ -1265,8 +1265,9 @@ and one with an `alias` a second instance.
 - [x] `null_resource` acts on its `triggers`. A change to them plans an update and the
       update does nothing. A change now replaces it, so its `id` is new and its
       provisioners run again, as in Terraform
-- [ ] A first remote provider to prove the shape, small enough to keep tests real: an
-      HTTP or GitHub provider before an AWS one
+- [x] A first remote provider to prove the shape, small enough to keep tests real: an
+      HTTP or GitHub provider before an AWS one. `@clay/provider-http` gives the `http`
+      data source and `rest_object`, with credentials, retries, TLS, redirects and import
 - [x] `rest_object` sends each request once, with 30 seconds for it, so a server that is
       busy for a moment fails the apply. The `provider "http"` block now sets the tries and
       the timeout as the `http` backend does. A POST is tried again only after a 429
@@ -1401,8 +1402,12 @@ and one with an `alias` a second instance.
       `source`, a `source` that names no file, a `source` cycle, a `variable` with no
       value, and the graph's dependency cycle, which knows the node but not the line and
       prints the graph's own key, `vars:a`, for a variable the configuration spells `var.a`
-- [ ] An attribute name has no position of its own. Only its value is a node, so an
-      error about the name points a caret at the value next to it
+- [x] An attribute name had no position of its own. Only its value was a node, so an
+      error about the name pointed a caret at the value next to it: a name a resource,
+      a data source, a provider, a provisioner, a module call or a backend does not take,
+      a computed value set, two of a `oneOf` group, `for_each` beside `count`, and a
+      name the parser refuses in `variable`, `output`, `import`, `moved`, `validation`
+      and `clay`. Blocks checked outside the parser now keep where each name is written
 - [ ] A reference in a string that fails as it is resolved points at the string, not at
       the reference. The parse and the graph point at the reference; a resolver throws
       plain errors, and one of them means "not in state yet", so it cannot be wrapped blindly

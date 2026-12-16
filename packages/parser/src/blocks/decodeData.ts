@@ -1,11 +1,12 @@
 import { DataBlock } from '../ast';
 import { Block } from '../body';
-import { attributesIn } from './attributes';
+import { attributesIn, namesIn } from './attributes';
 import { metaArgumentsOf } from './metaArguments';
 import { providerChoiceOf } from './providerChoice';
 
 export function decodeData(block: Block, [dataSourceType, name]: string[]): DataBlock {
-  const [meta, { provider, ...attributes }] = metaArgumentsOf(block, attributesIn(block.body));
+  const names = namesIn(block.body);
+  const [meta, { provider, ...attributes }] = metaArgumentsOf(block, attributesIn(block.body), names);
 
   return {
     type: 'Data',
@@ -14,6 +15,7 @@ export function decodeData(block: Block, [dataSourceType, name]: string[]): Data
     ...meta,
     ...(provider && { provider: providerChoiceOf(provider) }),
     attributes,
+    names,
     position: block.position,
   };
 }
