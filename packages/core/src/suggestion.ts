@@ -12,15 +12,16 @@ function edits(a: string, b: string): number {
   return rows[a.length][b.length];
 }
 
-/** The fewest edits a name may be from the one meant, and fewer than its length, so a short name is not taken for any other. */
-const MOST = 2;
+/** The most edits a typo makes: one in a name of three letters or fewer, where two would make it another name, and two in a longer one. */
+const mostFor = (given: string) => (given.length <= 3 ? 1 : 2);
 
 /** The name of `names` closest to `given`, the first written where two are as close; none is close enough when it is no typo of one. */
 export function closestName(given: string, names: Iterable<string>): string | undefined {
   let best: { name: string; edits: number } | undefined;
   for (const name of names) {
     const found = edits(given, name);
-    if (found > 0 && found <= MOST && found < given.length && (best === undefined || found < best.edits)) best = { name, edits: found };
+    // Fewer edits than letters, so a one-letter name is no typo of any other.
+    if (found > 0 && found <= mostFor(given) && found < given.length && (best === undefined || found < best.edits)) best = { name, edits: found };
   }
 
   return best?.name;

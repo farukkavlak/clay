@@ -24,6 +24,13 @@ describe('closestName', () => {
     expect(closestName('id', ['ids'])).toBe('ids');
   });
 
+  it('takes one edit at most in a name of three letters or fewer, where two make it another name', () => {
+    expect(closestName('foo', ['on'])).toBeUndefined();
+    expect(closestName('off', ['on'])).toBeUndefined();
+    expect(closestName('ids', ['id'])).toBe('id');
+    expect(closestName('nmea', ['name'])).toBe('name');
+  });
+
   it('takes the closest, and the first written of two as close', () => {
     expect(closestName('names', ['nmaess', 'name'])).toBe('name');
     expect(closestName('nam', ['ram', 'nan'])).toBe('ram');

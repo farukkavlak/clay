@@ -219,7 +219,7 @@ describe('conformValues', () => {
 
     it.each([
       ['a tuple of another length', 'two', types.tuple([types.string]), 'two holds 1 item, where thing takes 2 items'],
-      ['an object with a name the schema does not have', 'cfg', types.object({ on: types.bool, off: types.bool }), 'thing has no attribute "off" in cfg; did you mean "on"?'],
+      ['an object with a name the schema does not have', 'cfg', types.object({ on: types.bool, off: types.bool }), 'thing has no attribute "off" in cfg'],
       ['an object without a name the schema requires', 'cfg', types.object({ other: types.bool }), 'thing has no attribute "other" in cfg'],
     ])('refuses %s', (_, name, type, message) => {
       expect(later(name, type)).toThrow(expect.objectContaining({ message, attribute: name }));
