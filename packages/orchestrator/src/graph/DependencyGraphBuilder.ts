@@ -9,6 +9,7 @@ import { aliasIn, blockKey, callKey, Context, dataSourceKey, localKey, ModuleCal
 import { ProviderRegistry } from '../providers/ProviderRegistry';
 import { addProviders } from './providerNodes';
 import { GraphNode, spellNode, ValueNode } from './nodes';
+import { describeMissing } from './missing';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { placed, tryAt, withPlace } from '../place';
 import { COUNT_INDEX_OUTSIDE, eachOutside, readCall, readInstance, SELF_OUTSIDE } from '../expressions/references/instance';
@@ -44,16 +45,6 @@ const DESTROY_READS = 'a provisioner with when = destroy reads only self, count.
 function checkDestroyTime(reference: Reference, { destroying }: Dependent): void {
   const own = reference.kind === 'self' || reference.kind === 'count' || (reference.kind === 'each' && reference.name === 'key');
   if (destroying && !own) throw placed(DESTROY_READS, reference.position);
-}
-
-function describeMissing(reference: Exclude<Reference, Unnamed>, moduleScopes: Set<string>): string {
-  if (reference.kind === 'variable') return `variable "${reference.name}" is not defined`;
-  if (reference.kind === 'local') return `local "${reference.name}" is not defined`;
-  if (reference.kind === 'resource') return `"${reference.key}" is not declared in the configuration`;
-  // As written: the error's place names the module.
-  if (reference.kind === 'data') return `"${reference.name}" is not declared in the configuration`;
-
-  return moduleScopes.has(reference.scope) ? `module "${reference.module}" has no output "${reference.name}"` : `module "${reference.module}" is not declared`;
 }
 
 interface Dependent {
@@ -324,7 +315,7 @@ export class DependencyGraphBuilder {
       if (reference.kind === 'output' && moduleScopes.has(reference.scope)) readCall(reference.reference, this.modules.repetitionOf(reference.call), reference.position);
 
       // A string may hold several references, so the error points at the missing one.
-      if (!graph.hasNode(reference.key)) throw placed(describeMissing(reference, moduleScopes), reference.position);
+      if (!graph.hasNode(reference.key)) throw placed(describeMissing(reference, moduleScopes, graph), reference.position);
 
       // Checked here too, since a reference to a resource not yet created is never read at plan time.
       if (reference.kind === 'resource') {
@@ -345,7 +336,7 @@ export class DependencyGraphBuilder {
     for (const reference of this.scanner.referencesIn(wait, dependent.context)) {
       // Refused by the parser; this narrows the type.
       if (namesNoBlock(reference)) continue;
-      if (!graph.hasNode(reference.key)) throw placed(describeMissing(reference, moduleScopes), reference.position);
+      if (!graph.hasNode(reference.key)) throw placed(describeMissing(reference, moduleScopes, graph), reference.position);
 
       for (const from of this.waitedFrom(reference, graph)) this.addEdge(from, dependent, graph, reference.position);
     }

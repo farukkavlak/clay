@@ -201,7 +201,7 @@ describe('a module called with count', () => {
 
     const error = await planError(config);
 
-    expect(error.message).toBe('module "wbe" is not declared');
+    expect(error.message).toBe('module "wbe" is not declared; did you mean "web"?');
     expect(error.position).toMatchObject(placeOf(config, 'module.wbe[0]'));
   });
 

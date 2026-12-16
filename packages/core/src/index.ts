@@ -14,6 +14,7 @@ export { isAttributePaths, isSensitivePaths, readPaths } from './readPaths';
 export { isDependencies, isMarks, isOutput, readDeposed, readResources } from './readState';
 export { heldReasons, readable, reasonOf } from './reasonOf';
 export { Marks } from './marks';
+export { closestName, didYouMean } from './suggestion';
 export { EVERY_ITEM, EXACT, isExact, isMarker, isMaybe, isSomewhere, MAYBE, SOMEWHERE, stepId, stepsOf } from './markers';
 export { exactAt, holdsFirst, marksOnly, SENSITIVE, sensitiveUnder, touchesSensitive } from './sensitive';
 export { emptyState, isWritten, STATE_VERSION } from './State';
