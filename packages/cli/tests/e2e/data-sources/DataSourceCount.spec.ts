@@ -52,10 +52,10 @@ describe('a data source with count', () => {
     const { outputs } = await newOrchestrator().plan(config);
 
     expect(outputs.whole.new?.value).toEqual([
-      { path: `${dir}/f0.txt`, content: 'zero' },
-      { path: `${dir}/f1.txt`, content: 'one' },
+      { path: `${dir}/f0.txt`, content: 'zero', content_base64: 'emVybw==' },
+      { path: `${dir}/f1.txt`, content: 'one', content_base64: 'b25l' },
     ]);
-    expect(outputs.whole.new?.type).toEqual(types.list(types.object({ path: types.string, content: types.string })));
+    expect(outputs.whole.new?.type).toEqual(types.list(types.object({ path: types.string, content: types.string, content_base64: types.string })));
   });
 
   it('types every instance as a list where it is read as written', async () => {

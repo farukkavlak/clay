@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { quoting } from '../failing';
 import { missing } from '../missing';
+import { textOf } from '../textOf';
 import { idOf } from './idOf';
 
 /** What `work` gives, or `null` where the file is not there. */
@@ -175,9 +176,9 @@ export class LocalFileResource implements ResourceHandler {
 
   async read(prior: Record<string, unknown>): Promise<Record<string, unknown> | null> {
     const file = this.at(idOf(this.kit, prior));
-    const content = await quoting(this.kit, QUOTES, () => orNull(fs.readFile(file, 'utf8')));
+    const bytes = await quoting(this.kit, QUOTES, () => orNull(fs.readFile(file)));
 
-    return content === null ? null : { ...prior, content };
+    return bytes === null ? null : { ...prior, content: textOf(bytes) };
   }
 
   async create({ planned }: CreateRequest): Promise<Record<string, unknown>> {

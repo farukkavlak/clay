@@ -51,8 +51,11 @@ describe('a data source with for_each', () => {
 
     const { outputs } = await newOrchestrator().plan(config);
 
-    expect(outputs.whole.new?.value).toEqual({ a: { path: `${dir}/zero.txt`, content: 'zero' }, b: { path: `${dir}/one.txt`, content: 'one' } });
-    expect(outputs.whole.new?.type).toEqual(types.map(types.object({ path: types.string, content: types.string })));
+    expect(outputs.whole.new?.value).toEqual({
+      a: { path: `${dir}/zero.txt`, content: 'zero', content_base64: 'emVybw==' },
+      b: { path: `${dir}/one.txt`, content: 'one', content_base64: 'b25l' },
+    });
+    expect(outputs.whole.new?.type).toEqual(types.map(types.object({ path: types.string, content: types.string, content_base64: types.string })));
   });
 
   it('takes a list of strings, each the key and the value', async () => {

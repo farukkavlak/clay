@@ -5,6 +5,7 @@ import { promisify } from 'node:util';
 
 import { directoryOf } from '../directoryOf';
 import { endedBy, quoting } from '../failing';
+import { textOf } from '../textOf';
 
 const execAsync = promisify(exec);
 
@@ -19,11 +20,11 @@ function failedRun({ Refusal }: ProviderKit, error: ExecException): Error {
   return new Refusal(message, { quotes: ['command', 'cwd'], shorter: new Refusal(endedBy(code ?? null, signal ?? null)), cause: error });
 }
 
-async function run(kit: ProviderKit, planned: Record<string, unknown>, root: string): Promise<string> {
+async function run(kit: ProviderKit, planned: Record<string, unknown>, root: string): Promise<string | null> {
   const cwd = await directoryOf(kit, 'cwd', root, (planned.cwd as string | null) ?? undefined);
   try {
-    const { stdout } = await quoting(kit, [], () => execAsync(planned.command as string, { cwd }));
-    return stdout;
+    const { stdout } = await quoting(kit, [], () => execAsync(planned.command as string, { cwd, encoding: 'buffer' }));
+    return textOf(stdout);
   } catch (error) {
     if (isFailedRun(error)) throw failedRun(kit, error);
 

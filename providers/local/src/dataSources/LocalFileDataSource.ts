@@ -4,6 +4,7 @@ import path from 'node:path';
 
 import { quoting } from '../failing';
 import { missing } from '../missing';
+import { textOf } from '../textOf';
 
 /** What a failed read quotes. */
 const QUOTES = ['path'];
@@ -20,6 +21,7 @@ export class LocalFileDataSource implements DataSourceHandler {
     return {
       path: { type: types.string, required: true },
       content: { type: types.string, computed: true },
+      content_base64: { type: types.string, computed: true },
     };
   }
 
@@ -33,7 +35,9 @@ export class LocalFileDataSource implements DataSourceHandler {
 
   private async readFile(filePath: string): Promise<Record<string, unknown>> {
     try {
-      return { content: await fs.readFile(path.resolve(this.root, filePath), 'utf8') };
+      const bytes = await fs.readFile(path.resolve(this.root, filePath));
+
+      return { content: textOf(bytes), content_base64: bytes.toString('base64') };
     } catch (error) {
       if (missing(error)) throw new this.kit.Refusal(`local_file cannot read "${filePath}": there is no such file`, { quotes: QUOTES, cause: error });
 

@@ -342,6 +342,15 @@ describe('LocalProvider', () => {
       expect(await provider.read('local_file', created)).toEqual({ id: created.id, path: filePath, content: 'changed by hand' });
     });
 
+    // Text decoding would put U+FFFD in place of a bad byte, a content the file never held.
+    it('reads a file that is not UTF-8 with no content, so the plan writes it again', async () => {
+      const filePath = path.join(tmpDir, 'binary.dat');
+      const created = await create('local_file', { path: filePath, content: 'applied' });
+      await fs.writeFile(filePath, Buffer.from([0x61, 0xff]));
+
+      expect(await provider.read('local_file', created)).toEqual({ id: created.id, path: filePath, content: null });
+    });
+
     it('reads a file that is gone as nothing', async () => {
       const filePath = path.join(tmpDir, 'gone.txt');
       const created = await create('local_file', { path: filePath, content: 'applied' });
@@ -442,16 +451,20 @@ describe('LocalProvider', () => {
     it('reads a relative path from the root', async () => {
       await fs.writeFile(path.join(tmpDir, 'a.txt'), 'hi', 'utf8');
 
-      expect(await provider.readDataSource('local_file', { path: 'a.txt' })).toEqual({ content: 'hi' });
+      expect(await provider.readDataSource('local_file', { path: 'a.txt' })).toEqual({ content: 'hi', content_base64: 'aGk=' });
     });
 
     it('takes a path without content, which only a file to write needs', async () => {
       await expect(provider.validateDataSource('local_file', { path: 'a.txt' })).resolves.toBeUndefined();
     });
 
-    // The data source only reads, so `content` is its only computed value.
+    // The data source only reads, so it computes everything but `path`.
     it('has a schema of its own, apart from the resource of the same type', async () => {
-      expect(await provider.getDataSourceSchema('local_file')).toEqual({ path: { type: types.string, required: true }, content: { type: types.string, computed: true } });
+      expect(await provider.getDataSourceSchema('local_file')).toEqual({
+        path: { type: types.string, required: true },
+        content: { type: types.string, computed: true },
+        content_base64: { type: types.string, computed: true },
+      });
     });
 
     it('refuses an empty path', async () => {
@@ -462,7 +475,14 @@ describe('LocalProvider', () => {
       const filePath = path.join(tmpDir, 'read.txt');
       await fs.writeFile(filePath, 'héllo', 'utf8');
 
-      expect(await provider.readDataSource('local_file', { path: filePath })).toEqual({ content: 'héllo' });
+      expect(await provider.readDataSource('local_file', { path: filePath })).toEqual({ content: 'héllo', content_base64: 'aMOpbGxv' });
+    });
+
+    it('gives a file that is not UTF-8 only in base64, so no byte is lost', async () => {
+      const filePath = path.join(tmpDir, 'binary.dat');
+      await fs.writeFile(filePath, Buffer.from([0x61, 0xff]));
+
+      expect(await provider.readDataSource('local_file', { path: filePath })).toEqual({ content: null, content_base64: 'Yf8=' });
     });
 
     it('refuses a file that is not there', async () => {
@@ -578,6 +598,11 @@ describe('LocalProvider', () => {
     it('should execute a command', async () => {
       const attributes = await create('command_exec', { command: 'echo hello world' });
       expect(attributes.stdout).toBe('hello world\n');
+    });
+
+    it('gives no stdout where what the command printed is not UTF-8, rather than text it never printed', async () => {
+      const attributes = await create('command_exec', { command: String.raw`printf 'a\377'` });
+      expect(attributes.stdout).toBeNull();
     });
 
     it('runs in the root where no cwd is given, and reads a relative cwd from there', async () => {

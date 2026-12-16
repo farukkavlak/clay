@@ -265,7 +265,7 @@ describe('a data source in the graph', () => {
 
     const { outputs } = await newOrchestrator().plan(config);
 
-    expect(outputs.whole.new?.value).toEqual({ path: file, content: UNKNOWN });
+    expect(outputs.whole.new?.value).toEqual({ path: file, content: UNKNOWN, content_base64: UNKNOWN });
   });
 
   it('refuses a count that reads it while it waits for the apply', async () => {

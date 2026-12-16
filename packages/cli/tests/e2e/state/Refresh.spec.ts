@@ -48,6 +48,17 @@ describe('a plan that reads each resource back', () => {
     expect(await fs.readFile(file, 'utf8')).toBe('applied');
   });
 
+  it('plans an update for a file that is no longer UTF-8, showing no content it never held', async () => {
+    await fs.writeFile(file, Buffer.from([0x61, 0xff]));
+
+    const { actions } = await newOrchestrator().plan(config);
+
+    expect(actions.map(({ type, changes }) => ({ type, changes }))).toEqual([{ type: 'UPDATE', changes: { content: { old: null, new: 'applied' } } }]);
+
+    await apply();
+    expect(await fs.readFile(file, 'utf8')).toBe('applied');
+  });
+
   it('plans a file deleted by hand to be made again, and the apply makes it', async () => {
     await fs.unlink(file);
 

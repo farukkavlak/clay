@@ -48,3 +48,31 @@ describe('a command_exec cwd', () => {
     await expect(fs.access(path.join(dir, 'ran'))).rejects.toMatchObject({ code: 'ENOENT' });
   });
 });
+
+describe('a command_exec stdout', () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-command-exec-'));
+    await clayOutput(dir, 'init');
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it('is null where the command printed bytes that are not UTF-8', async () => {
+    const config = String.raw`resource "command_exec" "c" {
+  command = "printf 'a\\377'"
+}
+output "out" {
+  value = command_exec.c.stdout
+}
+`;
+    await fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
+
+    const applied = await clayOutput(dir, 'apply', '--yes');
+
+    expect(applied).toContain('out = null');
+  });
+});

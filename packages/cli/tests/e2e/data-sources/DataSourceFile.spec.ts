@@ -52,8 +52,18 @@ describe('a local_file data source', () => {
 
     const { outputs } = await newOrchestrator().plan(config);
 
-    expect(outputs.file.new?.value).toEqual({ path: file, content: 'clay' });
-    expect(outputs.file.new?.type).toEqual(types.object({ path: types.string, content: types.string }));
+    expect(outputs.file.new?.value).toEqual({ path: file, content: 'clay', content_base64: 'Y2xheQ==' });
+    expect(outputs.file.new?.type).toEqual(types.object({ path: types.string, content: types.string, content_base64: types.string }));
+  });
+
+  it('gives a file that is not UTF-8 only in base64', async () => {
+    const file = path.join(dir, 'binary.dat');
+    await fs.writeFile(file, Buffer.from([0x61, 0xff]));
+    const config = `data "local_file" "bin" { path = "${file}" }\noutput "file" { value = data.local_file.bin }`;
+
+    const { outputs } = await newOrchestrator().plan(config);
+
+    expect(outputs.file.new?.value).toEqual({ path: file, content: null, content_base64: 'Yf8=' });
   });
 
   it('refuses an index on a data source with no count', async () => {
