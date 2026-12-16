@@ -247,7 +247,7 @@ describe('the optional attributes of an object type', () => {
 
   it.each([
     ['an attribute it requires left out', written({ tag: 't' }), 'variable "v" requires "name" in v'],
-    ['an attribute it does not name', written({ name: 'a', nmae: 'b' }), 'variable "v" has no attribute "nmae" in v'],
+    ['an attribute it does not name', written({ name: 'a', nmae: 'b' }), 'variable "v" has no attribute "nmae" in v; did you mean "name"?'],
   ])('still refuses %s beside one it fills in', (_, value, message) => {
     expect(mismatchOf(value, site).message).toBe(message);
   });

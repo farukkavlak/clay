@@ -1,5 +1,5 @@
 import { Schema, Type, types } from '@clay/provider';
-import { InstanceKey } from '@clay/core';
+import { didYouMean, InstanceKey } from '@clay/core';
 import { ModuleOutputReference, Position, spellReference, spellSteps, Step, stepName } from '@clay/parser';
 
 import { Repetition } from '../../instances/Instances';
@@ -21,8 +21,9 @@ export function eachOutside(name: 'key' | 'value'): string {
   return `each.${name} is only known inside a resource, a data source or a module call that has for_each`;
 }
 
-export function noAttribute(type: string, name: string): string {
-  return `${type} has no attribute "${name}"`;
+/** `schema` is what the type has, which a name it does not have may mean. */
+export function noAttribute(type: string, name: string, schema: Schema): string {
+  return `${type} has no attribute "${name}"${didYouMean(name, Object.keys(schema))}`;
 }
 
 function refuse(message: string, position?: Position): never {

@@ -106,3 +106,61 @@ describe('a type or function name one typo from one Clay has', () => {
     });
   });
 });
+
+describe('an attribute name one typo from one its block or type has', () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-did-you-mean-'));
+    await fs.mkdir(path.join(dir, 'child'));
+    await fs.writeFile(path.join(dir, 'child', 'main.clay'), 'variable "text" {}', 'utf8');
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it.each([
+    ['set in a resource', 'resource "local_file" "f" {\n  path    = "a"\n  contnet = "x"\n}', 'local_file has no attribute "contnet"; did you mean "content"?', 'contnet'],
+    [
+      'read from a resource',
+      'resource "null_resource" "n" {}\noutput "o" { value = null_resource.n.ids }',
+      'null_resource has no attribute "ids"; did you mean "id"?',
+      'null_resource.n.ids',
+    ],
+    ['given to a module', 'module "child" {\n  source = "./child"\n  txet   = "x"\n}', 'module "child" has no variable "txet"; did you mean "text"?', 'txet'],
+    [
+      'named in ignore_changes',
+      'resource "local_file" "f" {\n  path    = "a"\n  content = "x"\n  lifecycle { ignore_changes = [contnet] }\n}',
+      'ignore_changes names "contnet", which local_file does not have; did you mean "content"?',
+      'contnet]',
+    ],
+    [
+      'set in an object a type names',
+      'variable "v" {\n  type    = object({ name = string })\n  default = { nmae = "a" }\n}',
+      'variable "v" has no attribute "nmae" in v; did you mean "name"?',
+      '',
+    ],
+  ])('says which it may mean, %s', async (_, config, message, needle) => {
+    const refused = orchestratorIn(dir).plan(config);
+
+    await expect(refused).rejects.toMatchObject({ message: expect.stringContaining(message) as string });
+    if (needle) await expect(refused).rejects.toMatchObject({ position: placeOf(config, needle) });
+  });
+
+  // Only the CLI registers the providers that come with Clay as packages.
+  it('says which it may mean, set in a provider block', async () => {
+    const config = 'clay {\n  providers = { http = "@clay/provider-http" }\n}\nprovider "http" {\n  timout = 1\n}\n';
+    await fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
+
+    await expect(clayOutput(dir, 'validate')).rejects.toMatchObject({
+      stderr: expect.stringContaining('provider "http" has no attribute "timout"; did you mean "timeout"?') as string,
+    });
+  });
+
+  it('suggests no attribute that only the provider sets', async () => {
+    await expect(orchestratorIn(dir).plan('resource "local_file" "f" {\n  path    = "a"\n  content = "x"\n  ids     = "1"\n}')).rejects.toMatchObject({
+      message: 'local_file has no attribute "ids"',
+    });
+  });
+});

@@ -168,7 +168,7 @@ export class WrittenTypes {
     const block = blockKey(new Address(moduleOf(where), reference.type, reference.name));
     const { every, attribute, path } = readInstance(`${reference.type}.${reference.name}`, reference.path, this.instances.repetitionOf(block), position);
     const schema = this.schemas.resources.get(reference.type);
-    if (attribute !== undefined && !Object.hasOwn(schema, attribute)) throw placed(noAttribute(reference.type, attribute), position);
+    if (attribute !== undefined && !Object.hasOwn(schema, attribute)) throw placed(noAttribute(reference.type, attribute, schema), position);
 
     return { ...fromSchema(schema, every, attribute), from: sourcesOf(this.valuesOf(block, schema), every, attribute), path };
   }
@@ -181,7 +181,7 @@ export class WrittenTypes {
     const block = blockKey(where);
     const { attribute, path } = readSelf(reference.path, position);
     const schema = this.schemas.resources.get(where.resourceType);
-    if (attribute !== undefined && !Object.hasOwn(schema, attribute)) throw placed(noAttribute(where.resourceType, attribute), position);
+    if (attribute !== undefined && !Object.hasOwn(schema, attribute)) throw placed(noAttribute(where.resourceType, attribute, schema), position);
 
     return { ...fromSchema(schema, undefined, attribute), from: sourcesOf(this.valuesOf(block, schema), undefined, attribute), path };
   }

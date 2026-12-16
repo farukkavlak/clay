@@ -134,7 +134,7 @@ describe('a variable that names its type', () => {
 
     const error = await errorOf(() => newOrchestrator().plan(config));
 
-    expect(error.message).toBe('variable "site" has no attribute "nmae" in site');
+    expect(error.message).toBe('variable "site" has no attribute "nmae" in site; did you mean "name"?');
     expect(error.position).toEqual({ file: 'main.clay', ...placeOf(config, '{ name') });
   });
 

@@ -65,7 +65,7 @@ describe('conformValues', () => {
     ['an object where it takes a set', { ids: { a: n('1') } }, 'ids is an object, where thing takes a set'],
     ['a value of a map', { tags: { a: 'x', b: [true] } }, 'tags["b"] is a tuple, where thing takes a string'],
     ['a value inside an object', { settings: { mode: 'm', depth: 'deep' } }, 'settings["depth"]: "deep" is not a number'],
-    ['a name an object does not have', { settings: { mode: 'm', moed: 'x' } }, 'thing has no attribute "moed" in settings'],
+    ['a name an object does not have', { settings: { mode: 'm', moed: 'x' } }, 'thing has no attribute "moed" in settings; did you mean "mode"?'],
     ['a name an object requires and is not given', { settings: { depth: n('1') } }, 'thing requires "mode" in settings'],
     ['an item of a tuple', { pair: ['a', 'b'] }, 'pair[1]: "b" is not a number'],
     ['a tuple with too few items', { pair: ['a'] }, 'pair holds 1 item, where thing takes 2 items'],
@@ -83,7 +83,9 @@ describe('conformValues', () => {
 
   // A saved plan's values reach the apply without the check the load makes.
   it('refuses a name the schema does not have, and names it', () => {
-    expect(() => conformValues('thing', schema, { name: 'a', nmae: 'b' })).toThrow(expect.objectContaining({ message: 'thing has no attribute "nmae"', attribute: 'nmae' }));
+    expect(() => conformValues('thing', schema, { name: 'a', nmae: 'b' })).toThrow(
+      expect.objectContaining({ message: 'thing has no attribute "nmae"; did you mean "name"?', attribute: 'nmae' })
+    );
   });
 
   it('refuses a name the schema requires and is not given, in no attribute', () => {
@@ -217,7 +219,7 @@ describe('conformValues', () => {
 
     it.each([
       ['a tuple of another length', 'two', types.tuple([types.string]), 'two holds 1 item, where thing takes 2 items'],
-      ['an object with a name the schema does not have', 'cfg', types.object({ on: types.bool, off: types.bool }), 'thing has no attribute "off" in cfg'],
+      ['an object with a name the schema does not have', 'cfg', types.object({ on: types.bool, off: types.bool }), 'thing has no attribute "off" in cfg; did you mean "on"?'],
       ['an object without a name the schema requires', 'cfg', types.object({ other: types.bool }), 'thing has no attribute "other" in cfg'],
     ])('refuses %s', (_, name, type, message) => {
       expect(later(name, type)).toThrow(expect.objectContaining({ message, attribute: name }));

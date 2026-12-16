@@ -173,6 +173,6 @@ export class ResourceResolver {
     if (Object.hasOwn(resource.attributes, attributeName)) return resource.attributes[attributeName];
     if (Object.hasOwn(schema, attributeName)) return null;
 
-    throw placed(noAttribute(type, attributeName), position);
+    throw placed(noAttribute(type, attributeName, schema), position);
   }
 }

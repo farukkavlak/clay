@@ -188,7 +188,7 @@ describe('a value only the provider knows', () => {
     const config = 'resource "stamp" "a" { label = "x" }\noutput "o" { value = stamp.a.nope }';
 
     await expect(newOrchestrator().plan(config)).rejects.toMatchObject({
-      message: 'stamp has no attribute "nope"',
+      message: 'stamp has no attribute "nope"; did you mean "note"?',
       position: { file: 'main.clay', line: 2, column: 22 },
     });
   });
@@ -239,7 +239,7 @@ describe('a value only the provider knows', () => {
     await apply('resource "stamp" "a" { label = "x" }');
 
     await expect(newOrchestrator().plan('resource "stamp" "a" { label = "x" }\noutput "o" { value = stamp.a.nope }')).rejects.toMatchObject({
-      message: 'stamp has no attribute "nope"',
+      message: 'stamp has no attribute "nope"; did you mean "note"?',
       position: { file: 'main.clay', line: 2, column: 22 },
     });
   });

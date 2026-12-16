@@ -1,5 +1,5 @@
 import { AttributePath, ExactNumber, isRecord, isUnknown, NumberError, Schema, Type, typeAt, UNKNOWN } from '@clay/provider';
-import { isExact, isMaybe, MAYBE, SENSITIVE } from '@clay/core';
+import { didYouMean, isExact, isMaybe, MAYBE, SENSITIVE } from '@clay/core';
 import { Attributes, Position } from '@clay/parser';
 
 import { setOf } from './setMembers';
@@ -35,6 +35,8 @@ export interface NameProblem {
 
 interface Names {
   known: string[];
+  /** What a block may set, which a name it does not have may mean. */
+  settable: string[];
   required: string[];
   /** Groups of which exactly one is set. */
   oneOf: string[][];
@@ -56,20 +58,21 @@ function listed(names: string[], last: 'or' | 'and'): string {
 
 export function namesOf(schema: Schema): Names {
   const known = Object.keys(schema);
-  return { known, required: known.filter((name) => schema[name].required), oneOf: groupsOf(schema) };
+  const settable = known.filter((name) => !schema[name].computed || schema[name].optional);
+  return { known, settable, required: known.filter((name) => schema[name].required), oneOf: groupsOf(schema) };
 }
 
 function namesOfObject(type: ObjectType): Names {
   const known = Object.keys(type.attributes);
-  return { known, required: known.filter((name) => !type.optional?.includes(name)), oneOf: [] };
+  return { known, settable: known, required: known.filter((name) => !type.optional?.includes(name)), oneOf: [] };
 }
 
 /** Reports an unknown name before a missing required one, and that before a group none of whose names is given. */
-export function nameProblem(resource: string, { known, required, oneOf }: Names, names: string[], within: AttributePath = []): NameProblem | undefined {
+export function nameProblem(resource: string, { known, settable, required, oneOf }: Names, names: string[], within: AttributePath = []): NameProblem | undefined {
   const where = within.length > 0 ? ` in ${spelled(within)}` : '';
 
   const unnamed = names.find((name) => !known.includes(name));
-  if (unnamed !== undefined) return { message: `${resource} has no attribute "${unnamed}"${where}`, set: unnamed };
+  if (unnamed !== undefined) return { message: `${resource} has no attribute "${unnamed}"${where}${didYouMean(unnamed, settable)}`, set: unnamed };
 
   const missing = required.find((name) => !names.includes(name));
   if (missing !== undefined) return { message: `${resource} requires "${missing}"${where}` };
@@ -285,7 +288,7 @@ function checkOneOf(resource: string, group: string[], config: Record<string, Va
 
 /** A name set to null counts as missing, so a required one is refused at its position. */
 function checkNames(resource: string, schema: Schema, config: Record<string, Value>): void {
-  const named = nameProblem(resource, { known: Object.keys(schema), required: [], oneOf: [] }, Object.keys(config));
+  const named = nameProblem(resource, { known: Object.keys(schema), settable: Object.keys(schema), required: [], oneOf: [] }, Object.keys(config));
   if (named) throw new SchemaMismatch(named.message, named.set, true);
 
   const missing = namesOf(schema).required.find((name) => !Object.hasOwn(config, name) || config[name].data === null);

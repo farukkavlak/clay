@@ -125,7 +125,7 @@ describe('a configuration held to the schema', () => {
     const config = `resource "local_file" "a" {\n  path = "${file}"\n  content = "hi"\n  contnet = "x"\n}`;
 
     await expect(newOrchestrator().plan(config)).rejects.toMatchObject({
-      message: 'local_file has no attribute "contnet"',
+      message: 'local_file has no attribute "contnet"; did you mean "content"?',
       position: { file: 'main.clay', line: 4, column: 3 },
       block: 'resource "local_file" "a"',
     });
@@ -134,14 +134,14 @@ describe('a configuration held to the schema', () => {
   it('refuses a name the resource does not have before a value in it that does not resolve', async () => {
     const config = `resource "local_file" "a" {\n  path    = "${file}"\n  contnet = local_file.missing.content\n}`;
 
-    await expect(newOrchestrator().plan(config)).rejects.toThrow('local_file has no attribute "contnet"');
+    await expect(newOrchestrator().plan(config)).rejects.toThrow('local_file has no attribute "contnet"; did you mean "content"?');
   });
 
   // Names are checked once per block, even one that makes no instance.
   it('refuses a name the resource does not have in a block with count = 0', async () => {
     const config = `resource "local_file" "a" {\n  count = 0\n  path = "${file}"\n  content = "hi"\n  contnet = "x"\n}`;
 
-    await expect(newOrchestrator().plan(config)).rejects.toThrow('local_file has no attribute "contnet"');
+    await expect(newOrchestrator().plan(config)).rejects.toThrow('local_file has no attribute "contnet"; did you mean "content"?');
   });
 
   it('refuses a resource without a value it requires, at the block', async () => {
@@ -317,7 +317,7 @@ describe('a data block held to the schema', () => {
   // Each is refused before the file is read, so the path need not exist.
   it.each([
     ['a name it does not have', '  path    = "a.txt"\n  contnet = "x"', 'local_file has no attribute "contnet"', { line: 3, column: 3 }],
-    ['a name written in place of one it requires', '  paht = "a.txt"', 'local_file has no attribute "paht"', { line: 2, column: 3 }],
+    ['a name written in place of one it requires', '  paht = "a.txt"', 'local_file has no attribute "paht"; did you mean "path"?', { line: 2, column: 3 }],
     ['a value of a type it does not take', '  path = [5]', 'path is a tuple, where local_file takes a string', { line: 2, column: 10 }],
     ['a value it computes', '  path    = "a.txt"\n  content = "x"', 'content is computed by local_file and cannot be set', { line: 3, column: 3 }],
   ])('refuses %s, where it is written', async (_, body, message, at) => {

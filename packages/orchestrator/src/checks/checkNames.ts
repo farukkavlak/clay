@@ -1,3 +1,4 @@
+import { didYouMean } from '@clay/core';
 import { Schema } from '@clay/provider';
 import { ConfigError, DataBlock, Position, ProviderBlock, ProvisionerBlock, ResourceBlock, spell } from '@clay/parser';
 
@@ -28,7 +29,11 @@ function ignoredProblem(block: Block, schema: Schema): { message: string; positi
   if (ignore === undefined || ignore === 'all') return undefined;
 
   const unknown = ignore.find(({ path }) => !Object.hasOwn(schema, path[0]));
-  if (unknown) return { message: `ignore_changes names "${unknown.path[0]}", which ${typeOf(block)} does not have`, position: unknown.position };
+  if (unknown)
+    return {
+      message: `ignore_changes names "${unknown.path[0]}", which ${typeOf(block)} does not have${didYouMean(String(unknown.path[0]), Object.keys(schema))}`,
+      position: unknown.position,
+    };
 
   const inSet = ignore.find(({ path }) => path.length > 1 && schema[path[0]].type.kind === 'set');
   return inSet && { message: `ignore_changes cannot reach into "${inSet.path[0]}", a set: its items have no place to name`, position: inSet.position };

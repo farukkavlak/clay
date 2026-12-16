@@ -1,5 +1,5 @@
 import { Type, types } from '@clay/provider';
-import { Address, DataAddress, ModuleAddress } from '@clay/core';
+import { Address, DataAddress, didYouMean, ModuleAddress } from '@clay/core';
 import { VariableInput } from '@clay/planner';
 import { ConfigError, ModuleBlock, ModuleFile, OutputBlock, parseModule, ResourceBlock, Statement, spell, VariableBlock } from '@clay/parser';
 import path from 'node:path';
@@ -170,7 +170,11 @@ export class ModuleLoader {
     for (const [key, value] of Object.entries(stmt.attributes)) {
       if (key === 'source') continue;
       const variable = declared.get(key);
-      if (!variable) throw new ConfigError(`module "${stmt.name}" has no variable "${key}"`, stmt.names[key], { block, module: scopeOf(parentAddress) || undefined });
+      if (!variable)
+        throw new ConfigError(`module "${stmt.name}" has no variable "${key}"${didYouMean(key, declared.keys())}`, stmt.names[key], {
+          block,
+          module: scopeOf(parentAddress) || undefined,
+        });
 
       this.scopeManager.setVariable(childScope, key, {
         value,

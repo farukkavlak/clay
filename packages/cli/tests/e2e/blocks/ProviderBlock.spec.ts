@@ -111,7 +111,7 @@ describe('a provider block', () => {
       .plan(`provider "cfg" {\n  region = "eu"\n  regoin = "eu"\n}\n${THING_A}`)
       .catch((error_: unknown) => error_);
 
-    expect(error).toMatchObject({ message: 'provider "cfg" has no attribute "regoin"', position: { line: 3, column: 3 } });
+    expect(error).toMatchObject({ message: 'provider "cfg" has no attribute "regoin"; did you mean "region"?', position: { line: 3, column: 3 } });
   });
 
   it('refuses a value of the wrong type, where it is written', async () => {
@@ -242,7 +242,7 @@ describe('a provider block', () => {
   });
 
   it('is held to its schema by validate', async () => {
-    await expect(engine().validate(`provider "cfg" {\n  regoin = "eu"\n}`)).rejects.toThrow('provider "cfg" has no attribute "regoin"');
+    await expect(engine().validate(`provider "cfg" {\n  regoin = "eu"\n}`)).rejects.toThrow('provider "cfg" has no attribute "regoin"; did you mean "region"?');
   });
 
   describe('in a destroy', () => {
