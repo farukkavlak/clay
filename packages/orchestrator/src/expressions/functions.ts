@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
 import { AttributePath, containsUnknown, ExactNumber, isUnknown, Type, types, UNKNOWN } from '@clay/provider';
-import { EVERY_ITEM, EXACT, holdsFirst, isMarker, sensitiveUnder, SOMEWHERE } from '@clay/core';
+import { didYouMean, EVERY_ITEM, EXACT, holdsFirst, isMarker, sensitiveUnder, SOMEWHERE } from '@clay/core';
 import { CallNode, ConfigError } from '@clay/parser';
 
 import { charactersOf } from './characters';
@@ -376,7 +376,7 @@ function counts({ takes, more }: ClayFunction): string {
 /** Refuses an unknown function or a wrong argument count at the call's position. */
 export function functionCalled(call: CallNode): (args: Value[], files: ConfigFiles) => Value {
   const found = FUNCTIONS.get(call.name);
-  if (!found) throw new ConfigError(`There is no function "${call.name}"`, call.position);
+  if (!found) throw new ConfigError(`There is no function "${call.name}"${didYouMean(call.name, FUNCTIONS.keys())}`, call.position);
 
   const given = call.args.length;
   if (found.more ? given < found.takes : given !== found.takes) {

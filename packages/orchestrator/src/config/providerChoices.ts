@@ -1,7 +1,7 @@
 import { ModuleAddress } from '@clay/core';
 import { ConfigError, DataBlock, ModuleBlock, ProviderChoice, ProviderPass, ResourceBlock, spell, spellProvider, Statement } from '@clay/parser';
 
-import { FROM_PACKAGE } from '../fromPackage';
+import { notKnown } from '../fromPackage';
 import { withPlace } from '../place';
 import { LoadedModule } from './ModuleLoader';
 
@@ -72,8 +72,8 @@ export function checkProviderChoices(loadedModules: LoadedModule[], handlerOf: H
 }
 
 /** What is wrong with what a call passes, if anything, and where: the caller gives only what it has. */
-function passProblem({ name, to, position }: ProviderPass, aliases: Aliases, isProvider: (name: string) => boolean): ConfigError | undefined {
-  if (!isProvider(name)) return new ConfigError(`No provider is named "${name}". ${FROM_PACKAGE}`, position);
+function passProblem({ name, to, position }: ProviderPass, aliases: Aliases, providers: ProviderNames): ConfigError | undefined {
+  if (!providers.has(name)) return new ConfigError(`No provider is named "${name}"${notKnown(name, providers.names())}`, position);
 
   const problem = aliases.problemOf(to, 'providers passes');
   return problem === undefined ? undefined : new ConfigError(problem, to.position);
@@ -101,8 +101,14 @@ function checkPassedUsed({ address, program }: LoadedModule, call: ModuleBlock):
   }
 }
 
+/** The providers Clay has, by name. */
+export interface ProviderNames {
+  has(name: string): boolean;
+  names(): Iterable<string>;
+}
+
 /** Each call's `providers`, refused where it is written. */
-export function checkProviderPasses(loadedModules: LoadedModule[], isProvider: (name: string) => boolean): void {
+export function checkProviderPasses(loadedModules: LoadedModule[], providers: ProviderNames): void {
   const callOf = callsByModule(loadedModules);
 
   for (const module of loadedModules) {
@@ -112,7 +118,7 @@ export function checkProviderPasses(loadedModules: LoadedModule[], isProvider: (
       if (stmt.type !== 'Module') continue;
 
       for (const pass of stmt.providers ?? []) {
-        const problem = passProblem(pass, aliases, isProvider);
+        const problem = passProblem(pass, aliases, providers);
         if (problem !== undefined) throw withPlace(problem, problem.position, spell(stmt), module.address);
       }
     }

@@ -39,6 +39,9 @@ const WITH_CLAY = new Map<string, { name: string; load: () => Promise<unknown> }
 /** The package that comes with Clay for `provider`, where one does. */
 export const packageWithClay = (provider: string) => WITH_CLAY.get(provider)?.name;
 
+/** The providers whose packages come with Clay. */
+export const providersWithClay = () => WITH_CLAY.keys();
+
 const failedWith = (wanted: WantedPackage, what: string, error: unknown): Error => {
   // Node's list of the files that asked for a module starts with one of Clay's naming.
   const [reason] = reasonOf(error).split('\nRequire stack:');

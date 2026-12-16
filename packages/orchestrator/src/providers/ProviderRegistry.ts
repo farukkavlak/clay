@@ -3,7 +3,7 @@ import { DataBlock, ResourceBlock } from '@clay/parser';
 import { Provider, Schema } from '@clay/provider';
 import { isDeepStrictEqual } from 'node:util';
 
-import { FROM_PACKAGE } from '../fromPackage';
+import { notKnown } from '../fromPackage';
 import { checkConfigSchema, checkDataSourceSchema, checkSchema } from './providerResult';
 
 const METHODS = ['getSchema', 'validate', 'plan', 'read', 'getDataSourceSchema', 'validateDataSource', 'readDataSource', 'create', 'update', 'delete'] as const;
@@ -91,7 +91,7 @@ export class ProviderRegistry {
   /** Looked up apart from resources, since a type may be one and not the other. */
   reader(type: string): Provider {
     const provider = this.readers.get(type);
-    if (!provider) throw new Error(`No provider reads data source "${type}". ${FROM_PACKAGE}`);
+    if (!provider) throw new Error(`No provider reads data source "${type}"${notKnown(type, this.readers.keys())}`);
 
     return provider;
   }
@@ -104,6 +104,11 @@ export class ProviderRegistry {
     return this.named.has(name);
   }
 
+  /** Each provider's name, in the order registered. */
+  names(): Iterable<string> {
+    return this.named.keys();
+  }
+
   /** The name of the provider that handles a resource or reads a data source. */
   handlerOf(block: ResourceBlock | DataBlock): string {
     return (block.type === 'Resource' ? this.get(block.resourceType) : this.reader(block.dataSourceType)).name;
@@ -111,7 +116,7 @@ export class ProviderRegistry {
 
   get(type: string): Provider {
     const provider = this.providers.get(type);
-    if (!provider) throw new Error(`No provider handles "${type}". ${FROM_PACKAGE}`);
+    if (!provider) throw new Error(`No provider handles "${type}"${notKnown(type, this.providers.keys())}`);
 
     return provider;
   }
@@ -137,7 +142,7 @@ export class ProviderRegistry {
 
   private byName(name: string): Provider {
     const provider = this.named.get(name);
-    if (!provider) throw new Error(`No provider is named "${name}". ${FROM_PACKAGE}`);
+    if (!provider) throw new Error(`No provider is named "${name}"${notKnown(name, this.named.keys())}`);
 
     return provider;
   }

@@ -133,7 +133,7 @@ describe('a function call', () => {
   });
 
   it.each([
-    ['a name no function has', 'lenght(var.names)', 'lenght(var.names)', 'There is no function "lenght"'],
+    ['a name no function has', 'lenght(var.names)', 'lenght(var.names)', 'There is no function "lenght"; did you mean "length"?'],
     ['no argument', 'length()', 'length()', 'length takes 1 argument, not 0'],
     ['an argument too many', 'length(var.names, var.names)', 'length(var.names, var.names)', 'length takes 1 argument, not 2'],
     ['join with nothing to join', 'join("-")', 'join("-")', 'join takes at least 2 arguments, not 1'],
@@ -170,7 +170,7 @@ describe('a function call', () => {
 
     const error = await planError('module "empty" {\n  source = "./empty"\n  count = 0\n}');
 
-    expect(error.message).toBe('There is no function "lenght"');
+    expect(error.message).toBe('There is no function "lenght"; did you mean "length"?');
     expect(error.position).toMatchObject({ file: path.join('empty', 'main.clay'), ...placeOf(module, 'lenght') });
   });
 
@@ -181,7 +181,7 @@ describe('a function call', () => {
 
     const error = await planError('module "empty" {\n  source = "./empty"\n  count = 0\n}');
 
-    expect(error.message).toBe('There is no function "lenght"');
+    expect(error.message).toBe('There is no function "lenght"; did you mean "length"?');
     expect(error.position).toMatchObject(placeOf(module, 'lenght'));
   });
 
@@ -190,7 +190,7 @@ describe('a function call', () => {
 
     const error = await planError(config);
 
-    expect(error.message).toBe('There is no function "lenght"');
+    expect(error.message).toBe('There is no function "lenght"; did you mean "length"?');
     expect(error.position).toMatchObject(placeOf(config, 'lenght'));
   });
 

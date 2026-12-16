@@ -1,10 +1,10 @@
-import { reasonOf } from '@clay/core';
+import { closestName, reasonOf } from '@clay/core';
 import { ConfigFiles, rootPackages } from '@clay/orchestrator';
 import { BackendBlock, ConfigError, Label } from '@clay/parser';
 import { kit, NoAnswer } from '@clay/provider';
 import { PackageStores } from '@clay/state';
 
-import { loadPackage, namedIn, packageWithClay, WantedPackage } from './providerPackages';
+import { loadPackage, namedIn, packageWithClay, providersWithClay, WantedPackage } from './providerPackages';
 import { NeverEnded, unlessStuck } from './unlessStuck';
 
 /** What a store's own code throws may be anything, and a request of one that never ends may have been done. */
@@ -37,11 +37,16 @@ async function storesFrom(cwd: string, wanted: WantedPackage): Promise<PackageSt
 function packageOf(files: ConfigFiles, { value, position }: Label): WantedPackage {
   if (value === 'local') throw new ConfigError('provider "local" gives no state store; backend "local", with one label, keeps the state in a file', position);
 
-  const named = rootPackages(files).find(({ provider }) => provider.value === value);
+  const listed = rootPackages(files);
+  const named = listed.find(({ provider }) => provider.value === value);
   if (named !== undefined) return namedIn(named);
 
   const name = packageWithClay(value);
-  if (name === undefined) throw new ConfigError(`no provider is named "${value}"; name its package in clay { providers = { ${value} = "..." } }`, position);
+  if (name === undefined) {
+    const meant = closestName(value, [...listed.map(({ provider }) => provider.value), ...providersWithClay()]);
+    const instead = meant === undefined ? '' : `did you mean "${meant}"? Or `;
+    throw new ConfigError(`no provider is named "${value}"; ${instead}name its package in clay { providers = { ${value} = "..." } }`, position);
+  }
 
   return { name, failed: (problem, cause) => new ConfigError(`package "${name}" ${problem}`, position, {}, { cause }) };
 }

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { orchestratorIn, placeOf } from '../helpers';
+import { clayOutput, orchestratorIn, placeOf } from '../helpers';
 
 const DECLARED = [
   'variable "name" { default = "a" }',
@@ -52,5 +52,57 @@ describe('a reference to a name one typo from a declared one', () => {
 
   it('names none of another kind', async () => {
     await expect(orchestratorIn(dir).plan(`${DECLARED}\noutput "o" { value = local.nmae }`)).rejects.toMatchObject({ message: 'local "nmae" is not defined' });
+  });
+});
+
+describe('a type or function name one typo from one Clay has', () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-did-you-mean-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it('says which it may mean, for a function', async () => {
+    const config = 'output "o" { value = uppr("a") }';
+
+    await expect(orchestratorIn(dir).plan(config)).rejects.toMatchObject({ message: 'There is no function "uppr"; did you mean "upper"?', position: placeOf(config, 'uppr') });
+  });
+
+  // Only the CLI registers the provisioners Clay comes with.
+  it('says which it may mean, for a provisioner', async () => {
+    await fs.writeFile(path.join(dir, 'main.clay'), 'resource "null_resource" "n" {\n  provisioner "local-exce" { command = "x" }\n}\n', 'utf8');
+
+    await expect(clayOutput(dir, 'validate')).rejects.toMatchObject({
+      stderr: expect.stringContaining('There is no provisioner "local-exce"; did you mean "local-exec"?') as string,
+    });
+  });
+
+  it.each([
+    ['a resource type', 'resource "local_fiel" "f" { path = "a" }', 'No provider handles "local_fiel"; did you mean "local_file"? If its provider'],
+    ['a data source type', 'data "local_fiel" "f" { path = "a" }', 'No provider reads data source "local_fiel"; did you mean "local_file"? If its provider'],
+    ['a provider block', 'provider "locla" {}', 'No provider is named "locla"; did you mean "local"? If its provider'],
+  ])('says which it may mean, for %s', async (_, config, message) => {
+    await expect(orchestratorIn(dir).plan(config)).rejects.toMatchObject({ message: expect.stringContaining(message) as string });
+  });
+
+  it('says which it may mean, for a provider a module call passes', async () => {
+    await fs.mkdir(path.join(dir, 'child'));
+    await fs.writeFile(path.join(dir, 'child', 'main.clay'), '', 'utf8');
+    const config = 'module "child" {\n  source    = "./child"\n  providers = { lcoal = lcoal }\n}';
+
+    await expect(orchestratorIn(dir).plan(config)).rejects.toMatchObject({
+      message: expect.stringContaining('No provider is named "lcoal"; did you mean "local"? If its provider') as string,
+      position: placeOf(config, 'lcoal'),
+    });
+  });
+
+  it('ends the sentence where none is close', async () => {
+    await expect(orchestratorIn(dir).plan('resource "zzz" "f" {}')).rejects.toMatchObject({
+      message: expect.stringContaining('No provider handles "zzz". If its provider') as string,
+    });
   });
 });

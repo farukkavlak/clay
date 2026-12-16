@@ -217,7 +217,7 @@ describe('a for expression', () => {
 
     const error = await planError(config);
 
-    expect(error.message).toBe('There is no function "lenght"');
+    expect(error.message).toBe('There is no function "lenght"; did you mean "length"?');
     expect(error.position).toMatchObject(placeOf(config, 'lenght'));
   });
 

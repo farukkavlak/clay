@@ -1,5 +1,5 @@
 import { Schema } from '@clay/provider';
-import { ModuleAddress } from '@clay/core';
+import { didYouMean, ModuleAddress } from '@clay/core';
 import { ConfigError, DataBlock, ResourceBlock, spell, Statement } from '@clay/parser';
 
 import { checkNames, checkProvisionerNames } from '../checks/checkNames';
@@ -64,7 +64,10 @@ export class SchemaLoader {
     const blocks = loaded.flatMap(({ block, address }) => (block.provisioners ?? []).map((provisioner) => ({ provisioner, block, address })));
     for (const { provisioner, block, address } of blocks) {
       const { value, position } = provisioner.provisionerType;
-      if (!this.provisioners.has(value)) throw withPlace(new ConfigError(`There is no provisioner "${value}"`, position), position, spell(block), address);
+      if (this.provisioners.has(value)) continue;
+
+      const refused = new ConfigError(`There is no provisioner "${value}"${didYouMean(value, this.provisioners.types())}`, position);
+      throw withPlace(refused, position, spell(block), address);
     }
 
     const firsts = firstOfEach(blocks, ({ provisioner }) => provisioner.provisionerType.value).filter(

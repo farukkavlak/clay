@@ -1426,8 +1426,9 @@ and one with an `alias` a second instance.
       Over `["a"] : ["b"]` it plans, as a string not known yet may be `"5"`; only the
       values a branch can give could refuse it, and a type does not hold them
 - [ ] "Did you mean": a name a typo away from a declared one says which it may mean.
-      References do; functions, provisioners, resource types, attribute names, module
-      inputs, block types and the keys of a written object still name only the typo
+      References, functions, provisioners, resource and data source types and provider
+      names do; attribute names, module inputs, block types and the keys of a written
+      object still name only the typo
 - [ ] Provider errors carry what to do next, not only what went wrong
 - [x] A module output that does not exist is reported two ways. Read from a resource,
       the graph says `module "m" has no output "x"`. Read from a data source, which

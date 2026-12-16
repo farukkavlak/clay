@@ -40,7 +40,7 @@ export class ConfigLoader {
     this.declareCalls(loadedModules);
     await this.schemaLoader.forBlocks(loadedResources, loadedModules);
     checkProviderChoices(loadedModules, (block) => this.providers.handlerOf(block));
-    checkProviderPasses(loadedModules, (name) => this.providers.has(name));
+    checkProviderPasses(loadedModules, this.providers);
     await this.schemaLoader.forProviderBlocks(mainProgram);
 
     return { mainProgram, loadedResources, loadedModules };

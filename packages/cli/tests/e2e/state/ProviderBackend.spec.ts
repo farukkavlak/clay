@@ -238,6 +238,20 @@ describe('a state kept in a store of a package', () => {
     it.each([
       ['a provider no package is named for', `clay {\n${BACKEND}}`, '', 'no provider is named "cloud"; name its package in clay { providers = { cloud = "..." } }', '"cloud"'],
       [
+        'a provider a typo from one that comes with Clay',
+        `clay {\n${BACKEND.replace('cloud', 'awz')}}`,
+        '',
+        'no provider is named "awz"; did you mean "aws"? Or name its package in clay { providers = { awz = "..." } }',
+        '"awz"',
+      ],
+      [
+        'a provider a typo from one the configuration names a package for',
+        `clay {\n  providers = { cloud = "clay-cloud" }\n${BACKEND.replace('cloud', 'clod')}}`,
+        '',
+        'no provider is named "clod"; did you mean "cloud"?',
+        '"clod"',
+      ],
+      [
         'the local provider, whatever package is named for it',
         `clay {\n  providers = { local = "clay-cloud" }\n${BACKEND.replace('cloud', 'local')}}`,
         '',

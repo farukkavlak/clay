@@ -15,6 +15,11 @@ export class ProvisionerRegistry {
     return this.provisioners.has(type);
   }
 
+  /** Each type it has, in the order registered. */
+  types(): Iterable<string> {
+    return this.provisioners.keys();
+  }
+
   get(type: string): Provisioner {
     const provisioner = this.provisioners.get(type);
     if (!provisioner) throw new Error(`No provisioner "${type}"`);
