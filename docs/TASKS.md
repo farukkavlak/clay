@@ -1421,9 +1421,10 @@ and one with an `alias` a second instance.
       `value = { a = 1 }.a` are refused with `Expect attribute name.`, and inside a call with
       `Expect ')' after the arguments.` Now any value that is not a reference takes steps:
       a list, a map, a `for`, a call and a value in parentheses
-- [ ] A `for` over a tuple not known yet gives its item no type, so a mistake in the body
-      waits for the apply: `[for x in (cond ? ["a"] : ["b"]) : x + 1]` plans, and the apply
-      refuses `+` on a string. A tuple whose items share a type could give that type
+- [x] A `for` over a tuple not known yet was thought to give its item no type. It gives
+      each item its type, so `x + 1` over `cond ? [true] : [false]` is refused at plan.
+      Over `["a"] : ["b"]` it plans, as a string not known yet may be `"5"`; only the
+      values a branch can give could refuse it, and a type does not hold them
 - [ ] "Did you mean": a reference to a name one edit away from a declared one says so
 - [ ] Provider errors carry what to do next, not only what went wrong
 - [x] A module output that does not exist is reported two ways. Read from a resource,

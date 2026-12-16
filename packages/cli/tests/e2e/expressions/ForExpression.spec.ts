@@ -191,6 +191,27 @@ describe('a for expression', () => {
     expect(await textFiles()).toEqual([]);
   });
 
+  // The branch is not known at plan, but each item's type is, so the body is checked against it.
+  it.each([
+    ['a tuple', '[true] : [false]', 'x + 1', '+ takes a number, not a boolean'],
+    ['an object', '{ a = true } : { a = false }', 'x + 1', '+ takes a number, not a boolean'],
+    ['a tuple of objects', '[{ a = "x" }] : [{ a = "y" }]', 'x.b', 'x has no key "b"'],
+  ])('refuses at plan a body its item cannot take, over %s the apply decides', async (_, branches, body, message) => {
+    const config = `${random}\noutput "o" { value = [for x in (random_string.s.result == "" ? ${branches}) : ${body}] }`;
+
+    const error = await planError(config);
+
+    expect(error.message).toBe(message);
+    expect(error.position).toMatchObject({ file: 'main.clay', ...placeOf(config, body) });
+  });
+
+  // A string not known yet may be "5", which + takes, so only the apply can refuse it.
+  it('leaves to the apply a body a string item may take once known', async () => {
+    const plan = await newOrchestrator().plan(`${random}\noutput "o" { value = [for x in (random_string.s.result == "" ? ["a"] : ["b"]) : x + 1] }`);
+
+    expect(plan.outputs.o.new).toEqual({ value: UNKNOWN, type: types.dynamic });
+  });
+
   it('refuses a name no function has in a body never read, over an empty collection', async () => {
     const config = `${names}\noutput "n" {\n  value = [for n in [] : lenght(n)]\n}`;
 
