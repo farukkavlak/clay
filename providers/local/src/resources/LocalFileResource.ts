@@ -134,6 +134,15 @@ async function keepingTheFile(change: PlannedChange, prior: Record<string, unkno
   return { ...change, replace: change.replace.filter(([name]) => name !== 'path') };
 }
 
+/** As Buffer gives it back, so a read of what was written is the same text. */
+const isBase64 = (text: string) => Buffer.from(text, 'base64').toString('base64') === text;
+
+/** The block writes base64 where it sets `content_base64`, so its read gives the file back that way. */
+const inBase64 = (values: Record<string, unknown>) => Object.hasOwn(values, 'content_base64');
+
+const bytesOf = (planned: Record<string, unknown>) =>
+  inBase64(planned) ? Buffer.from(planned.content_base64 as string, 'base64') : Buffer.from(planned.content as string, 'utf8');
+
 /** What the system says of the file quotes its path, which the id is too; none of it quotes the content. */
 const QUOTES = ['path', 'id'];
 
@@ -157,12 +166,15 @@ export class LocalFileResource implements ResourceHandler {
     return {
       id: { type: types.string, computed: true, kept: true, sensitiveWith: ['path'] },
       path: { type: types.string, required: true, forceNew: true },
-      content: { type: types.string, required: true, forceNew: false },
+      content: { type: types.string, oneOf: 'content' },
+      content_base64: { type: types.string, oneOf: 'content' },
     };
   }
 
   async validate(inputs: Record<string, unknown>): Promise<void> {
     if (inputs.path === '') throw new this.kit.Refusal('local_file "path" must not be empty');
+    if (typeof inputs.content_base64 === 'string' && !isBase64(inputs.content_base64))
+      throw new this.kit.Refusal('local_file "content_base64" is not base64 as Clay gives it: the letters A-Z, a-z, the digits, + and /, and = to pad it to a multiple of four');
   }
 
   // The id is the path as written, so a copy of the project, with its state, names its own file.
@@ -178,7 +190,9 @@ export class LocalFileResource implements ResourceHandler {
     const file = this.at(idOf(this.kit, prior));
     const bytes = await quoting(this.kit, QUOTES, () => orNull(fs.readFile(file)));
 
-    return bytes === null ? null : { ...prior, content: textOf(bytes) };
+    if (bytes === null) return null;
+
+    return inBase64(prior) ? { ...prior, content_base64: bytes.toString('base64') } : { ...prior, content: textOf(bytes) };
   }
 
   async create({ planned }: CreateRequest): Promise<Record<string, unknown>> {
@@ -187,7 +201,7 @@ export class LocalFileResource implements ResourceHandler {
 
     await quoting(this.kit, QUOTES, async () => {
       await fs.mkdir(path.dirname(file), { recursive: true });
-      await fs.writeFile(file, planned.content as string, 'utf8');
+      await fs.writeFile(file, bytesOf(planned));
     });
 
     return { ...planned, id: filePath };
@@ -195,7 +209,7 @@ export class LocalFileResource implements ResourceHandler {
 
   async update({ prior, planned }: UpdateRequest): Promise<Record<string, unknown>> {
     const file = this.at(idOf(this.kit, prior));
-    await quoting(this.kit, QUOTES, () => fs.writeFile(file, planned.content as string, 'utf8'));
+    await quoting(this.kit, QUOTES, () => fs.writeFile(file, bytesOf(planned)));
 
     return planned;
   }
@@ -206,14 +220,14 @@ export class LocalFileResource implements ResourceHandler {
     await quoting(this.kit, QUOTES, () => orNull(fs.unlink(file)));
   }
 
-  async importResource(id: string): Promise<Record<string, unknown> | null> {
+  async importResource(id: string, config: Record<string, unknown>): Promise<Record<string, unknown> | null> {
     const file = this.at(id);
     // The id is the import block's, which is never sensitive, and no setting of the resource.
     const entry = await quoting(this.kit, [], () => orNull(fs.stat(file)));
     if (entry === null) return null;
     if (!entry.isFile()) throw new this.kit.Refusal(`${file} is not a file`);
 
-    return { id, path: id };
+    return { id, path: id, ...(inBase64(config) && { content_base64: null }) };
   }
 
   // The id once there is one, since a delete removes that; before it, the path a create writes.

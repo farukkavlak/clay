@@ -72,6 +72,29 @@ describe('LocalProvider', () => {
       await expect(provider.validate('local_file', { path: '', content: 'Hello' })).rejects.toThrow(new kit.Refusal('local_file "path" must not be empty'));
     });
 
+    it('takes base64 as the http data source and the local_file data source give it', async () => {
+      await expect(provider.validate('local_file', { path: 'a.bin', content_base64: 'Yf8=' })).resolves.toBeUndefined();
+      await expect(provider.validate('local_file', { path: 'a.bin', content_base64: '' })).resolves.toBeUndefined();
+    });
+
+    // A read gives the file back in this one form, so any other would plan a change on every run.
+    it.each([
+      ['with no padding', 'YQ'],
+      ['with a line break', 'YQ==\n'],
+      ['with a space', 'Y Q=='],
+      ['in the URL alphabet', '-_8='],
+      ['with bits past its last byte', 'YR=='],
+      ['with no base64 in it', 'hello!'],
+    ])('refuses base64 %s', async (_, given) => {
+      await expect(provider.validate('local_file', { path: 'a.bin', content_base64: given })).rejects.toThrow(
+        new kit.Refusal('local_file "content_base64" is not base64 as Clay gives it: the letters A-Z, a-z, the digits, + and /, and = to pad it to a multiple of four')
+      );
+    });
+
+    it('checks base64 not known yet at apply', async () => {
+      await expect(provider.validate('local_file', { path: 'a.bin', content_base64: UNKNOWN })).resolves.toBeUndefined();
+    });
+
     it('should accept empty content and write an empty file', async () => {
       const filePath = path.join(tmpDir, 'empty.txt');
       await expect(provider.validate('local_file', { path: filePath, content: '' })).resolves.not.toThrow();
@@ -96,6 +119,14 @@ describe('LocalProvider', () => {
 
       const fileContent = await fs.readFile(filePath, 'utf8');
       expect(fileContent).toBe(content);
+    });
+
+    it('writes the bytes base64 content gives', async () => {
+      const filePath = path.join(tmpDir, 'binary.dat');
+
+      await create('local_file', { path: filePath, content_base64: 'Yf8=' });
+
+      expect(await fs.readFile(filePath)).toEqual(Buffer.from([0x61, 0xff]));
     });
 
     it('should create parent directories if they do not exist', async () => {
@@ -132,6 +163,16 @@ describe('LocalProvider', () => {
 
       const fileContent = await fs.readFile(filePath, 'utf8');
       expect(fileContent).toBe('Updated content');
+    });
+
+    it('writes the bytes base64 content gives, in place of text', async () => {
+      const filePath = path.join(tmpDir, 'binary.dat');
+      await fs.writeFile(filePath, 'text', 'utf8');
+
+      const config = { path: filePath, content_base64: 'Yf8=' };
+      await provider.update('local_file', { prior: { id: filePath, path: filePath, content: 'text' }, config, planned: { ...config, id: filePath } });
+
+      expect(await fs.readFile(filePath)).toEqual(Buffer.from([0x61, 0xff]));
     });
 
     it('should throw for unsupported resource type', async () => {
@@ -351,6 +392,14 @@ describe('LocalProvider', () => {
       expect(await provider.read('local_file', created)).toEqual({ id: created.id, path: filePath, content: null });
     });
 
+    it('reads a file written from base64 back in base64, whatever its bytes', async () => {
+      const filePath = path.join(tmpDir, 'binary.dat');
+      const created = await create('local_file', { path: filePath, content_base64: 'Yf8=' });
+      await fs.writeFile(filePath, 'changed by hand', 'utf8');
+
+      expect(await provider.read('local_file', created)).toEqual({ id: created.id, path: filePath, content_base64: 'Y2hhbmdlZCBieSBoYW5k' });
+    });
+
     it('reads a file that is gone as nothing', async () => {
       const filePath = path.join(tmpDir, 'gone.txt');
       const created = await create('local_file', { path: filePath, content: 'applied' });
@@ -387,6 +436,16 @@ describe('LocalProvider', () => {
 
       expect(found).toEqual({ id: filePath, path: filePath });
       expect(await provider.read('local_file', found!)).toEqual({ id: filePath, path: filePath, content: 'made by hand' });
+    });
+
+    // So the plan right after the import compares base64 with base64.
+    it('imports a file for a block that writes base64, which a read then fills in base64', async () => {
+      const filePath = path.join(tmpDir, 'kept.dat');
+      await fs.writeFile(filePath, Buffer.from([0x61, 0xff]));
+
+      const found = await provider.importResource('local_file', filePath, { path: filePath, content_base64: UNKNOWN });
+
+      expect(await provider.read('local_file', found!)).toEqual({ id: filePath, path: filePath, content_base64: 'Yf8=' });
     });
 
     it('finds a relative path under the root, and keeps it as written', async () => {
@@ -856,11 +915,13 @@ describe('LocalProvider', () => {
       expect(schema.length.forceNew).toBe(true);
     });
 
-    it('should return schema for local_file', async () => {
-      const schema = await provider.getSchema('local_file');
-      expect(schema).toBeDefined();
-      expect(schema.path).toBeDefined();
-      expect(schema.path.forceNew).toBe(true);
+    it('takes exactly one of text and base64 content for local_file, and replaces it only for another path', async () => {
+      expect(await provider.getSchema('local_file')).toEqual({
+        id: { type: types.string, computed: true, kept: true, sensitiveWith: ['path'] },
+        path: { type: types.string, required: true, forceNew: true },
+        content: { type: types.string, oneOf: 'content' },
+        content_base64: { type: types.string, oneOf: 'content' },
+      });
     });
 
     it('should return schema for command_exec', async () => {

@@ -113,7 +113,7 @@ class PlannedStampProvider extends StampProvider {
   }
 }
 
-const named = (source: string) => `local_file requires "content", and ${source}, which it reads, is null`;
+const named = (source: string) => `local_file requires "content" or "content_base64", and ${source}, which it reads, is null`;
 
 describe('a value only the provider knows', () => {
   let dir: string;
@@ -231,7 +231,7 @@ describe('a value only the provider knows', () => {
     });
 
     it('names nothing for a null written in the configuration', async () => {
-      await expect(apply(copy('null'), new ForgetfulStampProvider())).rejects.toThrow(/^local_file requires "content"$/);
+      await expect(apply(copy('null'), new ForgetfulStampProvider())).rejects.toThrow(/^local_file requires "content" or "content_base64"$/);
     });
   });
 

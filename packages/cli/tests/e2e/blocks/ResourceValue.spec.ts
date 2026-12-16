@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { orchestratorIn, placeOf } from '../helpers';
 import { start } from '../start';
 
-const FILE = types.object({ id: types.string, path: types.string, content: types.string });
+const FILE = types.object({ id: types.string, path: types.string, content: types.string, content_base64: types.string });
 
 describe('a whole resource instance read as a value', () => {
   let dir: string;
@@ -58,7 +58,7 @@ describe('a whole resource instance read as a value', () => {
   it('gives a resource with no count or for_each as an object of its attributes', async () => {
     await apply(`${single()}\noutput "one" { value = local_file.one }`);
 
-    expect(await outputs()).toEqual({ one: { value: { id: at('one'), path: at('one'), content: 'hi' }, type: FILE } });
+    expect(await outputs()).toEqual({ one: { value: { id: at('one'), path: at('one'), content: 'hi', content_base64: null }, type: FILE } });
   });
 
   it('gives one instance by its index, and one by its key', async () => {
@@ -66,8 +66,8 @@ describe('a whole resource instance read as a value', () => {
 
     const log = path.join(dir, 'log-1.txt');
     expect(await outputs()).toEqual({
-      log: { value: { id: log, path: log, content: 'log 1' }, type: FILE },
-      b: { value: { id: at('b'), path: at('b'), content: 'b' }, type: FILE },
+      log: { value: { id: log, path: log, content: 'log 1', content_base64: null }, type: FILE },
+      b: { value: { id: at('b'), path: at('b'), content: 'b', content_base64: null }, type: FILE },
     });
   });
 
@@ -82,11 +82,13 @@ describe('a whole resource instance read as a value', () => {
   });
 
   it('is counted by length and read into by a for', async () => {
-    await apply(`${counted()}\noutput "n" { value = length(local_file.logs[0]) }\noutput "shout" { value = [for name, value in local_file.logs[0] : "\${name}=\${value}"] }`);
+    await apply(
+      `${counted()}\noutput "n" { value = length(local_file.logs[0]) }\noutput "shout" { value = [for name, value in local_file.logs[0] : "\${name}=\${value}" if value != null] }`
+    );
 
     const log = path.join(dir, 'log-0.txt');
     const { n, shout } = (await outputs())!;
-    expect(n.value).toEqual(ExactNumber.parse('3'));
+    expect(n.value).toEqual(ExactNumber.parse('4'));
     expect(shout.value).toEqual(['content=log 0', `id=${log}`, `path=${log}`]);
   });
 
@@ -101,7 +103,7 @@ describe('a whole resource instance read as a value', () => {
 
     const { outputs: planned } = await newOrchestrator().plan(`${single()}\noutput "one" { value = local_file.one }`);
 
-    expect(planned.one.new?.value).toEqual({ id: at('one'), path: at('one'), content: 'hi' });
+    expect(planned.one.new?.value).toEqual({ id: at('one'), path: at('one'), content: 'hi', content_base64: null });
   });
 
   it('reads an instance a module makes, and one a module gives as an output', async () => {
@@ -115,7 +117,7 @@ describe('a whole resource instance read as a value', () => {
 
     const { content, size } = (await outputs())!;
     expect(content.value).toBe('home');
-    expect(size.value).toEqual(ExactNumber.parse('3'));
+    expect(size.value).toEqual(ExactNumber.parse('4'));
   });
 
   it.each([
@@ -168,12 +170,15 @@ describe('a whole resource instance read as a value', () => {
       expect(await outputs()).toEqual({
         logs: {
           value: [
-            { id: zero, path: zero, content: 'log 0' },
-            { id: one, path: one, content: 'log 1' },
+            { id: zero, path: zero, content: 'log 0', content_base64: null },
+            { id: one, path: one, content: 'log 1', content_base64: null },
           ],
           type: types.list(FILE),
         },
-        f: { value: { a: { id: at('a'), path: at('a'), content: 'a' }, b: { id: at('b'), path: at('b'), content: 'b' } }, type: types.map(FILE) },
+        f: {
+          value: { a: { id: at('a'), path: at('a'), content: 'a', content_base64: null }, b: { id: at('b'), path: at('b'), content: 'b', content_base64: null } },
+          type: types.map(FILE),
+        },
       });
     });
 

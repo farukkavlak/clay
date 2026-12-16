@@ -1349,10 +1349,11 @@ and one with an `alias` a second instance.
       `response_body_base64`, and `response_body` is null where the body is not UTF-8.
       Terraform gives the broken text there with a warning; Clay has no warnings, and
       broken text would reach the state without a word
-- [ ] Nothing in Clay takes base64 yet: there is no `base64decode` function, and
-      `local_file` writes only text. So `response_body_base64` and `local_file`'s
-      `content_base64` can go to an output or a request body, but a binary file cannot be
-      written to disk
+- [x] Nothing in Clay took base64: `local_file` wrote only text, so a binary file read
+      over HTTP or from disk could not be written. `local_file` now takes exactly one of
+      `content` and `content_base64`, a group a schema names with `oneOf`, and reads the
+      file back the way it was given. A `base64decode` function would not do it: a Clay
+      string is text, which the bytes of a binary file are not
 - [x] `rest_object` and the OAuth2 token answer read JSON that is no UTF-8 with U+FFFD in
       place of each bad byte, so a value the server never sent landed in the state. Such
       an answer is refused now, as JSON must be UTF-8
