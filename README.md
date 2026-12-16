@@ -211,10 +211,10 @@ holds a value not known until apply, the import takes the server's value.
 
 ## Data sources
 
-| Type         | Attributes                                                                                                                                          |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `local_file` | `path`; gives the file's `content`                                                                                                                  |
-| `http`       | `url`, `method`, `request_headers`, `request_body`, the retry and certificate settings; gives `status_code`, `response_body` and `response_headers` |
+| Type         | Attributes                                                                                                                                                                                                     |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `local_file` | `path`; gives the file's `content`                                                                                                                                                                             |
+| `http`       | `url`, `method`, `request_headers`, `request_body`, the retry and certificate settings; gives `status_code`, `response_body` (null where the body is not UTF-8), `response_body_base64` and `response_headers` |
 
 `http` comes from `@clay/provider-http`, which comes with Clay: name it in
 `clay { providers = { http = "@clay/provider-http" } }` and install nothing. `method` is

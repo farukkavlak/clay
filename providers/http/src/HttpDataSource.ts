@@ -1,3 +1,5 @@
+import { isUtf8 } from 'node:buffer';
+
 import { RETRY_NAMES, shownAddress } from '@clay/http';
 import type { Retry } from '@clay/http';
 import type { DataSourceHandler, ProviderKit, Schema } from '@clay/provider';
@@ -63,6 +65,7 @@ export class HttpDataSource implements DataSourceHandler {
       status_code: { type: types.number, computed: true },
       // A server may give back what it was sent.
       response_body: { type: types.string, computed: true, sensitiveWith: ['request_body'] },
+      response_body_base64: { type: types.string, computed: true, sensitiveWith: ['request_body'] },
       response_headers: { type: types.map(types.string), computed: true, sensitiveWith: ['request_body'] },
       ...Object.fromEntries(RETRY_NAMES.map((name) => [name, { type: types.number }])),
     };
@@ -88,7 +91,13 @@ export class HttpDataSource implements DataSourceHandler {
     const tls = knownTls(this.kit, inputs, TLS_PLACE);
     const reply = await this.follow({ url, request: { method, headers, body }, tls, followed: 0, withheld: [] }, retryIn(this.kit, inputs, named));
 
-    return { status_code: this.kit.ExactNumber.parse(String(reply.status)), response_body: textIn(reply.body), response_headers: reply.headers };
+    return {
+      status_code: this.kit.ExactNumber.parse(String(reply.status)),
+      // Text decoding would put U+FFFD in place of each byte that is not UTF-8.
+      response_body: isUtf8(reply.body) ? textIn(reply.body) : null,
+      response_body_base64: reply.body.toString('base64'),
+      response_headers: reply.headers,
+    };
   }
 
   /** Each address gets its own tries, so one that fails for a moment does not start the way again. */

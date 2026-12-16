@@ -1344,8 +1344,14 @@ and one with an `alias` a second instance.
       read. A GET or HEAD now follows up to 10. Terraform sends another server every
       header but a few it knows as secret, so an `X-Api-Key` goes along; Clay sends only
       the three that hold none, and no client certificate
-- [ ] The `http` data source reads a body that is no UTF-8 with U+FFFD in place of each
-      bad byte, so a binary file cannot be read. Terraform gives `response_body_base64`
+- [x] The `http` data source reads a body that is no UTF-8 with U+FFFD in place of each
+      bad byte, so a binary file cannot be read. It now gives every body in
+      `response_body_base64`, and `response_body` is null where the body is not UTF-8.
+      Terraform gives the broken text there with a warning; Clay has no warnings, and
+      broken text would reach the state without a word
+- [ ] Nothing in Clay takes base64 yet: there is no `base64decode` function, and
+      `local_file` writes only text. So `response_body_base64` can go to an output or a
+      request body, but a binary file read over http cannot be written to disk
 - [x] `rest_object` and the OAuth2 token answer read JSON that is no UTF-8 with U+FFFD in
       place of each bad byte, so a value the server never sent landed in the state. Such
       an answer is refused now, as JSON must be UTF-8

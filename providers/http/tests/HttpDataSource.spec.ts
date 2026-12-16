@@ -33,12 +33,22 @@ describe('the http data source', () => {
     expect(answer.response_headers).toMatchObject({ 'x-kind': 'note' });
   });
 
-  it('reads the body as text, a byte order mark dropped and a byte that is no UTF-8 as U+FFFD', async () => {
-    server.answers('/a', { body: Buffer.from([0xef, 0xbb, 0xbf, 0x61, 0xff]) });
+  it('reads a UTF-8 body as text without its byte order mark, and gives every byte in base64', async () => {
+    server.answers('/a', { body: Buffer.from([0xef, 0xbb, 0xbf, 0x61]) });
 
     const answer = await read({});
 
-    expect(answer.response_body).toBe('a\uFFFD');
+    expect(answer.response_body).toBe('a');
+    expect(answer.response_body_base64).toBe('77u/YQ==');
+  });
+
+  it('gives a body that is not UTF-8 only in base64, so no byte is lost', async () => {
+    server.answers('/a', { body: Buffer.from([0x61, 0xff]) });
+
+    const answer = await read({});
+
+    expect(answer.response_body).toBeNull();
+    expect(answer.response_body_base64).toBe('Yf8=');
   });
 
   it('sends GET where no method is given', async () => {

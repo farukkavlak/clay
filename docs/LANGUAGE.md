@@ -372,10 +372,11 @@ attribute sensitive with others it is made from: `command_exec.stdout` is sensit
 whole where `command` or `cwd` holds a sensitive part, so `echo ${var.token}` keeps it
 hidden, and plain otherwise. `local_file.id`, the file's path, is sensitive where
 `path` is. A server may give back what it was sent, so `rest_object.response` is sensitive
-where `data` holds a sensitive part, and `response_body` and `response_headers` of the
-`http` data source where `request_body` is. A sensitive address or header marks none of
-them, or every read made with a token would be hidden. `rest_object.id` is part of the
-object's address and is never marked, so do not take it from a sensitive value.
+where `data` holds a sensitive part, and `response_body`, `response_body_base64` and
+`response_headers` of the `http` data source where `request_body` is. A sensitive address
+or header marks none of them, or every read made with a token would be hidden.
+`rest_object.id` is part of the object's address and is never marked, so do not take it
+from a sensitive value.
 
 Where nothing given is sensitive, a provider's own message is shown as it words it, since
 an I/O error with its path is what a user needs to fix the run.

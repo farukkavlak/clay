@@ -63,7 +63,11 @@ describe('an http data source, from the package that comes with Clay', () => {
     expect(server.asked).toHaveLength(2);
   });
 
-  it.each(['response_body', 'response_headers'])('keeps %s sensitive where the request body is, as a server may give it back', async (name) => {
+  it.each([
+    ['response_body', 's3cr3t'],
+    ['response_body_base64', 'czNjcjN0'],
+    ['response_headers', 's3cr3t'],
+  ])('keeps %s sensitive where the request body is, as a server may give it back', async (name, given) => {
     server.answers('/greeting', { headers: { 'x-sent': 's3cr3t' }, body: 's3cr3t' });
     const configured = (value: string) =>
       fs.writeFile(
@@ -78,8 +82,20 @@ describe('an http data source, from the package that comes with Clay', () => {
     const shown = await clayOutput(dir, 'plan');
 
     expect(refused).toContain('output "o" holds a sensitive value; write sensitive = true to export it');
-    expect(refused).not.toContain('s3cr3t');
-    expect(shown).toContain('s3cr3t');
+    expect(refused).not.toContain(given);
+    expect(shown).toContain(given);
+  });
+
+  it('gives a body that is not UTF-8 only in base64', async () => {
+    server.answers('/greeting', { body: Buffer.from([0x61, 0xff]) });
+    await configure(`${server.url}/greeting`);
+    await fs.appendFile(path.join(dir, 'main.clay'), 'output "bytes" {\n  value = data.http.greeting.response_body_base64\n}\n');
+    await clayOutput(dir, 'init');
+
+    const applied = await clayOutput(dir, 'apply', '--yes');
+
+    expect(applied).toContain('body = null');
+    expect(applied).toContain('bytes = "Yf8="');
   });
 
   it('stops the plan where the address answers outside 2xx', async () => {
