@@ -248,3 +248,57 @@ describe('conformValues', () => {
     });
   });
 });
+
+const refused = (message: string, attribute?: string) => expect.objectContaining({ message, attribute }) as unknown;
+
+describe('a group of attributes of which exactly one is set', () => {
+  const body: Schema = { text: { type: types.string, oneOf: 'body' }, bytes: { type: types.string, oneOf: 'body' }, name: { type: types.string } };
+
+  it.each([
+    ['the first', { text: 'a' }],
+    ['the second', { bytes: 'YQ==' }],
+    ['one, beside one set to null', { text: null, bytes: 'YQ==' }],
+  ])('takes %s', (_, config) => {
+    expect(conformValues('thing', body, config)).toEqual(Object.fromEntries(Object.entries(config).filter(([, data]) => data !== null)));
+  });
+
+  it('refuses none, in no attribute', () => {
+    expect(() => conformValues('thing', body, { name: 'n' })).toThrow(refused('thing requires "text" or "bytes"'));
+  });
+
+  it('refuses each set to null, and names the first written', () => {
+    expect(() => conformValues('thing', body, { bytes: null, text: null })).toThrow(refused('thing requires "text" or "bytes"', 'bytes'));
+  });
+
+  it('says where a null came from', () => {
+    const config = { text: { ...valueOf(types.string, null), nullFrom: 'var.t' } };
+
+    expect(() => conform('thing', body, config)).toThrow(refused('thing requires "text" or "bytes", and var.t, which it reads, is null', 'text'));
+  });
+
+  it('refuses two, and names the one written second', () => {
+    expect(() => conformValues('thing', body, { bytes: 'YQ==', text: 'a' })).toThrow(refused('thing takes only one of "text" and "bytes"', 'text'));
+  });
+
+  it('names every attribute of a group of three', () => {
+    const three: Schema = { ...body, path: { type: types.string, oneOf: 'body' } };
+
+    expect(() => conformValues('thing', three, {})).toThrow(refused('thing requires "text", "bytes" or "path"'));
+    expect(() => conformValues('thing', three, { text: 'a', path: 'p' })).toThrow(refused('thing takes only one of "text", "bytes" and "path"', 'path'));
+  });
+
+  // A value not known yet may be null at apply, which checks it again.
+  it.each([
+    ['alone', { text: UNKNOWN }],
+    ['beside one known', { text: 'a', bytes: UNKNOWN }],
+    ['beside another', { text: UNKNOWN, bytes: UNKNOWN }],
+  ])('takes one not known yet %s', (_, config) => {
+    expect(conformValues('thing', body, config)).toEqual(config);
+  });
+
+  it('takes one only partly known as set', () => {
+    const parts: Schema = { list: { type: types.list(types.string), oneOf: 'body' }, text: { type: types.string, oneOf: 'body' } };
+
+    expect(() => conformValues('thing', parts, { list: [UNKNOWN], text: 'a' })).toThrow(refused('thing takes only one of "list" and "text"', 'text'));
+  });
+});

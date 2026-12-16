@@ -135,6 +135,26 @@ function checkSensitiveWith(named: string, schema: Schema): void {
   }
 }
 
+/** Why an attribute cannot be in its group of which exactly one is set: as the only one, it would just be required. */
+function oneOfProblem(schema: Schema, name: string, { oneOf, required, computed, default: given }: SchemaDefinition): string | undefined {
+  if (oneOf === undefined) return undefined;
+  if (typeof oneOf !== 'string') return `gives ${name} a oneOf that is no name`;
+
+  const inGroup = `puts ${name} in the group ${JSON.stringify(oneOf)}`;
+  if (required) return `${inGroup} and requires it too`;
+  if (computed) return `${inGroup} and computes it too`;
+  if (given !== undefined) return `${inGroup} and gives it a default too`;
+  const others = Object.keys(schema).filter((other) => other !== name && schema[other].oneOf === oneOf);
+  return others.length === 0 ? `puts ${name} alone in the group ${JSON.stringify(oneOf)}, which needs another` : undefined;
+}
+
+function checkOneOf(named: string, schema: Schema, owner = 'provider'): void {
+  for (const [name, definition] of Object.entries(schema)) {
+    const problem = oneOfProblem(schema, name, definition);
+    if (problem) throw new Error(`${named} ${problem}, which is a bug in the ${owner}`);
+  }
+}
+
 /** As a plan holds it, or undefined where its type does not hold it. */
 function heldDefault(name: string, definition: SchemaDefinition): unknown {
   try {
@@ -170,6 +190,7 @@ export function checkSchema(type: string, schema: unknown): Schema {
       throw new Error(`${type} keeps ${name}, which it does not compute; only a computed value can be kept, which is a bug in the provider`);
     checkDefault(type, name, definition);
   }
+  checkOneOf(type, schema);
 
   return schema;
 }
@@ -181,6 +202,7 @@ function checkGivenOnly(what: string, owner: string, schema: unknown): Schema {
     const flag = (['forceNew', 'computed', 'optional', 'kept', 'sensitiveWith', 'default'] as const).find((key) => definition[key] !== undefined);
     if (flag) throw new Error(`${what} gives ${name} ${flag}, but only a resource takes it, which is a bug in the ${owner}`);
   }
+  checkOneOf(what, schema, owner);
 
   return schema;
 }
@@ -202,6 +224,7 @@ export function checkDataSourceSchema(type: string, schema: unknown): Schema {
     if (flag) throw new Error(`data source ${type} marks ${name} ${flag}, but only a resource can be ${flag}, which is a bug in the provider`);
     if (definition.default !== undefined) throw new Error(`data source ${type} gives ${name} a default, but only a resource can have one, which is a bug in the provider`);
   }
+  checkOneOf(`data source ${type}`, schema);
 
   return schema;
 }

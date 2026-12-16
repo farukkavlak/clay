@@ -18,6 +18,8 @@ export interface SchemaDefinition {
   sensitiveWith?: string[];
   /** Planned where the configuration leaves it out, so writing it out changes nothing. */
   default?: unknown;
+  /** A group's name: of the attributes that give the same one, the configuration sets exactly one. */
+  oneOf?: string;
 }
 
 export type Schema = Record<string, SchemaDefinition>;

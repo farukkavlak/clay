@@ -33,27 +33,46 @@ export interface NameProblem {
 interface Names {
   known: string[];
   required: string[];
+  /** Groups of which exactly one is set. */
+  oneOf: string[][];
+}
+
+/** The attributes of each group a schema names with `oneOf`, in the schema's order. */
+function groupsOf(schema: Schema): string[][] {
+  const groups = new Map<string, string[]>();
+  for (const [name, { oneOf }] of Object.entries(schema)) if (oneOf !== undefined) groups.set(oneOf, [...(groups.get(oneOf) ?? []), name]);
+
+  return [...groups.values()];
+}
+
+/** `"a", "b" or "c"`. */
+function listed(names: string[], last: 'or' | 'and'): string {
+  const quoted = names.map((name) => `"${name}"`);
+  return `${quoted.slice(0, -1).join(', ')} ${last} ${quoted.at(-1)}`;
 }
 
 export function namesOf(schema: Schema): Names {
   const known = Object.keys(schema);
-  return { known, required: known.filter((name) => schema[name].required) };
+  return { known, required: known.filter((name) => schema[name].required), oneOf: groupsOf(schema) };
 }
 
 function namesOfObject(type: ObjectType): Names {
   const known = Object.keys(type.attributes);
-  return { known, required: known.filter((name) => !type.optional?.includes(name)) };
+  return { known, required: known.filter((name) => !type.optional?.includes(name)), oneOf: [] };
 }
 
-/** Reports an unknown name before a missing required one. */
-export function nameProblem(resource: string, { known, required }: Names, names: string[], within: AttributePath = []): NameProblem | undefined {
+/** Reports an unknown name before a missing required one, and that before a group none of whose names is given. */
+export function nameProblem(resource: string, { known, required, oneOf }: Names, names: string[], within: AttributePath = []): NameProblem | undefined {
   const where = within.length > 0 ? ` in ${spelled(within)}` : '';
 
   const unnamed = names.find((name) => !known.includes(name));
   if (unnamed !== undefined) return { message: `${resource} has no attribute "${unnamed}"${where}`, set: unnamed };
 
   const missing = required.find((name) => !names.includes(name));
-  return missing === undefined ? undefined : { message: `${resource} requires "${missing}"${where}` };
+  if (missing !== undefined) return { message: `${resource} requires "${missing}"${where}` };
+
+  const none = oneOf.find((group) => !group.some((name) => names.includes(name)));
+  return none === undefined ? undefined : { message: `${resource} requires ${listed(none, 'or')}${where}` };
 }
 
 function mismatchAt(path: AttributePath, message: string): SchemaMismatch {
@@ -249,13 +268,27 @@ export function converted(resource: string, value: Value, to: Type, path: Attrib
   return sensitiveAs(value, plain(resource, value, to, path));
 }
 
+/** A value not known yet may be null, so only known ones count as two; the apply checks again. Names the second set, or the first written. */
+function checkOneOf(resource: string, group: string[], config: Record<string, Value>): void {
+  const written = Object.keys(config).filter((name) => group.includes(name));
+  const given = written.filter((name) => config[name].data !== null);
+
+  const known = given.filter((name) => !isUnknown(config[name].data));
+  if (known.length > 1) throw new SchemaMismatch(`${resource} takes only one of ${listed(group, 'and')}`, known[1]);
+
+  const first = written.at(0);
+  if (given.length === 0) throw new SchemaMismatch(`${resource} requires ${listed(group, 'or')}${nullSource(first === undefined ? undefined : config[first])}`, first);
+}
+
 /** A name set to null counts as missing, so a required one is refused at its position. */
 function checkNames(resource: string, schema: Schema, config: Record<string, Value>): void {
-  const named = nameProblem(resource, { known: Object.keys(schema), required: [] }, Object.keys(config));
+  const named = nameProblem(resource, { known: Object.keys(schema), required: [], oneOf: [] }, Object.keys(config));
   if (named) throw new SchemaMismatch(named.message, named.set);
 
   const missing = namesOf(schema).required.find((name) => !Object.hasOwn(config, name) || config[name].data === null);
   if (missing !== undefined) throw new SchemaMismatch(`${resource} requires "${missing}"${nullSource(config[missing])}`, Object.hasOwn(config, missing) ? missing : undefined);
+
+  for (const group of groupsOf(schema)) checkOneOf(resource, group, config);
 }
 
 /**

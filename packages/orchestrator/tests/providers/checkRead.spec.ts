@@ -154,3 +154,38 @@ describe('a schema a provisioner gives', () => {
     expect(checkProvisionerSchema('echo', given)).toBe(given);
   });
 });
+
+describe('a schema that puts attributes in a group of which exactly one is set', () => {
+  const text = { type: types.string, oneOf: 'body' };
+
+  it.each([
+    ['a resource', checkSchema],
+    ['a data source', checkDataSourceSchema],
+    ['a provisioner', checkProvisionerSchema],
+  ])('is taken for %s', (_, check) => {
+    const given: Schema = { text, bytes: text };
+
+    expect(check('echo', given)).toBe(given);
+  });
+
+  it.each([
+    ['alone', { text }, 'puts text alone in the group "body", which needs another'],
+    ['required', { text: { ...text, required: true }, bytes: text }, 'puts text in the group "body" and requires it too'],
+    ['computed', { text: { ...text, computed: true, optional: true }, bytes: text }, 'puts text in the group "body" and computes it too'],
+    ['given a default', { text: { ...text, default: 'x' }, bytes: text }, 'puts text in the group "body" and gives it a default too'],
+    ['named by no text', { text: { ...text, oneOf: 1 }, bytes: text } as unknown as Schema, 'gives text a oneOf that is no name'],
+  ] satisfies [string, Schema, string][])('is refused where a value in it is %s', (_, given, problem) => {
+    expect(() => checkSchema('echo', given)).toThrow(`echo ${problem}, which is a bug in the provider`);
+  });
+
+  it.each([
+    ['a data source', () => checkDataSourceSchema('echo', { text }), 'data source echo puts text alone in the group "body", which needs another, which is a bug in the provider'],
+    [
+      'a provisioner',
+      () => checkProvisionerSchema('echo', { text }),
+      'provisioner echo puts text alone in the group "body", which needs another, which is a bug in the provisioner',
+    ],
+  ])('is checked for %s as well', (_, check, message) => {
+    expect(check).toThrow(message);
+  });
+});
