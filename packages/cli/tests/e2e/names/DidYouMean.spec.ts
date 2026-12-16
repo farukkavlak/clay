@@ -164,3 +164,46 @@ describe('an attribute name one typo from one its block or type has', () => {
     });
   });
 });
+
+describe('a word of the language one typo from the one meant', () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-did-you-mean-'));
+    await fs.mkdir(path.join(dir, 'child'));
+    await fs.writeFile(path.join(dir, 'child', 'main.clay'), 'variable "text" { default = "a" }', 'utf8');
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it.each([
+    ['a block of a file', 'resourse "null_resource" "n" {}', 'Unexpected token: resourse; did you mean "resource"?', 'resourse'],
+    ['a block in a resource', 'resource "null_resource" "n" {\n  lifecyle {}\n}', 'resource "null_resource" "n" has no block "lifecyle"; did you mean "lifecycle"?', 'lifecyle'],
+    [
+      'a labelled block in a resource',
+      'resource "null_resource" "n" {\n  provisoner "local-exec" {}\n}',
+      'resource "null_resource" "n" has no block "provisoner"; did you mean "provisioner"?',
+      'provisoner',
+    ],
+    ['a meta-argument of a resource', 'resource "null_resource" "n" {\n  conut = 1\n}', 'null_resource has no attribute "conut"; did you mean "count"?', 'conut'],
+    [
+      'a meta-argument of a data source',
+      'data "local_file" "f" {\n  path     = "a"\n  for_eahc = {}\n}',
+      'local_file has no attribute "for_eahc"; did you mean "for_each"?',
+      'for_eahc',
+    ],
+    ['the alias of a provider', 'provider "local" {\n  alais = "b"\n}', 'provider "local" has no attribute "alais"; did you mean "alias"?', 'alais'],
+    ['a meta-argument of a module call', 'module "child" {\n  source = "./child"\n  coutn  = 1\n}', 'module "child" has no variable "coutn"; did you mean "count"?', 'coutn'],
+  ])('says which it may mean, for %s', async (_, config, message, needle) => {
+    await expect(orchestratorIn(dir).plan(config)).rejects.toMatchObject({ message, position: placeOf(config, needle) });
+  });
+
+  // A name a body takes no block of, followed by `{`, is most likely an attribute whose `=` is missing.
+  it('looks for the = where no block is close', async () => {
+    const config = 'resource "null_resource" "n" {\n  triggers {}\n}';
+
+    await expect(orchestratorIn(dir).plan(config)).rejects.toMatchObject({ message: "Expect '=' after attribute name." });
+  });
+});

@@ -1,6 +1,6 @@
 import { didYouMean } from '@clay/core';
 import { Schema } from '@clay/provider';
-import { ConfigError, DataBlock, Position, ProviderBlock, ProvisionerBlock, ResourceBlock, spell } from '@clay/parser';
+import { ARGUMENTS_BESIDE, ConfigError, DataBlock, Position, ProviderBlock, ProvisionerBlock, ResourceBlock, spell } from '@clay/parser';
 
 import { nameProblem, namesOf } from '../values/conformValues';
 import { Context } from '../keys';
@@ -41,7 +41,8 @@ function ignoredProblem(block: Block, schema: Schema): { message: string; positi
 
 /** A wrong name is reported at its position, a missing one at the block. */
 function problemIn(block: Block, schema: Schema): { message: string; position: Position } | undefined {
-  const named = nameProblem(typeOf(block), namesOf(schema), Object.keys(block.attributes));
+  const names = namesOf(schema);
+  const named = nameProblem(typeOf(block), { ...names, settable: [...names.settable, ...ARGUMENTS_BESIDE[block.type]] }, Object.keys(block.attributes));
   if (named?.set !== undefined) return { message: named.message, position: block.names[named.set] };
 
   return computedSet(block, schema) ?? ignoredProblem(block, schema) ?? (named && { message: named.message, position: block.position });

@@ -6,4 +6,5 @@ export type { Position } from './Position';
 export * from './reference';
 export * from './checkConstant';
 export { isPackageName } from './blocks/providerPackages';
+export { ARGUMENTS_BESIDE } from './blocks/metaArguments';
 export type { Attribute } from './body';

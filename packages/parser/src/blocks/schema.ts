@@ -1,3 +1,5 @@
+import { didYouMean } from '@clay/core';
+
 import { LocalBlock, ProviderBlock, Statement } from '../ast';
 import { Attribute, Block, Header, Inside, Schema, spellHeader } from '../body';
 import { checkKey } from '../checkKey';
@@ -66,7 +68,7 @@ const KINDS = new Map<string, Kind>([
 
 function kindOf(header: Header): Kind {
   const kind = KINDS.get(header.name);
-  if (kind === undefined) throw new ConfigError(`Unexpected token: ${header.name}`, header.position);
+  if (kind === undefined) throw new ConfigError(`Unexpected token: ${header.name}${didYouMean(header.name, KINDS.keys())}`, header.position);
 
   return kind;
 }
@@ -95,6 +97,17 @@ function checkProvisioner({ labels, open }: Header): void {
   if (labels.length > 1) throw new ConfigError("Expect '{' after provisioner type.", labels[1].position);
 }
 
+/** The blocks a body takes, where it takes any but those with rules of their own. */
+const INNER_BLOCKS: Readonly<Record<string, readonly string[]>> = { resource: ['lifecycle', 'provisioner'] };
+
+/** A block one typo from one the body takes is named as such; any other is most likely an attribute whose `=` is missing. */
+function refuseInner(header: Header, within: Header): never {
+  const meant = didYouMean(header.name, INNER_BLOCKS[within.name] ?? []);
+  if (meant) throw new ConfigError(`${spellHeader(within)} has no block "${header.name}"${meant}`, header.position);
+
+  return refuseBlock(header);
+}
+
 /** Only a resource takes a block, one `lifecycle` and any number of `provisioner`s, only a variable its `validation`, and only `clay` its `backend`. */
 function checkInnerBlock(header: Header, { block: within, before }: Inside): void {
   if (within.name === 'clay') {
@@ -112,7 +125,7 @@ function checkInnerBlock(header: Header, { block: within, before }: Inside): voi
 
   const rules = typedRules(within);
   if (rules) checkTypedBlock(header, rules);
-  else refuseBlock(header);
+  else refuseInner(header, within);
 }
 
 /** Each name once in a body; the locals of a module are named once across every block, which is checked as each is read. */
