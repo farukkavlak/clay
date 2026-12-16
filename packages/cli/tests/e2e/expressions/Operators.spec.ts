@@ -224,7 +224,7 @@ output "right" { value = random_string.r.result == "x" && false }
     it('refuses a mistake in the result a condition never picks', async () => {
       const config = `${variable('x', 'object({ name = string })', '{ name = "a" }')}output "o" { value = true ? "a" : var.x.nmae }`;
 
-      await expect(newOrchestrator().validate(config)).rejects.toMatchObject({ message: 'var.x has no key "nmae"', position: placeOf(config, 'var.x.nmae') });
+      await expect(newOrchestrator().validate(config)).rejects.toMatchObject({ message: 'var.x has no key "nmae"; did you mean "name"?', position: placeOf(config, 'var.x.nmae') });
     });
   });
 

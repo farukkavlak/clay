@@ -121,7 +121,7 @@ describe('a [*]', () => {
   });
 
   it.each([
-    ['a key no item has', 'var.servers[*].prot', 'var.servers[*] has no key "prot"'],
+    ['a key no item has', 'var.servers[*].prot', 'var.servers[*] has no key "prot"; did you mean "port"?'],
     ['a step into what each item gives', 'var.servers[*].port[0]', 'var.servers[*].port is a number and cannot be read into'],
   ])('refuses %s, named as it is written', async (_, value, message) => {
     const config = `${servers}\noutput "o" {\n  value = ${value}\n}`;

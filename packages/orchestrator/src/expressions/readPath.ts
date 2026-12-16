@@ -1,8 +1,8 @@
 import { isUnknown, Type, typeAt } from '@clay/provider';
-import { sensitiveUnder } from '@clay/core';
+import { didYouMean, sensitiveUnder } from '@clay/core';
 import { ConfigError, Position, spellSteps, Step, stepKey } from '@clay/parser';
 
-import { article, child, sensitiveOf, Value } from '../values/Value';
+import { article, child, mayBeSensitive, sensitiveOf, Value } from '../values/Value';
 import { mayBeAllSensitive } from '../values/sensitive';
 import { UnresolvedReferenceError } from './UnresolvedReferenceError';
 
@@ -25,6 +25,12 @@ function missingItem(value: Value, step: number): string | undefined {
   return mayBeAllSensitive(value) ? `has no item [${step}]` : `has no item [${step}]: it holds ${items}`;
 }
 
+/** The key of an object type it may mean, named only where no part of what is read is sensitive; a map's keys are its data, so none is named. */
+function noKey(type: Type, step: string | number, sensitive: boolean): string {
+  const meant = type.kind === 'object' && !sensitive ? didYouMean(String(step), Object.keys(type.attributes)) : '';
+  return `has no key ${JSON.stringify(step)}${meant}`;
+}
+
 /** Undefined when the step finds something. */
 function missing(value: Value, step: string | number): string | undefined {
   if (value.data === null) return 'is null and cannot be read into';
@@ -35,17 +41,17 @@ function missing(value: Value, step: string | number): string | undefined {
 
   if (kind === 'list' || kind === 'tuple') return missingItem(value, step as number);
   // Plain indexing would find inherited names like `toString`.
-  return Object.hasOwn(value.data as object, step) ? undefined : `has no key ${JSON.stringify(step)}`;
+  return Object.hasOwn(value.data as object, step) ? undefined : noKey(value.type, step, mayBeSensitive(value));
 }
 
 /** Undefined when the type can take the step, or does not say. */
-function missingIn(type: Type, step: string | number): string | undefined {
+function missingIn(type: Type, step: string | number, sensitive: boolean): string | undefined {
   if (type.kind === 'dynamic') return undefined;
 
   const wrong = wrongStep(type.kind, step);
   if (wrong) return wrong;
   if (type.kind === 'tuple') return (step as number) < type.elements.length ? undefined : `has no item [${step}]`;
-  if (type.kind === 'object') return Object.hasOwn(type.attributes, step) ? undefined : `has no key ${JSON.stringify(step)}`;
+  if (type.kind === 'object') return Object.hasOwn(type.attributes, step) ? undefined : noKey(type, step, sensitive);
 
   return undefined;
 }
@@ -67,7 +73,7 @@ function checkKnown(value: Value, read: string, rest: Step[], position: Position
 
   let found = value.type;
   for (const [i, step] of rest.entries()) {
-    const problem = missingIn(found, stepKey(step));
+    const problem = missingIn(found, stepKey(step), mayBeSensitive(value));
     if (problem) throw new ConfigError(`${read}${spellSteps(rest.slice(0, i))} ${problem}`, position);
 
     found = typeAt(found, stepKey(step));

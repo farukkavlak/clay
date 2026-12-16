@@ -44,8 +44,8 @@ describe('every block read once, whatever instances it makes', () => {
   });
 
   it.each([
-    ['a resource with count = 0', logs('count    = 0'), 'log.contnet', 'log has no key "contnet"'],
-    ['a resource with an empty for_each', logs('for_each = {}'), 'log.contnet', 'log has no key "contnet"'],
+    ['a resource with count = 0', logs('count    = 0'), 'log.contnet', 'log has no key "contnet"; did you mean "content"?'],
+    ['a resource with an empty for_each', logs('for_each = {}'), 'log.contnet', 'log has no key "contnet"; did you mean "content"?'],
     [
       'an empty list variable',
       'variable "l" {\n  type    = list(string)\n  default = []\n}\noutput "o" {\n  value = [for x in var.l : x.nope]\n}',

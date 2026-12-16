@@ -52,9 +52,9 @@ describe('reading a path into a value', () => {
   });
 
   it.each([
-    ['a key the object does not have', written(tags), ['ennv'], 'var.tags has no key "ennv"'],
+    ['a key the object does not have', written(tags), ['ennv'], 'var.tags has no key "ennv"; did you mean "env"?'],
     ['a name every object answers to', written(tags), ['toString'], 'var.tags has no key "toString"'],
-    ['a key under a step that worked', written(tags), ['nested', 'deep', 'nam'], 'var.tags.nested.deep has no key "nam"'],
+    ['a key under a step that worked', written(tags), ['nested', 'deep', 'nam'], 'var.tags.nested.deep has no key "nam"; did you mean "name"?'],
     ['an index past the end', written(tags), ['owners', 2], 'var.tags.owners has no item [2]: it holds 2'],
     ['an index into an empty list', valueOf(types.list(types.string), []), [0], 'var.tags has no item [0]: it holds 0'],
     ['a key on a tuple', written(tags), ['owners', 'first'], 'var.tags.owners is a tuple and has no key "first"'],

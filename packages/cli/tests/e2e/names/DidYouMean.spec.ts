@@ -207,3 +207,49 @@ describe('a word of the language one typo from the one meant', () => {
     await expect(orchestratorIn(dir).plan(config)).rejects.toMatchObject({ message: "Expect '=' after attribute name." });
   });
 });
+
+describe('a key one typo from one an object has', () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-did-you-mean-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  const refusal = (config: string) => orchestratorIn(dir).plan(config);
+
+  it('says which it may mean, read from an object', async () => {
+    const config = 'variable "o" { default = { name = "a" } }\noutput "o" { value = var.o.nmae }';
+
+    await expect(refusal(config)).rejects.toMatchObject({ message: 'var.o has no key "nmae"; did you mean "name"?', position: placeOf(config, 'var.o.nmae') });
+  });
+
+  it('says which it may mean, read from an object not known yet', async () => {
+    const config = 'resource "random_string" "r" { length = 4 }\noutput "o" { value = (random_string.r.result == "" ? { name = "a" } : { name = "b" }).nmae }';
+
+    await expect(refusal(config)).rejects.toMatchObject({ message: expect.stringContaining('has no key "nmae"; did you mean "name"?') as string });
+  });
+
+  // The keys of a map are its data, not names the configuration declares.
+  it('names no key of a map', async () => {
+    const config = 'variable "m" {\n  type    = map(string)\n  default = { name = "a" }\n}\noutput "o" { value = var.m.nmae }';
+
+    await expect(refusal(config)).rejects.toMatchObject({ message: 'var.m has no key "nmae"' });
+  });
+
+  it('names no key of a sensitive object not known yet', async () => {
+    const config =
+      'resource "random_string" "r" { length = 4 }\nvariable "o" {\n  default   = { name = "a" }\n  sensitive = true\n}\noutput "o" {\n  value     = (random_string.r.result == "" ? var.o : var.o).nmae\n  sensitive = true\n}';
+
+    await expect(refusal(config)).rejects.toMatchObject({ message: expect.stringMatching(/has no key "nmae"$/) as string });
+  });
+
+  it('names no key of a sensitive object', async () => {
+    const config = 'variable "o" {\n  default   = { name = "a" }\n  sensitive = true\n}\noutput "o" {\n  value     = var.o.nmae\n  sensitive = true\n}';
+
+    await expect(refusal(config)).rejects.toMatchObject({ message: 'var.o has no key "nmae"' });
+  });
+});

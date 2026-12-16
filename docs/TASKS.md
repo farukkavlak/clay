@@ -1425,11 +1425,12 @@ and one with an `alias` a second instance.
       each item its type, so `x + 1` over `cond ? [true] : [false]` is refused at plan.
       Over `["a"] : ["b"]` it plans, as a string not known yet may be `"5"`; only the
       values a branch can give could refuse it, and a type does not hold them
-- [ ] "Did you mean": a name a typo away from a declared one says which it may mean.
-      References, functions, provisioners, resource and data source types, provider
-      names, attribute names, module inputs, block types and meta-arguments do. A body
-      that takes a fixed few words, as `lifecycle` or `variable`, names all of them
-      instead. The keys of a written object still name only the typo
+- [x] "Did you mean": a name a typo away from a declared one says which it may mean,
+      for references, functions, provisioners, resource and data source types,
+      provider names, attribute names, module inputs, block types, meta-arguments and
+      the keys of an object. A body that takes a fixed few words, as `lifecycle` or
+      `variable`, names all of them instead. A map's keys are its data, and a sensitive
+      value's are hidden, so neither is named
 - [ ] Provider errors carry what to do next, not only what went wrong
 - [x] A module output that does not exist is reported two ways. Read from a resource,
       the graph says `module "m" has no output "x"`. Read from a data source, which
