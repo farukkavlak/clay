@@ -1,6 +1,7 @@
 import { Address, Output, reasonOf, utf8Text } from '@clay/core';
 import { ConfigFiles, DiskFiles, PlannedFiles, RecordingFiles, RunEvent } from '@clay/orchestrator';
 import { changedOutside, parsePlanFile, Plan, PlanAction, PlanFile, VariableInput } from '@clay/planner';
+import { ConfigError } from '@clay/parser';
 import { currentWorkspace, StateManager } from '@clay/state';
 import { Argument, Command } from 'commander';
 import fs from 'node:fs/promises';
@@ -44,19 +45,32 @@ function forgotten(plan: Plan): number {
   return changedOutside(plan).filter((drift) => !Object.hasOwn(plan.prior, drift.address) && !acted.has(drift.address)).length;
 }
 
-function printFailures(failures: string[]): void {
-  for (const failure of failures) console.error(styleText('red', 'Failed:'), printable(failure));
+/** An action that failed, and why. */
+interface Failure {
+  address: string;
+  error: unknown;
+}
+
+/** Named by the action's address; one about its configuration keeps where that is written, so it is shown with its line. */
+function named({ address, error }: Failure): Error {
+  if (error instanceof ConfigError) return new ConfigError(`${address}: ${error.message}`, error.position, error, { cause: error });
+
+  return new Error(`${address}: ${reasonOf(error)}`, { cause: error });
+}
+
+function printFailures(failures: Failure[], files: ConfigFiles): void {
+  for (const failure of failures) console.error(styleText('red', 'Failed:'), describeError(named(failure), files));
 }
 
 /** One failure is the error itself; several are printed and counted. */
-function failuresError(failures: string[]): Error | undefined {
-  if (failures.length <= 1) return failures.length === 1 ? new Error(failures[0]) : undefined;
+function failuresError(failures: Failure[], files: ConfigFiles): Error | undefined {
+  if (failures.length <= 1) return failures.length === 1 ? named(failures[0]) : undefined;
 
-  printFailures(failures);
+  printFailures(failures, files);
   return new Error(`${failures.length} actions failed`);
 }
 
-function reportEvent(event: RunEvent, failures: string[]): void {
+function reportEvent(event: RunEvent, failures: Failure[]): void {
   if (event.type === 'applied') console.log(actionLine(event.action, false));
   if (event.type === 'destroyed') console.log(destroyedLine(event.action));
   if (event.type === 'read') console.log(readLine(event.address, false));
@@ -64,18 +78,18 @@ function reportEvent(event: RunEvent, failures: string[]): void {
   if (event.type === 'unsaved') console.error(styleText('red', 'The state could not be saved:'), messageOf(event.error));
   if (event.type === 'failed') {
     if (event.stateError) console.error(styleText('red', 'The state could not be saved:'), messageOf(event.stateError));
-    failures.push(`${Address.of(event.action).toString()}: ${reasonOf(event.error)}`);
+    failures.push({ address: Address.of(event.action).toString(), error: event.error });
   }
 }
 
 interface Ran {
   applied: PlanAction[];
-  failures: string[];
+  failures: Failure[];
   /** Given only by a run that finished. */
   outputs?: Record<string, Output>;
 }
 
-async function collect(events: AsyncGenerator<RunEvent>): Promise<Ran> {
+async function collect(events: AsyncGenerator<RunEvent>, files: ConfigFiles): Promise<Ran> {
   const ran: Ran = { applied: [], failures: [] };
   try {
     for await (const event of events) {
@@ -85,7 +99,7 @@ async function collect(events: AsyncGenerator<RunEvent>): Promise<Ran> {
     }
   } catch (error) {
     // A crash after the failures must not hide them.
-    printFailures(ran.failures);
+    printFailures(ran.failures, files);
     throw error;
   }
 
@@ -95,20 +109,20 @@ async function collect(events: AsyncGenerator<RunEvent>): Promise<Ran> {
 /** How the messages name the run. */
 const doing = (plan: Plan) => (plan.destroy ? 'Destroy' : 'Apply');
 
-/** Returns the exit code, so the caller exits once the lock is released. */
-async function runAndReport(start: (signal: AbortSignal) => AsyncGenerator<RunEvent>, plan: Plan): Promise<number> {
+/** Returns the exit code, so the caller exits once the lock is released. `files` are those the run reads, which a failure is shown against. */
+async function runAndReport(start: (signal: AbortSignal) => AsyncGenerator<RunEvent>, plan: Plan, files: ConfigFiles): Promise<number> {
   console.log(styleText('blue', '\napplying...'));
 
-  const { value: ran, stopCode } = await interruptible((signal) => collect(start(signal)));
+  const { value: ran, stopCode } = await interruptible((signal) => collect(start(signal), files));
   const { applied, failures, outputs } = ran;
   // A run that finished before the signal reached it is complete.
   if (stopCode !== undefined && outputs === undefined) {
-    printFailures(failures);
+    printFailures(failures, files);
     console.error(styleText('yellow', `${doing(plan)} interrupted. What finished is in the state; plan again to see what is left.`));
     return stopCode;
   }
 
-  const failed = failuresError(failures);
+  const failed = failuresError(failures, files);
   if (failed) throw failed;
 
   console.log(styleText('green', `\n${doing(plan)} complete! Resources: ${summarize(applied, forgotten(plan))}.`));
@@ -164,7 +178,7 @@ export async function applyFromDisk(cwd: string, recording: RecordingFiles, opti
       return 1;
     }
 
-    return runAndReport((signal) => newOrchestrator(files, manager, workspace, packaged, { root: cwd }).runPlan(plan, { parallelism: options.parallelism, signal }), plan);
+    return runAndReport((signal) => newOrchestrator(files, manager, workspace, packaged, { root: cwd }).runPlan(plan, { parallelism: options.parallelism, signal }), plan, files);
   });
 }
 
@@ -207,7 +221,7 @@ async function executeApplyFromPlan(cwd: string, planFile: PlanFile, files: Conf
   const orchestrator = newOrchestrator(files, manager, workspace, await loadPackages(cwd, files), { root: cwd });
   return releasedAfter(manager, async () => {
     await stoppedAtOnce([manager], () => manager.lock('apply'));
-    return runAndReport((signal) => orchestrator.runPlan(planFile, { parallelism, signal }), planFile);
+    return runAndReport((signal) => orchestrator.runPlan(planFile, { parallelism, signal }), planFile, files);
   });
 }
 

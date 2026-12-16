@@ -555,6 +555,10 @@ change each.
 - [x] A state that starts with a byte order mark, as an editor may add, was refused as
       not JSON on disk and in `s3`, and read in `azurerm` and `http`. Every backend reads it
       now, as RFC 8259 lets a reader skip the mark
+- [x] An action that failed at apply on what its block gives was printed as one bare
+      line, `local_file.f: ... is null`, with no file, line or caret: the CLI printed each
+      failed action by its message alone, and the check of the values read again at apply
+      placed none of its errors. Both now show where the value or the name is written
 
 ## 1. Language
 

@@ -289,10 +289,6 @@ export class ReferenceResolver {
     return this.scopeManager.getDirectory(scopeOf(moduleOf(where).withoutKeys()));
   }
 
-  resolveAttributes(attributes: Record<string, AttributeValue>, state: State, context?: Context): Record<string, Value> {
-    return Object.fromEntries(Object.entries(attributes).map(([name, value]) => [name, this.resolveValue(value, state, context)]));
-  }
-
   resolveValue(node: AttributeValue, state: State, context?: Context): Value {
     return this.resolveIn(node, state, context, READING);
   }

@@ -1,9 +1,10 @@
 import { CreateRequest, ExactNumber, PlanRequest, Provider, Schema, types, UNKNOWN, UpdateRequest } from '@clay/provider';
 import { Address, emptyState, State } from '@clay/core';
+import { AttributeValue } from '@clay/parser';
 import { PlanAction } from '@clay/planner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { ActionExecutor, Written } from '../../src/run/ActionExecutor';
+import { ActionExecutor, Running } from '../../src/run/ActionExecutor';
 import { ProvisionerRunner } from '../../src/run/ProvisionerRunner';
 import { ResourcePlanner } from '../../src/plan/ResourcePlanner';
 import { ModuleInstances } from '../../src/instances/ModuleInstances';
@@ -21,13 +22,16 @@ import { ScopeManager } from '../../src/config/ScopeManager';
 import { InMemoryFiles } from '../../src/config/ConfigFiles';
 import { Limit } from '../../src/providers/Limit';
 import { DEFAULT_PARALLELISM } from '../../src/run/parallelism';
-import { map, str } from '../ast';
+import { map, resourceBlock, str } from '../ast';
 import { schemasOf, tableOf } from '../schemas';
 
 /** An action with what its block gives, which the run hands over beside it. */
-type Step = PlanAction & { attributes?: Written };
+type Step = PlanAction & { attributes?: Record<string, AttributeValue> };
 
-const run = (executor: ActionExecutor, { attributes, ...action }: Step, state: State) => executor.execute(action, state, { written: attributes });
+/** The block the action is made from, where it gives any attributes. */
+const runningOf = ({ resourceType, name, attributes }: Step): Running => (attributes ? { resource: resourceBlock(resourceType, name, attributes) } : {});
+
+const run = (executor: ActionExecutor, { attributes, ...action }: Step, state: State) => executor.execute(action, state, runningOf({ ...action, attributes }));
 
 /** A map known in part: `a` unknown, `b` known. */
 const withTags = (tags: Record<string, string>): Step => ({
@@ -261,7 +265,7 @@ describe('ActionExecutor', () => {
         name: 'main',
       };
 
-      await expect(executor.executeCreate(action, action.attributes, mockProvider, mockState)).rejects.toThrow('missing what its block gives');
+      await expect(executor.executeCreate(action, mockProvider, mockState, runningOf(action))).rejects.toThrow('missing the block it is made from');
     });
 
     it('should write the new resource whole: its values and dependencies, and nothing copied from the ast', async () => {
@@ -275,7 +279,7 @@ describe('ActionExecutor', () => {
         dependencies: ['test.dep'],
       };
 
-      await executor.executeCreate(action, action.attributes, mockProvider, mockState);
+      await executor.executeCreate(action, mockProvider, mockState, runningOf(action));
 
       expect(mockState.resources[context.toString()]).toEqual({
         resourceType: 'test',
@@ -295,7 +299,7 @@ describe('ActionExecutor', () => {
         name: 'main',
       };
 
-      await expect(executor.executeUpdate(action, action.attributes, mockProvider, mockState)).rejects.toThrow('missing what its block gives');
+      await expect(executor.executeUpdate(action, mockProvider, mockState, runningOf(action))).rejects.toThrow('missing the block it is made from');
     });
 
     it('refuses an update of a resource state does not hold', async () => {
@@ -308,7 +312,7 @@ describe('ActionExecutor', () => {
         after: {},
       };
 
-      await expect(executor.executeUpdate(action, action.attributes, mockProvider, mockState)).rejects.toThrow(
+      await expect(executor.executeUpdate(action, mockProvider, mockState, runningOf(action))).rejects.toThrow(
         /^state holds no object for it, so the plan was made from another state$/
       );
     });
@@ -330,7 +334,7 @@ describe('ActionExecutor', () => {
         after: { old: 'updated' },
       };
 
-      await executor.executeUpdate(action, action.attributes, mockProvider, mockState);
+      await executor.executeUpdate(action, mockProvider, mockState, runningOf(action));
 
       expect(mockProvider.update).toHaveBeenCalledWith('test', { prior: { old: 'val', dropped: 'val' }, config: { old: 'updated' }, planned: { old: 'updated' } });
       expect(mockState.resources[key].attributes).toEqual({ old: 'updated' });
@@ -341,7 +345,7 @@ describe('ActionExecutor', () => {
       mockState.resources[key] = { resourceType: 'test', name: 'main', attributes: {}, dependencies: ['test.old'] };
       const action: Step = { type: 'UPDATE', resourceType: 'test', name: 'main', attributes: {}, planned: {}, after: {}, dependencies: ['test.dep'] };
 
-      await executor.executeUpdate(action, action.attributes, mockProvider, mockState);
+      await executor.executeUpdate(action, mockProvider, mockState, runningOf(action));
 
       expect(mockState.resources[key].dependencies).toEqual(['test.dep']);
     });

@@ -1,9 +1,10 @@
 import { AttributePath, isRecord, isUnknown, Provider, Schema } from '@clay/provider';
 import { Address, DeposedObject, Resource, State, touchesSensitive } from '@clay/core';
-import { AttributeValue, ResourceBlock, spell } from '@clay/parser';
+import { ResourceBlock, spell } from '@clay/parser';
 import { offApply, offFinal, offPlan, PlanAction } from '@clay/planner';
 
-import { conformValues } from '../values/conformValues';
+import { conformValues, writtenAt } from '../values/conformValues';
+import { tryAt, withPlace } from '../place';
 import { keepPrior } from '../plan/ignoredChanges';
 import { checkNesting, checkObject, heldBy, hidingReason, inconsistent, tooDeep } from '../providers/providerResult';
 import { Limit } from '../providers/Limit';
@@ -25,6 +26,15 @@ function known(value: unknown): unknown {
   if (Array.isArray(value)) return value.map((item) => known(item));
 
   return isRecord(value) ? Object.fromEntries(Object.entries(value).map(([name, item]) => [name, known(item)])) : value;
+}
+
+/** A value the block gives that is refused now, where the name or the value is written. */
+function placedIn<T>(block: ResourceBlock, address: Address, work: () => T): T {
+  try {
+    return work();
+  } catch (error) {
+    throw withPlace(error, writtenAt(error, block), spell(block), address);
+  }
 }
 
 /** As state holds it, which is how the provider finds it. */
@@ -77,14 +87,13 @@ function protect(resource: Resource, { preventDestroy }: PlanAction): void {
   else delete resource.preventDestroy;
 }
 
-/** The expressions of a resource block, as the configuration gives them. */
-export type Written = Record<string, AttributeValue>;
-
 /** What an action runs with beside the plan. */
 export interface Running {
-  written?: Written;
   destroyed?: Resource;
-  /** The block it is made from, whose provisioners run in order on the object a create makes, or are kept to run before it is destroyed. */
+  /**
+   * The block it is made from: what it gives is resolved again for a create, an update or a replace, and its provisioners run in order
+   * on the object a create makes, or are kept to run before it is destroyed.
+   */
   resource?: ResourceBlock;
   print?: ProvisionerPrint;
 }
@@ -106,11 +115,10 @@ export class ActionExecutor {
   }
 
   /**
-   * `written` is what the action's block gives, resolved again for a create, an update or a replace. `destroyed` is the object of a
-   * replace that was destroyed before it, so that only the create is left. `resource` is the block, whose provisioners run once a create or a replace has made its object.
+   * `destroyed` is the object of a replace that was destroyed before it, so that only the create is left. `resource` is the block the
+   * action is made from.
    */
   async execute(action: PlanAction, currentState: State, running: Running = {}): Promise<void> {
-    const { written } = running;
     // A no-op only updates what state keeps beside the values, so it needs no provider.
     if (action.type === 'NO_OP') {
       await this.recordUnchanged(action, currentState, running);
@@ -125,11 +133,11 @@ export class ActionExecutor {
 
     switch (action.type) {
       case 'CREATE': {
-        await this.executeCreate(action, written, provider, currentState, running);
+        await this.executeCreate(action, provider, currentState, running);
         break;
       }
       case 'UPDATE': {
-        await this.executeUpdate(action, written, provider, currentState, running);
+        await this.executeUpdate(action, provider, currentState, running);
         break;
       }
       case 'REPLACE': {
@@ -147,16 +155,16 @@ export class ActionExecutor {
    * The provider then validates and plans again before anything changes, since the plan could not validate unknown values,
    * and what the object now is must be no other object's.
    */
-  private async sendingFor(action: PlanAction, written: Written | undefined, currentState: State, destroyed?: Resource): Promise<Sending> {
-    if (!written) throw new Error(`${action.type} action missing what its block gives`);
+  private async sendingFor(action: PlanAction, block: ResourceBlock | undefined, currentState: State, destroyed?: Resource): Promise<Sending> {
+    if (!block) throw new Error(`${action.type} action missing the block it is made from`);
     if (!action.planned) throw new Error(`${action.type} action missing the values it was planned with`);
     if (!action.after) throw new Error(`${action.type} action missing what its provider planned`);
 
     const type = action.resourceType;
     const schema = await this.limit.run(() => this.providers.schema(type));
-    const inputs = this.resolver.resolveAttributes(written, currentState, Address.of(action));
+    const inputs = this.inputsOf(block, currentState, Address.of(action));
     const ignoring = this.ignoringFor(action, currentState, destroyed);
-    const conformed = conformValues(type, schema, inputs);
+    const conformed = placedIn(block, Address.of(action), () => conformValues(type, schema, inputs));
     const off = offPlan(schema, action.planned, ignoring ? keepPrior(conformed, [], ignoring.prior, ignoring.paths).config : conformed);
     const hidden = [...(action.sensitive ?? []), ...sensitiveAmong(inputs)];
     if (off) throw new Error(offPlanMessage(off, hidden));
@@ -164,6 +172,15 @@ export class ActionExecutor {
     const final = await this.finalPlan(action, schema, action.after, inputs, currentState, hidden, ignoring);
     await this.sameObjects.claim(action, final.after, hidden, currentState);
     return { inputs: final.config, after: final.after, sensitive: final.sensitive, hidden, schema };
+  }
+
+  /** As the plan reads them, each placed where it is written. */
+  private inputsOf(block: ResourceBlock, state: State, address: Address): Record<string, Value> {
+    const declaration = spell(block);
+
+    return Object.fromEntries(
+      Object.entries(block.attributes).map(([name, value]) => [name, tryAt(value.position, declaration, address, () => this.resolver.resolveValue(value, state, address))])
+    );
   }
 
   /** The paths the plan left as the state has them. A replace is still held when this runs, unless it was destroyed first. */
@@ -217,9 +234,9 @@ export class ActionExecutor {
   }
 
   private async executeReplace(action: PlanAction, provider: Provider, currentState: State, running: Running): Promise<void> {
-    const { written, destroyed } = running;
+    const { resource, destroyed } = running;
     // Checked before the delete, so a value off the plan or refused by the provider leaves the resource untouched, unless it was destroyed first.
-    const sending = await this.sendingFor(action, written, currentState, destroyed);
+    const sending = await this.sendingFor(action, resource, currentState, destroyed);
     if (destroyed) {
       await this.create(action, provider, currentState, sending, running);
       return;
@@ -234,8 +251,8 @@ export class ActionExecutor {
     await this.create(action, provider, currentState, sending, running);
   }
 
-  async executeCreate(action: PlanAction, written: Written | undefined, provider: Provider, currentState: State, running: Running = {}): Promise<void> {
-    await this.create(action, provider, currentState, await this.sendingFor(action, written, currentState), running);
+  async executeCreate(action: PlanAction, provider: Provider, currentState: State, running: Running = {}): Promise<void> {
+    await this.create(action, provider, currentState, await this.sendingFor(action, running.resource, currentState), running);
   }
 
   /** `replacing` is the object a replace made first leaves deposed, once the new one is in state. */
@@ -303,8 +320,8 @@ export class ActionExecutor {
     return kept;
   }
 
-  async executeUpdate(action: PlanAction, written: Written | undefined, provider: Provider, currentState: State, { resource }: Running = {}): Promise<void> {
-    const sending = await this.sendingFor(action, written, currentState);
+  async executeUpdate(action: PlanAction, provider: Provider, currentState: State, { resource }: Running = {}): Promise<void> {
+    const sending = await this.sendingFor(action, resource, currentState);
 
     const currentResource = held(action, currentState);
     const request = { prior: currentResource.attributes, config: sending.inputs, planned: sending.after };

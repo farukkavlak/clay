@@ -144,7 +144,7 @@ export class PlanRunner {
 
     const resource = node.block;
     return actions.map((action) => {
-      const running = { written: resource.attributes, destroyed: destroyed.get(Address.of(action).toString()), resource };
+      const running = { destroyed: destroyed.get(Address.of(action).toString()), resource };
       return () => this.step(action, state, signal, running);
     });
   }
