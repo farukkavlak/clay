@@ -12,7 +12,7 @@ const fixture = (name: string) => readFileSync(path.join(__dirname, '../../../te
 
 const ONE_TRY = { retry_max: ExactNumber.parse('0') };
 
-const THING = { path: '/things', data: { name: 'a' }, update_method: 'PUT', id: UNKNOWN, response: UNKNOWN };
+const THING = { path: '/things', data: { name: 'a' }, update_method: 'PUT', id_key: ['id'], id: UNKNOWN, response: UNKNOWN };
 
 const CA = { ca_certificate_pem: fixture('ca.pem') };
 const CLIENT = { client_certificate_pem: fixture('client.pem'), client_key_pem: fixture('client.key') };

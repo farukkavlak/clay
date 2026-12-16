@@ -71,6 +71,19 @@ describe('a rest_object, from the package that comes with Clay', () => {
     expect(server.asked[0].body).toBe('{"name":"a","size":3}');
   });
 
+  it('takes the id from where id_key leads, and finds the object there unchanged', async () => {
+    server.answers('/things', { status: 201, body: '{"data":{"id":7}}' }, 'POST');
+    const keyed = THING.replace('size = 3 }', 'size = 3 }\n  id_key = ["data", "id"]');
+    await configure(`provider "http" {\n  url = "${server.url}"\n}\n${keyed}`);
+    await clayOutput(dir, 'init');
+
+    await clayOutput(dir, 'apply', '--yes');
+    const planned = await clayOutput(dir, 'plan');
+
+    expect(planned).toContain('No changes');
+    expect(server.asked.map(({ method, path: at }) => `${method} ${at}`)).toEqual(['POST /things', 'GET /things/7', 'GET /things/7']);
+  });
+
   it('refuses an object the server reads back that is not UTF-8, so no U+FFFD reaches the state', async () => {
     await configure(`provider "http" {\n  url = "${server.url}"\n}\n${THING}`);
     await clayOutput(dir, 'init');

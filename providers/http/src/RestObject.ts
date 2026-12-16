@@ -30,6 +30,8 @@ const UPDATE_METHODS = new Set(['PUT', 'PATCH']);
 
 const DEFAULT_UPDATE_METHOD = 'PUT';
 
+const DEFAULT_ID_KEY = ['id'];
+
 /** An address drops `.` and `..`, which would lead out of the API's path. */
 const DOTS = new Set(['.', '..']);
 
@@ -51,8 +53,14 @@ function checkPath({ Refusal }: ProviderKit, path: string): void {
     );
 }
 
+function checkIdKey({ Refusal }: ProviderKit, keys: unknown[]): void {
+  if (keys.length === 0) throw new Refusal('rest_object "id_key" is an empty list; it takes the keys that lead to the id in what a POST answers, as ["data", "id"]');
+  // A null key would be read as the key "null".
+  if (keys.includes(null)) throw new Refusal('rest_object "id_key" holds null; each step to the id is a key');
+}
+
 /** What a message quotes that names a request by its method and address. */
-const ADDRESS = { quotes: ['path', 'id', 'update_method'], quotesConfig: ['url'] };
+const ADDRESS = { quotes: ['path', 'id', 'update_method', 'id_key'], quotesConfig: ['url'] };
 
 /**
  * The keys `data` set, with what the server holds for each, so a change made outside Clay shows. A key the server adds is left out. A key
@@ -96,15 +104,17 @@ export class RestObject implements ResourceHandler {
       path: { type: types.string, required: true, forceNew: true },
       data: { type: types.dynamic, required: true },
       update_method: { type: types.string, default: DEFAULT_UPDATE_METHOD },
+      id_key: { type: types.list(types.string), default: DEFAULT_ID_KEY },
       id: { type: types.string, computed: true, kept: true },
       // An API often gives back what it was sent.
       response: { type: types.dynamic, computed: true, sensitiveWith: ['data'] },
     };
   }
 
-  async validate({ path, data, update_method: method }: Record<string, unknown>): Promise<void> {
+  async validate({ path, data, update_method: method, id_key: idKey }: Record<string, unknown>): Promise<void> {
     const { kit } = this;
     if (typeof path === 'string') checkPath(kit, path);
+    if (Array.isArray(idKey)) checkIdKey(kit, idKey);
     if (typeof method === 'string' && !UPDATE_METHODS.has(method))
       throw new kit.Refusal(`rest_object "update_method" is ${JSON.stringify(method)}; it takes PUT or PATCH`, { quotes: ['update_method'] });
     if (data === null || kit.isUnknown(data) || isRecord(data)) return;
@@ -124,11 +134,17 @@ export class RestObject implements ResourceHandler {
   }
 
   /** The id is the one the server gave the object; the block's path says which collection holds it. */
-  async importResource(id: string, { path, data, update_method: method }: Record<string, unknown>): Promise<Record<string, unknown>> {
+  async importResource(id: string, { path, data, update_method: method, id_key: idKey }: Record<string, unknown>): Promise<Record<string, unknown>> {
     if (typeof path !== 'string') throw new this.kit.Refusal('rest_object "path" is not known until apply, so Clay cannot find the object to import yet');
     if (DOTS.has(id)) throw new this.kit.Refusal(`rest_object cannot import the id ${JSON.stringify(id)}, which names no single object in ${path}`, { quotes: ['path'] });
 
-    return { path, id, data: known(data, this.kit.isUnknown), update_method: typeof method === 'string' ? method : DEFAULT_UPDATE_METHOD };
+    return {
+      path,
+      id,
+      data: known(data, this.kit.isUnknown),
+      update_method: typeof method === 'string' ? method : DEFAULT_UPDATE_METHOD,
+      id_key: Array.isArray(idKey) ? idKey : DEFAULT_ID_KEY,
+    };
   }
 
   async create({ planned, made }: CreateRequest): Promise<Record<string, unknown>> {
@@ -136,7 +152,7 @@ export class RestObject implements ResourceHandler {
     const answer = await this.send('POST', collection, SENT, JSON.stringify(planned.data));
     if (!isSuccess(answer.status)) throw this.refused('POST', collection, answer);
 
-    const id = this.idIn(this.objectIn('POST', collection, answer), collection);
+    const id = this.idIn(this.objectIn('POST', collection, answer), planned.id_key as string[], collection);
     made({ ...planned, id });
     const item = this.itemAt(planned.path as string, id);
 
@@ -242,11 +258,12 @@ export class RestObject implements ResourceHandler {
     }
   }
 
-  private idIn(made: Record<string, unknown>, collection: URL): string {
-    const { id } = made;
+  private idIn(made: Record<string, unknown>, keys: string[], collection: URL): string {
+    const id = keys.reduce<unknown>((value, key) => (isRecord(value) ? value[key] : undefined), made);
     if (typeof id === 'string' && id !== '' && !DOTS.has(id)) return id;
     if (id instanceof this.kit.ExactNumber) return id.toString();
 
-    throw this.failed(`POST ${collection.href} answered no "id" that is a number or a string other than "", "." and "..", so Clay cannot find what it may have made there`);
+    const shown = keys.map((key) => JSON.stringify(key)).join('.');
+    throw this.failed(`POST ${collection.href} answered no ${shown} that is a number or a string other than "", "." and "..", so Clay cannot find what it may have made there`);
   }
 }

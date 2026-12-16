@@ -1361,9 +1361,12 @@ and one with an `alias` a second instance.
       `command_exec` with what a command prints. The text is null now where the bytes are
       not UTF-8, and the data source gives `content_base64` too. A resource whose file is
       no longer UTF-8 plans an update from null, which writes the file again
-- [ ] `rest_object` takes its `id` only from the `id` key at the top of what a POST
-      answers. An API that puts it deeper, as `data.id`, or one where the client picks the
-      id and sends a PUT to `path/id`, cannot be managed yet
+- [x] `rest_object` takes its `id` only from the `id` key at the top of what a POST
+      answers, so an API that puts it deeper, as `data.id`, cannot be managed. `id_key`
+      now gives the keys that lead to it, as `["data", "id"]`; a path in one string, as
+      Mastercard's `"data/id"`, cannot hold a key with `/` in it
+- [ ] `rest_object` cannot manage an API where the client picks the id and sends a PUT to
+      `path/id`
 - [x] `rest_object` replaces the object when `data` changes, so it gets a new `id`. A
       change now sends a PUT to `path/id`
 - [x] `rest_object` does not see a change made outside Clay: a read updates `response`

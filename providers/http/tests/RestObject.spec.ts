@@ -7,10 +7,10 @@ import httpProvider from '../src';
 
 const number = (text: string) => ExactNumber.parse(text);
 
-const planning = (planned: Record<string, unknown>) => ({ path: '/things', data: { name: 'a' }, id: UNKNOWN, response: UNKNOWN, ...planned });
+const planning = (planned: Record<string, unknown>) => ({ path: '/things', data: { name: 'a' }, id_key: ['id'], id: UNKNOWN, response: UNKNOWN, ...planned });
 
 /** What a message with the address of a request quotes, and what one with the server's text may. */
-const ADDRESS = { quotes: ['path', 'id', 'update_method'], quotesConfig: ['url'] };
+const ADDRESS = { quotes: ['path', 'id', 'update_method', 'id_key'], quotesConfig: ['url'] };
 const ALL_SENT = {
   quotes: [...ADDRESS.quotes, 'data'],
   quotesConfig: [
@@ -78,6 +78,29 @@ describe('rest_object', () => {
 
     expect(object.id).toBe('a/b');
     expect(server.asked[1]).toMatchObject({ method: 'GET', path: '/things/a%2Fb' });
+  });
+
+  it('takes the id from where id_key leads in what the POST answers', async () => {
+    server.answers('/things', { body: '{"data":{"id":42}}' }, 'POST');
+    server.answers('/things/42', { body: '{}' }, 'GET');
+
+    const object = await create({ id_key: ['data', 'id'] });
+
+    expect(object.id).toBe('42');
+    expect(server.asked[1]).toMatchObject({ method: 'GET', path: '/things/42' });
+  });
+
+  it.each([
+    ['no key the first step names', '{"id":7}'],
+    ['a value that is no object on the way', '{"data":7}'],
+    ['an empty id at the end of the way', '{"data":{"id":""}}'],
+  ])('fails where id_key finds %s, and gives no object', async (_title, body) => {
+    server.answers('/things', { body }, 'POST');
+
+    await expect(create({ id_key: ['data', 'id'] })).rejects.toThrow(
+      `POST ${server.url}/things answered no "data"."id" that is a number or a string other than "", "." and "..", so Clay cannot find what it may have made there`
+    );
+    expect(given).toEqual([]);
   });
 
   it('joins the path to an address that has a path of its own', async () => {
@@ -285,6 +308,11 @@ describe('rest_object', () => {
       await expect(importing('7', { update_method: 'PATCH' })).resolves.toMatchObject({ update_method: 'PATCH' });
     });
 
+    it('takes id_key from the block, and its default where the block leaves it out', async () => {
+      await expect(importing('7', { id_key: ['data', 'id'] })).resolves.toMatchObject({ id_key: ['data', 'id'] });
+      await expect(importing('7', {})).resolves.toMatchObject({ id_key: ['id'] });
+    });
+
     it('lists rest_object as importable', () => {
       expect(provider.importable).toEqual(['rest_object']);
     });
@@ -294,13 +322,14 @@ describe('rest_object', () => {
 
       const given = await importing('7', {});
 
-      expect(given).toEqual({ path: '/things', id: '7', data: { name: 'a' }, update_method: 'PUT' });
+      expect(given).toEqual({ path: '/things', id: '7', data: { name: 'a' }, update_method: 'PUT', id_key: ['id'] });
       if (given === null) throw new Error('the import found nothing');
       await expect(provider.read('rest_object', given)).resolves.toEqual({
         path: '/things',
         id: '7',
         data: { name: 'b' },
         update_method: 'PUT',
+        id_key: ['id'],
         response: { id: ExactNumber.parse('7'), name: 'b', created: 'today' },
       });
     });
@@ -376,7 +405,19 @@ describe('rest_object checks', () => {
     );
   });
 
+  it('refuses an id_key with no key, which leads nowhere', async () => {
+    await expect(validate({ id_key: [] })).rejects.toThrow(
+      new kit.Refusal('rest_object "id_key" is an empty list; it takes the keys that lead to the id in what a POST answers, as ["data", "id"]')
+    );
+  });
+
+  it('refuses an id_key that holds null, which names no key', async () => {
+    await expect(validate({ id_key: ['data', null] })).rejects.toThrow(new kit.Refusal('rest_object "id_key" holds null; each step to the id is a key'));
+  });
+
   it('takes values not known yet', async () => {
+    await expect(validate({ id_key: ['data', UNKNOWN] })).resolves.toBeUndefined();
+    await expect(validate({ id_key: UNKNOWN })).resolves.toBeUndefined();
     await expect(validate({ path: UNKNOWN, data: UNKNOWN })).resolves.toBeUndefined();
     await expect(validate({ data: { name: UNKNOWN } })).resolves.toBeUndefined();
   });
