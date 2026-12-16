@@ -103,6 +103,34 @@ describe('rest_object', () => {
     expect(given).toEqual([]);
   });
 
+  it('puts the data at the id it is given, then reads the object there', async () => {
+    server.answers('/things/a%2Fb', { status: 201 }, 'PUT');
+    server.answers('/things/a%2Fb', { body: '{"name":"a"}' }, 'GET');
+
+    const object = await create({ id: 'a/b' });
+
+    expect(server.asked).toMatchObject([
+      { method: 'PUT', path: '/things/a%2Fb', headers: { 'content-type': 'application/json' }, body: '{"name":"a"}' },
+      { method: 'GET', path: '/things/a%2Fb' },
+    ]);
+    expect(object).toMatchObject({ id: 'a/b', response: { name: 'a' } });
+    expect(given).toMatchObject([{ id: 'a/b' }]);
+  });
+
+  it('fails a PUT at a given id the server refuses, and gives no object', async () => {
+    server.answers('/things/a', { status: 409, body: 'taken' }, 'PUT');
+
+    await expect(create({ id: 'a' })).rejects.toThrow(`PUT ${server.url}/things/a answered 409: taken`);
+    expect(given).toEqual([]);
+  });
+
+  it('keeps an object put at its id where it is gone after the PUT, so the next plan replaces it', async () => {
+    server.answers('/things/a', { status: 201 }, 'PUT');
+
+    await expect(create({ id: 'a' })).rejects.toThrow(`PUT ${server.url}/things/a made it, but GET answered 404 for it`);
+    expect(given).toMatchObject([{ id: 'a' }]);
+  });
+
   it('joins the path to an address that has a path of its own', async () => {
     await provider.configure!({ url: `${server.url}/v1/` });
     server.answers('/v1/things', { body: '{"id":1}' }, 'POST');
@@ -253,6 +281,10 @@ describe('rest_object', () => {
     await expect(plan({ path: '/others' })).resolves.toMatchObject({ replace: [['path']] });
   });
 
+  it('replaces the object where the id it is given changes, as it then has another address', async () => {
+    await expect(plan({ id: '8' })).resolves.toMatchObject({ replace: [['id']] });
+  });
+
   it('plans new data as an update that keeps the id and reads the object again', async () => {
     await expect(plan({ data: { name: 'b' } })).resolves.toEqual({ after: { ...prior, data: { name: 'b' }, response: UNKNOWN }, replace: [] });
   });
@@ -345,6 +377,17 @@ describe('rest_object', () => {
       await expect(importing('7', { path: UNKNOWN })).rejects.toThrow('rest_object "path" is not known until apply, so Clay cannot find the object to import yet');
     });
 
+    it('refuses an id other than the one its block gives, which the next plan would replace', async () => {
+      await expect(importing('7', { id: '8' })).rejects.toThrow(
+        new kit.Refusal('rest_object cannot import the id "7", as its block gives the id "8"; the next plan would delete the object and make another', { quotes: ['id'] })
+      );
+    });
+
+    it('takes the id its block gives, and one the block does not know yet', async () => {
+      await expect(importing('7', { id: '7' })).resolves.toMatchObject({ id: '7' });
+      await expect(importing('7', { id: UNKNOWN })).resolves.toMatchObject({ id: '7' });
+    });
+
     it.each(['.', '..'])('refuses the id %s', async (id) => {
       await expect(importing(id, {})).rejects.toThrow(new kit.Refusal(`rest_object cannot import the id "${id}", which names no single object in /things`, { quotes: ['path'] }));
     });
@@ -403,6 +446,10 @@ describe('rest_object checks', () => {
     await expect(validate({ update_method: method })).rejects.toThrow(
       new kit.Refusal(`rest_object "update_method" is "${method}"; it takes PUT or PATCH`, { quotes: ['update_method'] })
     );
+  });
+
+  it.each(['', '.', '..'])('refuses the id %j, which names no single object', async (id) => {
+    await expect(validate({ id })).rejects.toThrow(new kit.Refusal(`rest_object "id" is ${JSON.stringify(id)}; it takes a string other than "", "." and ".."`, { quotes: ['id'] }));
   });
 
   it('refuses an id_key with no key, which leads nowhere', async () => {

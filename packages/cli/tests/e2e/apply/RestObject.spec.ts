@@ -84,6 +84,29 @@ describe('a rest_object, from the package that comes with Clay', () => {
     expect(server.asked.map(({ method, path: at }) => `${method} ${at}`)).toEqual(['POST /things', 'GET /things/7', 'GET /things/7']);
   });
 
+  it('puts the object at the id it is given, finds it there unchanged, and deletes it', async () => {
+    server.answers('/things/ann', { status: 201 }, 'PUT');
+    server.answers('/things/ann', { body: '{"name":"a","size":3}' }, 'GET');
+    server.answers('/things/ann', { status: 204 }, 'DELETE');
+    await configure(`provider "http" {\n  url = "${server.url}"\n}\n${THING.replace('size = 3 }', 'size = 3 }\n  id   = "ann"')}`);
+    await clayOutput(dir, 'init');
+
+    const applied = await clayOutput(dir, 'apply', '--yes');
+    const planned = await clayOutput(dir, 'plan');
+    await clayOutput(dir, 'destroy', '--yes');
+
+    expect(applied).toContain('name = "a"');
+    expect(planned).toContain('No changes');
+    expect(server.asked.map(({ method, path: at }) => `${method} ${at}`)).toEqual([
+      'PUT /things/ann',
+      'GET /things/ann',
+      'GET /things/ann',
+      'GET /things/ann',
+      'DELETE /things/ann',
+    ]);
+    expect(server.asked[0].body).toBe('{"name":"a","size":3}');
+  });
+
   it('refuses an object the server reads back that is not UTF-8, so no U+FFFD reaches the state', async () => {
     await configure(`provider "http" {\n  url = "${server.url}"\n}\n${THING}`);
     await clayOutput(dir, 'init');
@@ -224,6 +247,18 @@ describe('a rest_object, from the package that comes with Clay', () => {
       expect(refused).toContain('import to rest_object.thing found no rest_object with the id "9"');
       expect(refused).toContain('on main.clay line 14, in import to rest_object.thing:');
     });
+
+    it('refuses an id other than the one the block gives, so no plan deletes what it imported', async () => {
+      await configure(
+        `provider "http" {\n  url = "${server.url}"\n}\n${THING.replace('size = 3 }', 'size = 3 }\n  id   = "ann"')}import {\n  to = rest_object.thing\n  id = "7"\n}\n`
+      );
+      await clayOutput(dir, 'init');
+
+      const refused = await refusal('plan');
+
+      expect(refused).toContain('rest_object cannot import the id "7", as its block gives the id "ann"; the next plan would delete the object and make another');
+      expect(server.asked.filter(({ method }) => method !== 'GET')).toEqual([]);
+    });
   });
 
   it('refuses a path that leads out of the API, with its position', async () => {
@@ -315,6 +350,19 @@ describe('a rest_object, from the package that comes with Clay', () => {
     await clayOutput(dir, 'init');
 
     expect(await refusal('apply', '--yes')).toContain(`POST ${server.url}/filenames answered 422`);
+  });
+
+  it('prints no sensitive id it is given where a request fails', async () => {
+    const secret = 'variable "who" {\n  default   = "s3cret"\n  sensitive = true\n}\n';
+    server.answers('/things/s3cret', { status: 409 }, 'PUT');
+    await configure(`${secret}provider "http" {\n  url = "${server.url}"\n}\n${THING.replace('size = 3 }', 'size = 3 }\n  id   = var.who')}`);
+    await clayOutput(dir, 'init');
+
+    const { stdout, stderr } = await failure('apply', '--yes');
+
+    expect(stdout).toContain('id: (sensitive value)');
+    expect(stderr).toContain('rest_object failed to create; a value given to it is sensitive, so the reason is not shown');
+    expect(`${stdout}${stderr}`).not.toContain('s3cret');
   });
 
   it('prints no sensitive path where a request fails', async () => {

@@ -1365,8 +1365,10 @@ and one with an `alias` a second instance.
       answers, so an API that puts it deeper, as `data.id`, cannot be managed. `id_key`
       now gives the keys that lead to it, as `["data", "id"]`; a path in one string, as
       Mastercard's `"data/id"`, cannot hold a key with `/` in it
-- [ ] `rest_object` cannot manage an API where the client picks the id and sends a PUT to
-      `path/id`
+- [x] `rest_object` cannot manage an API where the client picks the id and sends a PUT to
+      `path/id`. Given an `id`, it now creates with a PUT there, and another `id` replaces
+      the object. Mastercard's provider has ten path and method settings for this; one
+      setting covers the common case, and more can come where an API needs them
 - [x] `rest_object` replaces the object when `data` changes, so it gets a new `id`. A
       change now sends a PUT to `path/id`
 - [x] `rest_object` does not see a change made outside Clay: a read updates `response`

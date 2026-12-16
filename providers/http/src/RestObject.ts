@@ -53,6 +53,12 @@ function checkPath({ Refusal }: ProviderKit, path: string): void {
     );
 }
 
+/** An id names one object below the path. */
+function checkId({ Refusal }: ProviderKit, id: unknown): void {
+  if (typeof id === 'string' && (id === '' || DOTS.has(id)))
+    throw new Refusal(`rest_object "id" is ${JSON.stringify(id)}; it takes a string other than "", "." and ".."`, { quotes: ['id'] });
+}
+
 function checkIdKey({ Refusal }: ProviderKit, keys: unknown[]): void {
   if (keys.length === 0) throw new Refusal('rest_object "id_key" is an empty list; it takes the keys that lead to the id in what a POST answers, as ["data", "id"]');
   // A null key would be read as the key "null".
@@ -105,15 +111,17 @@ export class RestObject implements ResourceHandler {
       data: { type: types.dynamic, required: true },
       update_method: { type: types.string, default: DEFAULT_UPDATE_METHOD },
       id_key: { type: types.list(types.string), default: DEFAULT_ID_KEY },
-      id: { type: types.string, computed: true, kept: true },
+      // Given, the object is put at it; left out, the server gives it.
+      id: { type: types.string, optional: true, computed: true, kept: true, forceNew: true },
       // An API often gives back what it was sent.
       response: { type: types.dynamic, computed: true, sensitiveWith: ['data'] },
     };
   }
 
-  async validate({ path, data, update_method: method, id_key: idKey }: Record<string, unknown>): Promise<void> {
+  async validate({ path, data, update_method: method, id_key: idKey, id }: Record<string, unknown>): Promise<void> {
     const { kit } = this;
     if (typeof path === 'string') checkPath(kit, path);
+    checkId(kit, id);
     if (Array.isArray(idKey)) checkIdKey(kit, idKey);
     if (typeof method === 'string' && !UPDATE_METHODS.has(method))
       throw new kit.Refusal(`rest_object "update_method" is ${JSON.stringify(method)}; it takes PUT or PATCH`, { quotes: ['update_method'] });
@@ -134,9 +142,14 @@ export class RestObject implements ResourceHandler {
   }
 
   /** The id is the one the server gave the object; the block's path says which collection holds it. */
-  async importResource(id: string, { path, data, update_method: method, id_key: idKey }: Record<string, unknown>): Promise<Record<string, unknown>> {
+  async importResource(id: string, { path, data, update_method: method, id_key: idKey, id: given }: Record<string, unknown>): Promise<Record<string, unknown>> {
     if (typeof path !== 'string') throw new this.kit.Refusal('rest_object "path" is not known until apply, so Clay cannot find the object to import yet');
     if (DOTS.has(id)) throw new this.kit.Refusal(`rest_object cannot import the id ${JSON.stringify(id)}, which names no single object in ${path}`, { quotes: ['path'] });
+    if (typeof given === 'string' && given !== id)
+      throw new this.kit.Refusal(
+        `rest_object cannot import the id ${JSON.stringify(id)}, as its block gives the id ${JSON.stringify(given)}; the next plan would delete the object and make another`,
+        { quotes: ['id'] }
+      );
 
     return {
       path,
@@ -148,6 +161,8 @@ export class RestObject implements ResourceHandler {
   }
 
   async create({ planned, made }: CreateRequest): Promise<Record<string, unknown>> {
+    if (typeof planned.id === 'string') return await this.putAt(planned.id, planned, made);
+
     const collection = this.collectionAt(planned.path as string);
     const answer = await this.send('POST', collection, SENT, JSON.stringify(planned.data));
     if (!isSuccess(answer.status)) throw this.refused('POST', collection, answer);
@@ -157,6 +172,16 @@ export class RestObject implements ResourceHandler {
     const item = this.itemAt(planned.path as string, id);
 
     return { ...planned, id, response: await this.readAfter(item, `POST ${collection.href} made ${item.href}`) };
+  }
+
+  /** The client picks the id, and a PUT makes the object at its address. */
+  private async putAt(id: string, planned: Record<string, unknown>, made: CreateRequest['made']): Promise<Record<string, unknown>> {
+    const item = this.itemAt(planned.path as string, id);
+    const answer = await this.send('PUT', item, SENT, JSON.stringify(planned.data));
+    if (!isSuccess(answer.status)) throw this.refused('PUT', item, answer);
+
+    made(planned);
+    return { ...planned, response: await this.readAfter(item, `PUT ${item.href} made it`) };
   }
 
   // A new path replaces the object, so only its data changes here.

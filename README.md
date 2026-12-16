@@ -130,13 +130,13 @@ if the state has changed since, or if another workspace is in use.
 
 ## Resources
 
-| Type            | Attributes                                                                                                                                                                                                  |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `local_file`    | `path` (replaces when it names another file), `content`                                                                                                                                                     |
-| `random_string` | `length`, `special` (`false` if left out), both replace on change; the string is its `id` and its `result`                                                                                                  |
-| `null_resource` | `triggers`, a map; a change replaces it, so it gets a new `id` and its provisioners run again                                                                                                               |
-| `command_exec`  | `command`, `cwd`; runs on create and on every update, and keeps what it printed in `stdout`, null where it is not UTF-8                                                                                     |
-| `rest_object`   | `path`, which replaces on change; `data`, an object sent as JSON; `update_method`, `PUT` or `PATCH`; `id_key`, the keys that lead to the id in what the POST answers, `["id"]` by default; gives `response` |
+| Type            | Attributes                                                                                                                                                                                                                                                                                                    |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `local_file`    | `path` (replaces when it names another file), `content`                                                                                                                                                                                                                                                       |
+| `random_string` | `length`, `special` (`false` if left out), both replace on change; the string is its `id` and its `result`                                                                                                                                                                                                    |
+| `null_resource` | `triggers`, a map; a change replaces it, so it gets a new `id` and its provisioners run again                                                                                                                                                                                                                 |
+| `command_exec`  | `command`, `cwd`; runs on create and on every update, and keeps what it printed in `stdout`, null where it is not UTF-8                                                                                                                                                                                       |
+| `rest_object`   | `path`, which replaces on change; `data`, an object sent as JSON; `update_method`, `PUT` or `PATCH`; `id`, given where the client picks it, which puts the object at `path/id` and replaces on change; `id_key`, the keys that lead to the id in what the POST answers, `["id"]` by default; gives `response` |
 
 Each has an `id` the provider makes and keeps until the resource is replaced: the file's
 path as written, the string, a random UUID, or the id the server gave. A relative `path`
