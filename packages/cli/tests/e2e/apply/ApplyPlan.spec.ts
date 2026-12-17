@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { orchestratorIn, TestEngine } from '../helpers';
 import { start } from '../start';
 
-// The CLI reads process.cwd() and parses on import, so these tests drive the orchestrator.
+// These read what the engine gives back: planned actions, error places and state, which the CLI only prints.
 describe('apply and plan against real files', () => {
   let dir: string;
   let orchestrator: TestEngine;
