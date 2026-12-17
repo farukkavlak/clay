@@ -150,6 +150,19 @@ describe('a resource given a sensitive value', () => {
     await expect(newOrchestrator().validate(config)).rejects.toThrow(EACH);
   });
 
+  // No instance is made, so only the values as written can refuse it.
+  it('refuses a for_each whose key is the attribute in its own module, which makes no instance, where the caller has a plain one of the same name', async () => {
+    await fs.mkdir(path.join(dir, 'm'));
+    await fs.writeFile(
+      path.join(dir, 'm', 'main.clay'),
+      `${file('conf', 'sensitive("hunter2")')}\n${file('copies', 'each.key', '\n      for_each = toset([local_file.conf.content])')}`
+    );
+
+    const config = `${file('conf', '"seen"')}\nmodule "m" {\n  count = 0\n  source = "./m"\n}`;
+
+    await expect(newOrchestrator().validate(config)).rejects.toMatchObject({ message: EACH, module: 'module.m' });
+  });
+
   it('keeps in the state which parts of a resource are sensitive, and nothing for a resource with none', async () => {
     await apply(resources());
 

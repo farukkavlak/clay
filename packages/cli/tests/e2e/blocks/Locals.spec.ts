@@ -1,4 +1,4 @@
-import { UNKNOWN } from '@clay/provider';
+import { ExactNumber, UNKNOWN } from '@clay/provider';
 
 import { ConfigError } from '@clay/parser';
 
@@ -118,6 +118,13 @@ describe('locals', () => {
     expect(inCaller.message).toBe('local "inner" is not defined');
     expect(inModule.message).toBe('local "outer" is not defined');
     expect(inModule.module).toBe('module.m');
+  });
+
+  it('reads the local of the module it is written in, where the caller has one of the same name', async () => {
+    await writeModule('m', 'locals { size = 2 }\nresource "random_string" "r" { length = local.size }\noutput "size" { value = local.size }');
+    const config = 'locals { size = ["a"] }\nmodule "m" { source = "./m" }\noutput "own" { value = local.size }\noutput "module" { value = module.m.size }';
+
+    expect(await plannedOutputs(config)).toEqual({ own: ['a'], module: ExactNumber.parse('2') });
   });
 
   it('refuses locals that read each other, and one that reads itself', async () => {

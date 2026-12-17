@@ -121,6 +121,34 @@ describe('a whole resource instance read as a value', () => {
   });
 
   it.each([
+    ['with no count', '', 'page'],
+    ['with a count', 'count = 1', 'page[0]'],
+  ])('reads the resource of the module it is written in, where the caller has one of the same name, %s', async (_, count, own) => {
+    await fs.mkdir(path.join(dir, 'm'));
+    await fs.writeFile(
+      path.join(dir, 'm', 'main.clay'),
+      `resource "local_file" "page" {\n  path = "${at('module')}"\n  content = "module"\n}\noutput "content" { value = local_file.page.content }`
+    );
+    const config = `
+      resource "local_file" "page" {
+        ${count}
+        path = "${at('root')}"
+        content = "root"
+      }
+      module "m" { source = "./m" }
+      output "own" { value = local_file.${own}.content }
+      output "module" { value = module.m.content }
+    `;
+
+    const { outputs: planned } = await newOrchestrator().plan(config);
+    await apply(config);
+
+    const { own: ownContent, module: moduleContent } = (await outputs())!;
+    expect([planned.own.new?.value, planned.module.new?.value]).toEqual(['root', 'module']);
+    expect([ownContent.value, moduleContent.value]).toEqual(['root', 'module']);
+  });
+
+  it.each([
     ['an attribute of a resource that has count, with no index', 'local_file.logs.content', 'local_file.logs has count, so name one of it by index, as in local_file.logs[0]'],
     ['an index of a resource that has no count', 'local_file.one[0]', 'local_file.one has no count, so it takes no index'],
     ['an index past its count', 'local_file.logs[2]', 'local_file.logs has 2 instances, [0] to [1]'],
@@ -180,6 +208,18 @@ describe('a whole resource instance read as a value', () => {
           type: types.map(FILE),
         },
       });
+    });
+
+    it('gives those of the module it is written in, where the caller has a resource of the same name', async () => {
+      await fs.mkdir(path.join(dir, 'm'));
+      const pages = (module: string, count: number) =>
+        `resource "local_file" "page" {\n  count = ${count}\n  path = "${path.join(dir, `${module}-\${count.index}.txt`)}"\n  content = "${module} \${count.index}"\n}\noutput "pages" { value = [for page in local_file.page : page.content] }`;
+      await fs.writeFile(path.join(dir, 'm', 'main.clay'), pages('module', 2));
+
+      await apply(`${pages('root', 1)}\nmodule "m" { source = "./m" }\noutput "module" { value = module.m.pages }`);
+
+      const { pages: own, module } = (await outputs())!;
+      expect([own.value, module.value]).toEqual([['root 0'], ['module 0', 'module 1']]);
     });
 
     it('gives an empty list where count is 0', async () => {
