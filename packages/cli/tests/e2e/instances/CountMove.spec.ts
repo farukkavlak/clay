@@ -7,11 +7,9 @@ import { LocalBackend, moveResource } from '@clay/state';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createApplyCommand } from '../../../src/commands/apply';
-import { createPlanCommand } from '../../../src/commands/plan';
-import { orchestratorIn } from '../helpers';
+import { clayOutput, orchestratorIn } from '../helpers';
 import { start } from '../start';
 
 /** A new random string on every create, so the same id after a run means it was kept. */
@@ -153,39 +151,26 @@ describe('a resource that gains or loses count', () => {
   });
 });
 
-// The commands read the current directory, so they run from a temp one.
 describe('how the CLI shows a resource that gains count', () => {
   let dir: string;
-  let cwd: string;
-  let printed: string[];
 
   const write = (config: string) => fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-count-move-cli-'));
-    cwd = process.cwd();
-    process.chdir(dir);
-    printed = [];
-    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => printed.push(args.join(' ')));
-    vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
-
     await write(suffix());
-    await createApplyCommand().parseAsync(['node', 'clay', '--yes']);
-    printed.length = 0;
+    await clayOutput(dir, 'apply', '--yes');
   });
 
   afterEach(async () => {
-    vi.restoreAllMocks();
-    process.chdir(cwd);
     await fs.rm(dir, { recursive: true, force: true });
   });
 
   it('plans a move as a change of its own', async () => {
     await write(suffix('1'));
 
-    await createPlanCommand().parseAsync(['node', 'clay']);
+    const output = await clayOutput(dir, 'plan');
 
-    const output = printed.join('\n');
     expect(output).toContain('> random_string.s[0] will be moved from random_string.s');
     expect(output).toContain('Plan: 0 to add, 0 to change, 0 to destroy, 1 to move.');
   });
@@ -193,9 +178,8 @@ describe('how the CLI shows a resource that gains count', () => {
   it('applies a plan that only moves, and counts the move', async () => {
     await write(suffix('1'));
 
-    await createApplyCommand().parseAsync(['node', 'clay', '--yes']);
+    const output = await clayOutput(dir, 'apply', '--yes');
 
-    const output = printed.join('\n');
     expect(output).toContain('random_string.s[0] moved from random_string.s');
     expect(output).toContain('Resources: 0 added, 0 changed, 0 destroyed, 1 moved.');
   });
@@ -203,8 +187,6 @@ describe('how the CLI shows a resource that gains count', () => {
   it('shows a replacement it moves with where it moved from', async () => {
     await write(`resource "random_string" "s" { count = 1 length = 9 }`);
 
-    await createPlanCommand().parseAsync(['node', 'clay']);
-
-    expect(printed.join('\n')).toContain('will be replaced, moved from random_string.s');
+    expect(await clayOutput(dir, 'plan')).toContain('will be replaced, moved from random_string.s');
   });
 });

@@ -6,11 +6,9 @@ import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createPlanCommand } from '../../../src/commands/plan';
-import { createStateCommand } from '../../../src/commands/state';
-import { errorOf, orchestratorIn, placeOf } from '../helpers';
+import { clayOutput, errorOf, orchestratorIn, placeOf } from '../helpers';
 import { start } from '../start';
 
 describe('a resource with for_each', () => {
@@ -330,57 +328,43 @@ describe('a resource with for_each', () => {
   });
 });
 
-// The commands read the current directory, so they run from a temp one.
 describe('how the CLI shows a resource with for_each', () => {
   let dir: string;
-  let cwd: string;
-  let printed: string[];
 
   const write = (config: string) => fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
   const file = (head: string) => `resource "local_file" "f" { ${head} path = "${path.join(dir, 'f.txt')}" content = "x" }`;
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-for-each-cli-'));
-    cwd = process.cwd();
-    process.chdir(dir);
-    printed = [];
-    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => printed.push(args.join(' ')));
-    vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
   });
 
   afterEach(async () => {
-    vi.restoreAllMocks();
-    process.chdir(cwd);
     await fs.rm(dir, { recursive: true, force: true });
   });
 
   it('names each instance by its key', async () => {
     await write(file('for_each = ["web"]'));
 
-    await createPlanCommand().parseAsync(['node', 'clay']);
-
-    expect(printed.join('\n')).toContain('+ local_file.f["web"] will be created');
+    expect(await clayOutput(dir, 'plan')).toContain('+ local_file.f["web"] will be created');
   });
 
   // The second key ends in a zero-width space, which shows nothing.
   it('names two keys that differ only in a character that shows nothing apart', async () => {
     await write(`resource "local_file" "f" { for_each = ["web", "web\u200B"] path = "${path.join(dir, '${each.key}.txt')}" content = "x" }`);
 
-    await createPlanCommand().parseAsync(['node', 'clay']);
+    const output = await clayOutput(dir, 'plan');
 
-    expect(printed.join('\n')).toContain('+ local_file.f["web"] will be created');
-    expect(printed.join('\n')).toContain(String.raw`+ local_file.f["web\u200b"] will be created`);
+    expect(output).toContain('+ local_file.f["web"] will be created');
+    expect(output).toContain(String.raw`+ local_file.f["web\u200b"] will be created`);
   });
 
   it('keeps a resource that gains for_each once state mv moves it to a key', async () => {
     const engine = orchestratorIn(dir, localProvider(kit, { root: dir }));
     for await (const event of start(engine, file(''))) if (event.type === 'failed') throw event.error;
 
-    await createStateCommand().parseAsync(['node', 'state', 'mv', 'local_file.f', 'local_file.f["web"]']);
+    await clayOutput(dir, 'state', 'mv', 'local_file.f', 'local_file.f["web"]');
     await write(file('for_each = ["web"]'));
-    printed.length = 0;
-    await createPlanCommand().parseAsync(['node', 'clay']);
 
-    expect(printed.join('\n')).toContain('No changes.');
+    expect(await clayOutput(dir, 'plan')).toContain('No changes.');
   });
 });

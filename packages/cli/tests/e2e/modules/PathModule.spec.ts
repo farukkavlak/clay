@@ -1,11 +1,9 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createApplyCommand } from '../../../src/commands/apply';
-import { createPlanCommand } from '../../../src/commands/plan';
-import { orchestratorIn } from '../helpers';
+import { clayOutput, orchestratorIn } from '../helpers';
 
 const write = async (file: string, content: string) => {
   await fs.mkdir(path.dirname(file), { recursive: true });
@@ -78,23 +76,12 @@ describe('a module naming its own directory', () => {
     expect(outputs.dirs.new?.value).toEqual(['web', 'web']);
   });
 
-  // apply reads the current directory, so the commands run from the temp one.
   it('writes a file next to the module from a plan saved to a file', async () => {
     await write(path.join(dir, 'web', 'main.clay'), `resource "local_file" "page" { path = "\${path.module}/index.html" content = "hi" }`);
     await write(path.join(dir, 'main.clay'), 'module "web" { source = "./web" }');
 
-    const cwd = process.cwd();
-    process.chdir(dir);
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
-
-    try {
-      await createPlanCommand().parseAsync(['node', 'clay', '--out', 'plan.json']);
-      await createApplyCommand().parseAsync(['node', 'clay', 'plan.json']);
-    } finally {
-      vi.restoreAllMocks();
-      process.chdir(cwd);
-    }
+    await clayOutput(dir, 'plan', '--out', 'plan.json');
+    await clayOutput(dir, 'apply', 'plan.json');
 
     expect(await fs.readFile(path.join(dir, 'web', 'index.html'), 'utf8')).toBe('hi');
   });

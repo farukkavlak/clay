@@ -1,31 +1,18 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createApplyCommand } from '../../../src/commands/apply';
-import { createValidateCommand } from '../../../src/commands/validate';
+import { clayOutput } from '../helpers';
 
-// The commands read the current directory, so they run from a temp one.
 describe('a config with a module', () => {
   let dir: string;
-  let cwd: string;
-  let printed: string[];
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-config-name-'));
-    cwd = process.cwd();
-    process.chdir(dir);
-    printed = [];
-    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => printed.push(args.join(' ')));
-    vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => printed.push(args.join(' ')));
-    // The commands exit the process when they fail, which would take the test runner with it.
-    vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
   });
 
   afterEach(async () => {
-    vi.restoreAllMocks();
-    process.chdir(cwd);
     await fs.rm(dir, { recursive: true, force: true });
   });
 
@@ -41,7 +28,7 @@ describe('a config with a module', () => {
     `;
     await fs.writeFile(path.join(dir, 'main.clay'), root, 'utf8');
 
-    await createApplyCommand().parseAsync(['node', 'clay', '--yes']);
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await fs.readFile(path.join(dir, 'a.txt'), 'utf8')).toBe('from the module');
   });
@@ -52,7 +39,7 @@ describe('a config with a module', () => {
     await fs.writeFile(path.join(dir, 'm', 'main.clay'), 'resource "local_file" "inner" { path = "./inner.txt"  content = "x" }', 'utf8');
     await fs.writeFile(path.join(dir, 'main.clay'), 'module "m" { source = "./m" }', 'utf8');
 
-    await createApplyCommand().parseAsync(['node', 'clay', '--yes']);
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await fs.readFile(path.join(dir, 'inner.txt'), 'utf8')).toBe('x');
     await expect(fs.access(path.join(dir, 'm', 'inner.txt'))).rejects.toThrow();
@@ -61,8 +48,6 @@ describe('a config with a module', () => {
   it('is what validate checks', async () => {
     await fs.writeFile(path.join(dir, 'main.clay'), 'variable "v" { default = "x" }', 'utf8');
 
-    await createValidateCommand().parseAsync(['node', 'clay']);
-
-    expect(printed.join('\n')).toContain('Configuration is valid');
+    expect(await clayOutput(dir, 'validate')).toContain('Configuration is valid');
   });
 });
