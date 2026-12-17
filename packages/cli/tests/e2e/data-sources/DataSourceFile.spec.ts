@@ -126,6 +126,18 @@ describe('a local_file data source', () => {
     expect([outputs.own.new?.value, outputs.module.new?.value]).toEqual(['root', 'module']);
   });
 
+  it('gives every instance of the data source of the module it is written in, where the caller has one of the same name', async () => {
+    await fs.mkdir(path.join(dir, 'm'));
+    for (const name of ['root-0', 'module-0', 'module-1']) await fs.writeFile(path.join(dir, `${name}.txt`), name, 'utf8');
+    const files = (module: string, count: number) =>
+      `data "local_file" "f" {\n  count = ${count}\n  path = "${path.join(dir, `${module}-\${count.index}.txt`)}"\n}\noutput "contents" { value = [for f in data.local_file.f : f.content] }`;
+    await fs.writeFile(path.join(dir, 'm', 'main.clay'), files('module', 2), 'utf8');
+
+    const { outputs } = await newOrchestrator().plan(`${files('root', 1)}\nmodule "m" { source = "./m" }\noutput "module" { value = module.m.contents }`);
+
+    expect([outputs.contents.new?.value, outputs.module.new?.value]).toEqual([['root-0'], ['module-0', 'module-1']]);
+  });
+
   it('names a data source by its address when the attribute read from it is missing', async () => {
     await fs.writeFile(path.join(dir, 'd.txt'), 'd', 'utf8');
     const config = `data "local_file" "d" { path = "${path.join(dir, 'd.txt')}" }\noutput "o" { value = data.local_file.d.nope }`;

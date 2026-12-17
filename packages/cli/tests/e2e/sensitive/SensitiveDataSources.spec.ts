@@ -113,6 +113,22 @@ describe('a data source given a sensitive value', () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
+  // No instance is made, so only the values as written can refuse it.
+  it('refuses a for_each whose key is the attribute in its own module, which makes no instance, where the caller has a plain one of the same name', async () => {
+    await fs.mkdir(path.join(dir, 'm'));
+    await fs.writeFile(
+      path.join(dir, 'm', 'main.clay'),
+      'data "tagged" "t" { tags = { a = sensitive("x") } }\ndata "tagged" "copies" {\n  for_each = toset([data.tagged.t.tags.a])\n  tags     = {}\n}',
+      'utf8'
+    );
+    const config = 'data "tagged" "t" { tags = { a = "plain" } }\nmodule "m" {\n  count  = 0\n  source = "./m"\n}';
+
+    await expect(newOrchestrator().validate(config)).rejects.toMatchObject({
+      message: 'for_each is sensitive: a key shows in an address, so it cannot be hidden',
+      module: 'module.m',
+    });
+  });
+
   describe('read at plan', () => {
     it.each([
       ['the attribute it was given to', 'data.local_file.f.path'],
