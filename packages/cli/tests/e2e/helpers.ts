@@ -124,6 +124,14 @@ export async function refusalIn(dir: string, ...args: string[]): Promise<string>
   return stderr;
 }
 
+/** Puts the package `name`, whose only file is `code`, where a command run in `dir` finds it. */
+export async function installPackage(dir: string, name: string, code: string): Promise<void> {
+  const at = path.join(dir, 'node_modules', name);
+  await fs.mkdir(at, { recursive: true });
+  await fs.writeFile(path.join(at, 'package.json'), JSON.stringify({ name, main: 'index.js' }));
+  await fs.writeFile(path.join(at, 'index.js'), code);
+}
+
 /** Where `needle` first stands in `config`, as an error places it. */
 export const placeOf = (config: string, needle: string) => {
   const before = config.slice(0, config.indexOf(needle)).split('\n');

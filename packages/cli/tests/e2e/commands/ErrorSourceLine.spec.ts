@@ -1,67 +1,59 @@
-import { DiskFiles } from '@clay/orchestrator';
-import { writeFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createApplyCommand } from '../../../src/commands/apply';
-import { createPlanCommand } from '../../../src/commands/plan';
-import { createValidateCommand } from '../../../src/commands/validate';
+import { installPackage, refusalIn } from '../helpers';
 
-const config = 'output "x" { value = var.missing }';
+const CONFIG = 'clay {\n  providers = { cloud = "clay-cloud" }\n}\noutput "x" { value = var.missing }\n';
+const CHANGED = `resource "null_resource" "m" {}\n${CONFIG}`;
 
-// The error points at line 1 of the file as it was read, not as it is when the error is shown.
+/** Changes main.clay as it loads, once the command has read the file to find the package. */
+const CHANGING = `
+require('node:fs').writeFileSync('main.clay', ${JSON.stringify(CHANGED)});
+module.exports = () => ({
+  name: 'cloud',
+  resources: [],
+  dataSources: [],
+  getSchema: async () => ({}),
+  validate: async () => {},
+  plan: async () => ({}),
+  read: async () => null,
+  getDataSourceSchema: async () => ({}),
+  validateDataSource: async () => {},
+  readDataSource: async () => ({}),
+  create: async () => ({}),
+  update: async () => ({}),
+  delete: async () => {},
+});`;
+
+// The error points at a line of the file as it was read, not as it is when the error is shown.
 describe('the source line of an error', () => {
   let dir: string;
-  let cwd: string;
-  let printed: string[];
-
-  const changeOnDiskOnceRead = () => {
-    const { read } = DiskFiles.prototype;
-    vi.spyOn(DiskFiles.prototype, 'read').mockImplementation(function (this: DiskFiles, file) {
-      const content = read.call(this, file);
-      if (file === 'main.clay') writeFileSync(path.join(dir, 'main.clay'), `resource "null_resource" "m" {}\n${config}`, 'utf8');
-      return content;
-    });
-  };
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-source-line-'));
-    cwd = process.cwd();
-    process.chdir(dir);
-    printed = [];
-    const record = (...args: unknown[]) => printed.push(args.join(' '));
-    vi.spyOn(console, 'log').mockImplementation(record);
-    vi.spyOn(console, 'error').mockImplementation(record);
-    // The command exits the process when it fails, which would take the test runner with it.
-    vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
-    await fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
   });
 
   afterEach(async () => {
-    vi.restoreAllMocks();
-    process.chdir(cwd);
     await fs.rm(dir, { recursive: true, force: true });
   });
 
   it.each([
-    ['plan', createPlanCommand],
-    ['validate', createValidateCommand],
-    ['a plain apply', createApplyCommand],
-  ])('is quoted from what %s read when the file changes on disk', async (_, command) => {
-    changeOnDiskOnceRead();
+    ['plan', 'plan', []],
+    ['validate', 'validate', []],
+    ['a plain apply', 'apply', ['-y']],
+  ])('is quoted from what %s read when the file changes on disk', async (_, command, options) => {
+    await fs.writeFile(path.join(dir, 'main.clay'), CONFIG, 'utf8');
+    await installPackage(dir, 'clay-cloud', CHANGING);
 
-    await command().parseAsync(['node', 'clay']);
-
-    expect(printed.join('\n')).toContain('1: output "x" { value = var.missing }');
+    expect(await refusalIn(dir, command, ...options)).toContain('\n  4: output "x" { value = var.missing }');
+    expect(await fs.readFile(path.join(dir, 'main.clay'), 'utf8')).toBe(CHANGED);
   });
 
   it('has its caret under the column the parser gives, on a line indented with tabs', async () => {
     await fs.writeFile(path.join(dir, 'main.clay'), 'output "x" {\n\tvalue = var.missing\n}\n', 'utf8');
 
-    await createValidateCommand().parseAsync(['node', 'clay']);
-
-    expect(printed.join('\n')).toContain('\n  2: \tvalue = var.missing\n     \t        ^');
+    expect(await refusalIn(dir, 'validate')).toContain('\n  2: \tvalue = var.missing\n     \t        ^');
   });
 });
