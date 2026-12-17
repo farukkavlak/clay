@@ -2,6 +2,7 @@ import { AttributePath, ExactNumber, isRecord, isUnknown, NumberError, Schema, T
 import { didYouMean, isExact, isMaybe, MAYBE, SENSITIVE } from '@clay/core';
 import { Attributes, Position } from '@clay/parser';
 
+import { itemTypes } from './itemTypes';
 import { setOf } from './setMembers';
 import { shown } from '../shown';
 import { items, spelled } from '../spelled';
@@ -161,14 +162,6 @@ interface Part {
   holds: boolean;
 }
 
-function targets(to: Type): Type[] {
-  if (to.kind === 'list' || to.kind === 'set' || to.kind === 'map') return [to.element];
-  if (to.kind === 'tuple') return [...to.elements];
-  if (to.kind === 'object') return Object.values(to.attributes);
-
-  return [];
-}
-
 function targetAt(to: Type, key: string | number): Type | undefined {
   if (to.kind === 'tuple' && typeof key === 'number') return to.elements[key];
   // An object source has been checked to name only attributes the target has.
@@ -179,7 +172,7 @@ function targetAt(to: Type, key: string | number): Type | undefined {
 
 /** What each part of a type is to become. A collection holds one type for all its items, so it names no place. */
 function partsOf(from: Type, to: Type, path: AttributePath): Part[] {
-  if (from.kind === 'list' || from.kind === 'set' || from.kind === 'map') return targets(to).map((target) => ({ from: from.element, to: target, path, holds: true }));
+  if (from.kind === 'list' || from.kind === 'set' || from.kind === 'map') return itemTypes(to).map((target) => ({ from: from.element, to: target, path, holds: true }));
 
   const placed: [string | number, Type][] = from.kind === 'tuple' ? [...from.elements.entries()] : from.kind === 'object' ? Object.entries(from.attributes) : [];
   return placed.flatMap(([key, type]) => {

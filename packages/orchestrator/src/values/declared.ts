@@ -3,7 +3,8 @@ import { AttributeValue, TypeDefaults } from '@clay/parser';
 
 import { converted, SchemaMismatch, toldWhole } from './conformValues';
 import { setOf } from './setMembers';
-import { convertedLater, itemTypes, joinedLater, laterOf, unified, unjoined, Unjoinable } from './unify';
+import { itemTypes } from './itemTypes';
+import { convertedLater, joinedLater, laterOf, unified, unjoined, Unjoinable } from './unify';
 import { allSensitiveIf, child, mayBeSensitive, objectOf, tupleOf, unordered, Value, valueOf } from './Value';
 import { isSensitive, wholeAs } from './sensitive';
 
@@ -31,13 +32,12 @@ function namesOptional(type: Type): boolean {
 /** Replaces each `any` with the found type, which keeps the places `laterOf` marks; a collection's items share one type, as with `tolist`. */
 function settled(declared: Type, found: Type): Type {
   if (!namesAny(declared)) return declared;
-  if (declared.kind === 'dynamic') return found;
-
   if (declared.kind === 'object') return types.object(Object.fromEntries(Object.entries(declared.attributes).map(([name, type]) => [name, settled(type, typeAt(found, name))])));
   if (declared.kind === 'tuple') return types.tuple(declared.elements.map((type, index) => settled(type, typeAt(found, index))));
-  if (declared.kind === 'list' || declared.kind === 'set' || declared.kind === 'map') return types[declared.kind](settled(declared.element, joinedLater(itemTypes(found))));
+  if ('element' in declared) return types[declared.kind](settled(declared.element, joinedLater(itemTypes(found))));
 
-  return declared;
+  // Only `any` itself is left.
+  return found;
 }
 
 /** After filling, every attribute is present, so all become required. */
@@ -203,13 +203,8 @@ export function outputAs(name: string, value: Value, declared: Declared, read: D
 export function checkDefaults(holder: Holder, name: string, type: Type, defaults: Defaults, at: (node: AttributeValue, check: () => void) => void): void {
   const fill = fillWith(`${holder} "${name}"`, defaults.read);
 
-  const visit = (declared: Type, tree: TypeDefaults | undefined): void => {
-    if (!tree) return;
-    if (declared.kind === 'list' || declared.kind === 'set' || declared.kind === 'map') {
-      visit(declared.element, tree.element);
-      return;
-    }
-
+  const visit = (declared: Type, tree: TypeDefaults): void => {
+    if (tree.element) visit(typeAt(declared, 0), tree.element);
     for (const [step, within] of Object.entries(tree.within ?? {})) visit(typeAt(declared, declared.kind === 'tuple' ? Number(step) : step), within);
     for (const [attribute, node] of Object.entries(tree.values ?? {})) {
       const attributeType = typeAt(declared, attribute);

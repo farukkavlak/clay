@@ -2,6 +2,7 @@ import { AttributePath, isRecord, isUnknown, own, Type, typeAt, types, UNKNOWN }
 import { spellSteps, Step } from '@clay/parser';
 
 import { converted } from './conformValues';
+import { itemTypes } from './itemTypes';
 import { article, child, objectOf, sensitiveOf, tupleOf, Value, valueOf, withSensitive } from './Value';
 
 export class Unjoinable extends Error {
@@ -43,13 +44,6 @@ function primitive(found: readonly Type[], at: Step[], loose: boolean): Type {
   if (kinds.has('string') || loose) return types.string;
 
   throw unjoinable('a number and a boolean', at);
-}
-
-export function itemTypes(type: Type): readonly Type[] {
-  if (type.kind === 'tuple') return type.elements;
-  if (type.kind === 'object') return Object.values(type.attributes);
-
-  return 'element' in type ? [type.element] : [];
 }
 
 type Join = (found: readonly Type[], at: Step[]) => Type;

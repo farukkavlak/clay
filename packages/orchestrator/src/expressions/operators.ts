@@ -4,7 +4,7 @@ import { AttributePath, containsUnknown, ExactNumber, isUnknown, NumberError, Ty
 import { SENSITIVE } from '@clay/core';
 import { ConfigError, Position, spellSteps, Step } from '@clay/parser';
 
-import { itemTypes } from '../values/unify';
+import { itemTypes } from '../values/itemTypes';
 import { article, described, inferred, isAllSensitive, mayBeSensitive, nullSource, sensitiveOf, Value, valueOf, withSensitive } from '../values/Value';
 import { isSensitive, mayBeAllSensitive, wholeOf, wholeWhere } from '../values/sensitive';
 

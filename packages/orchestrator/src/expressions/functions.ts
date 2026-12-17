@@ -9,7 +9,8 @@ import { ConfigFiles } from '../config/ConfigFiles';
 import { fileOf } from './fileFunction';
 import { sensitiveAs } from '../values/conformValues';
 import { formatted, FormatError } from './format';
-import { convertedLater, elementLater, isSequence, itemTypes, joinedLater, laterOf, unifiedLater, unjoined, Unjoinable } from '../values/unify';
+import { itemTypes } from '../values/itemTypes';
+import { convertedLater, elementLater, isSequence, joinedLater, laterOf, unifiedLater, unjoined, Unjoinable } from '../values/unify';
 import {
   allSensitive,
   article,

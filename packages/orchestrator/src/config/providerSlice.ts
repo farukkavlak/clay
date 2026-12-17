@@ -1,16 +1,33 @@
 import { ModuleAddress } from '@clay/core';
-import { AttributeValue, ConfigError, namedIn, ParsedReference, parseReference, Position, ProviderBlock, spell, Statement } from '@clay/parser';
+import {
+  AttributeValue,
+  ConfigError,
+  DataBlock,
+  LocalBlock,
+  namedIn,
+  ParsedReference,
+  parseReference,
+  Position,
+  ProviderBlock,
+  spell,
+  Statement,
+  VariableBlock,
+} from '@clay/parser';
 
 import { withPlace } from '../place';
 import { Queue } from '../Queue';
 
-/** As a reference spells what a provider block may read on the way: `var.x`, `local.x`, `data.t.n`. */
-function spelledStatement(stmt: Statement): string | undefined {
+/** What a provider block may read on the way. */
+type Readable = VariableBlock | LocalBlock | DataBlock;
+
+const isReadable = (stmt: Statement): stmt is Readable => stmt.type === 'Variable' || stmt.type === 'Local' || stmt.type === 'Data';
+
+/** As a reference spells it: `var.x`, `local.x`, `data.t.n`. */
+function spelledStatement(stmt: Readable): string {
   if (stmt.type === 'Variable') return `var.${stmt.name}`;
   if (stmt.type === 'Local') return `local.${stmt.name}`;
-  if (stmt.type === 'Data') return `data.${stmt.dataSourceType}.${stmt.name}`;
 
-  return undefined;
+  return `data.${stmt.dataSourceType}.${stmt.name}`;
 }
 
 /** What names a block: a resource, a module call, or one a provider block may read; nothing for `count`, `each` and the like. */
@@ -24,17 +41,16 @@ function spelledReference(reference: ParsedReference): { spelled: string; made: 
   return undefined;
 }
 
-function valuesRead(stmt: Statement): (AttributeValue | undefined)[] {
+function valuesRead(stmt: ProviderBlock | Readable): (AttributeValue | undefined)[] {
   if (stmt.type === 'Provider') return Object.values(stmt.attributes);
   if (stmt.type === 'Local') return [stmt.value];
   if (stmt.type === 'Variable') return [stmt.attributes.default, ...(stmt.validations ?? []).flatMap(({ condition, errorMessage }) => [condition, errorMessage])];
-  if (stmt.type === 'Data') return [stmt.count, stmt.forEach, ...Object.values(stmt.attributes), ...(stmt.dependsOn ?? [])];
 
-  return [];
+  return [stmt.count, stmt.forEach, ...Object.values(stmt.attributes), ...(stmt.dependsOn ?? [])];
 }
 
 /** Each block the statement reads, where it is read. */
-function readsOf(stmt: Statement): { spelled: string; made: boolean; position: Position }[] {
+function readsOf(stmt: ProviderBlock | Readable): { spelled: string; made: boolean; position: Position }[] {
   const nodes = valuesRead(stmt).flatMap((value) => (value === undefined ? [] : namedIn(value)));
 
   return nodes.flatMap((node) => {
@@ -45,7 +61,7 @@ function readsOf(stmt: Statement): { spelled: string; made: boolean; position: P
 
 /** A statement reached, the ones passed through on the way, and where the provider block starts the way. */
 interface Reached {
-  stmt: Statement;
+  stmt: ProviderBlock | Readable;
   through: string[];
   at?: Position;
 }
@@ -57,7 +73,7 @@ function refused(provider: ProviderBlock, read: string[], at: Position): ConfigE
 }
 
 /** Marks in `kept` what the provider block reads, through any number of variables, locals and data sources. */
-function follow(provider: ProviderBlock, readables: Map<string, Statement>, kept: Set<Statement>): void {
+function follow(provider: ProviderBlock, readables: Map<string, Readable>, kept: Set<Statement>): void {
   const queue = new Queue<Reached>([{ stmt: provider, through: [] }]);
   kept.add(provider);
 
@@ -80,12 +96,7 @@ function follow(provider: ProviderBlock, readables: Map<string, Statement>, kept
  * resource or a module call, even through other values, is refused at the value it writes.
  */
 export function providerSlice(program: Statement[]): Statement[] {
-  const readables = new Map(
-    program.flatMap((stmt) => {
-      const spelled = spelledStatement(stmt);
-      return spelled === undefined ? [] : [[spelled, stmt] as const];
-    })
-  );
+  const readables = new Map(program.filter((stmt) => isReadable(stmt)).map((stmt) => [spelledStatement(stmt), stmt] as const));
   const kept = new Set<Statement>();
 
   for (const stmt of program) if (stmt.type === 'Provider') follow(stmt, readables, kept);

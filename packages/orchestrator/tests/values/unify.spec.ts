@@ -1,7 +1,8 @@
 import { ExactNumber, Type, types, UNKNOWN } from '@clay/provider';
 import { describe, expect, it } from 'vitest';
 
-import { convertedLater, itemTypes, joinedLater, laterOf, unified, unifiedLater, Unjoinable } from '../../src/values/unify';
+import { itemTypes } from '../../src/values/itemTypes';
+import { convertedLater, joinedLater, laterOf, unified, unifiedLater, Unjoinable } from '../../src/values/unify';
 import { inferred, Value, valueOf } from '../../src/values/Value';
 
 const { string, number, bool, dynamic } = types;
