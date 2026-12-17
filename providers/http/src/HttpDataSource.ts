@@ -9,6 +9,7 @@ import { checkHeader } from './headers';
 import { after } from './redirects';
 import type { Hop, Stop } from './redirects';
 import { retryIn } from './retrySettings';
+import { stringsOf } from './stringsOf';
 import { knownTls, tlsIn } from './tls';
 
 const METHODS = new Set(['GET', 'HEAD', 'POST']);
@@ -85,7 +86,7 @@ export class HttpDataSource implements DataSourceHandler {
   async read(inputs: Record<string, unknown>): Promise<Record<string, unknown>> {
     const url = urlOf(this.kit, inputs.url as string, 'url', URL_SETTING);
     const method = (inputs.method as string | null | undefined) ?? 'GET';
-    const headers = (inputs.request_headers as Record<string, string> | null | undefined) ?? {};
+    const headers = stringsOf((inputs.request_headers as Record<string, unknown> | null | undefined) ?? {});
     const body = (inputs.request_body as string | null | undefined) ?? undefined;
 
     const tls = knownTls(this.kit, inputs, TLS_PLACE);

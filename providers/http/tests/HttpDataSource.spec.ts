@@ -51,6 +51,15 @@ describe('the http data source', () => {
     expect(answer.response_body_base64).toBe('Yf8=');
   });
 
+  it('leaves out a header set to null', async () => {
+    server.answers('/a', {});
+
+    await read({ request_headers: { Authorization: null, Accept: 'text/plain' } });
+
+    expect(server.asked[0].headers).toMatchObject({ accept: 'text/plain' });
+    expect(server.asked[0].headers).not.toHaveProperty('authorization');
+  });
+
   it('sends GET where no method is given', async () => {
     server.answers('/a', {});
 

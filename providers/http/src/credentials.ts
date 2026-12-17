@@ -3,6 +3,7 @@ import type { ProviderKit } from '@clay/provider';
 
 import { checkHeader } from './headers';
 import { refusing } from './refusing';
+import { stringsOf } from './stringsOf';
 
 const PROVIDER = 'provider "http"';
 
@@ -13,10 +14,6 @@ export type Credentials = { readonly headers: Record<string, string>; readonly q
 
 const mapOf = (value: unknown, isUnknown: (value: unknown) => boolean): Record<string, unknown> =>
   value !== null && typeof value === 'object' && !isUnknown(value) ? (value as Record<string, unknown>) : {};
-
-/** A value set to null is left out. */
-const stringsOf = (set: Record<string, unknown>): Record<string, string> =>
-  Object.fromEntries(Object.entries(set).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
 
 /** Each name once in any case; gives the names in lower case. */
 function checkHeaders(kit: ProviderKit, set: Record<string, unknown>): Set<string> {

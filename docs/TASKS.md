@@ -1436,6 +1436,9 @@ and one with an `alias` a second instance.
       Each now shows its block, and a provisioner its own line. An object whose block is
       gone still shows its address alone, and so does every object in a `clay destroy`,
       which works out no resource block so that a broken one cannot stop it
+- [x] An `http` data source sent a header set to null as the text `null`, so
+      `Authorization = cond ? token : null` sent `Authorization: null`. It is left out now,
+      as in `headers` of `provider "http"`
 - [ ] Provider errors carry what to do next, not only what went wrong
 - [x] A module output that does not exist is reported two ways. Read from a resource,
       the graph says `module "m" has no output "x"`. Read from a data source, which
