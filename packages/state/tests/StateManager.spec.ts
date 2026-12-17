@@ -89,12 +89,12 @@ describe('StateManager', () => {
     await fs.rm(tmpDir, { recursive: true, force: true });
   });
 
-  it('should return default empty state if file does not exist', async () => {
+  it('returns default empty state if file does not exist', async () => {
     const state = await stateManager.read();
     expect(state).toEqual({ version: STATE_VERSION, serial: 0, resources: {} });
   });
 
-  it('should write and read state correctly', async () => {
+  it('writes and reads state correctly', async () => {
     const mockState: State = {
       version: STATE_VERSION,
       serial: 0,
@@ -243,18 +243,18 @@ describe('StateManager', () => {
       await stateManager.lock('init');
     });
 
-    it('should write the state when none is stored yet, with a lineage of its own', async () => {
+    it('writes the state when none is stored yet, with a lineage of its own', async () => {
       expect(await stateManager.writeIfAbsent(empty)).toBe(true);
       expect(await stateManager.read()).toEqual({ ...empty, lineage: expect.stringMatching(UUID) });
     });
 
-    it('should keep the lineage the state already has', async () => {
+    it('keeps the lineage the state already has', async () => {
       expect(await stateManager.writeIfAbsent({ ...empty, lineage: 'kept' })).toBe(true);
       const stored = await stateManager.read();
       expect(stored.lineage).toBe('kept');
     });
 
-    it('should keep the stored state and say it wrote nothing', async () => {
+    it('keeps the stored state and says it wrote nothing', async () => {
       const stored: State = { version: STATE_VERSION, serial: 0, resources: { 'mock_resource.a': { resourceType: 'mock_resource', name: 'a', attributes: {} } } };
       await stateManager.write(stored);
 
@@ -263,7 +263,7 @@ describe('StateManager', () => {
     });
 
     // A directory that cannot be written makes the write fail with EACCES.
-    it('should throw when the state cannot be written at all', async () => {
+    it('throws when the state cannot be written at all', async () => {
       await fs.chmod(tmpDir, 0o500);
 
       try {
@@ -274,7 +274,7 @@ describe('StateManager', () => {
     });
   });
 
-  it('should throw error for non-ENOENT errors', async () => {
+  it('throws error for non-ENOENT errors', async () => {
     // A directory at the state path makes the read fail with EISDIR.
     const statePath = path.join(tmpDir, 'test.state.json');
     await fs.mkdir(statePath);
@@ -283,32 +283,32 @@ describe('StateManager', () => {
   });
 
   describe('Locking', () => {
-    it('should create a lock file', async () => {
+    it('creates a lock file', async () => {
       await stateManager.lock('apply');
       const lockPath = path.join(tmpDir, 'test.state.json.lock');
       const lockFile = await fs.stat(lockPath);
       expect(lockFile.isFile()).toBe(true);
     });
 
-    it('should remove lock file on unlock', async () => {
+    it('removes lock file on unlock', async () => {
       await stateManager.lock('apply');
       await stateManager.unlock();
       const lockPath = path.join(tmpDir, 'test.state.json.lock');
       await expect(fs.stat(lockPath)).rejects.toThrow(/ENOENT/);
     });
 
-    it('should accept unlock even if not locked', async () => {
+    it('accepts unlock even if not locked', async () => {
       await expect(stateManager.unlock()).resolves.not.toThrow();
     });
 
-    it('should re-throw generic errors during lock', async () => {
+    it('rethrows generic errors during lock', async () => {
       // A missing directory makes the write fail with ENOENT, which is not EEXIST, so it is rethrown.
       const invalidBackend = new LocalBackend('/non/existent/path/xyz/123');
       const invalidManager = new StateManager(invalidBackend);
       await expect(invalidManager.lock('apply')).rejects.toThrow(/ENOENT/);
     });
 
-    it('should re-throw generic errors during unlock', async () => {
+    it('rethrows generic errors during unlock', async () => {
       // A directory that cannot be written makes the unlink fail with EACCES.
       await stateManager.lock('apply');
       await fs.chmod(tmpDir, 0o500);
