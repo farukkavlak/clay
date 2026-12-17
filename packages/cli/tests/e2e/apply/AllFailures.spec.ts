@@ -51,6 +51,25 @@ describe('apply when several actions fail together', () => {
     expect(exitCode).toBe(1);
   });
 
+  // The second command puts a directory where the journal is written, so the run cannot record it and stops.
+  it('names the one that failed before what then stopped the run', async () => {
+    const journal = path.join(dir, 'clay.state.json.journal');
+    await apply(`
+      resource "command_exec" "fails" {
+        command = "for i in $(seq 500); do [ -d ${journal} ] && break; sleep 0.01; done; exit 1"
+      }
+      resource "command_exec" "stops" {
+        command = "rm -f ${journal} && mkdir ${journal}"
+      }
+    `);
+
+    const failed = errors.findIndex((line) => line.includes('Failed: command_exec.fails:'));
+    const stopped = errors.findIndex((line) => line.includes('Apply failed: EISDIR'));
+    expect(failed).toBeGreaterThan(-1);
+    expect(stopped).toBeGreaterThan(failed);
+    expect(exitCode).toBe(1);
+  });
+
   it('keeps the single failure line as it was', async () => {
     await apply(breaks('only'));
 

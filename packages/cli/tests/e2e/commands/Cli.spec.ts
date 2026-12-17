@@ -106,6 +106,15 @@ describe('the clay command', () => {
     await expect(fs.access(path.join(dir, 'a.txt'))).rejects.toThrow();
   });
 
+  it('asks nothing and exits 0 when an apply has nothing to change', async () => {
+    await run('node', [clay, 'apply', '--yes'], { cwd: dir });
+
+    const { stdout } = await run('sh', ['-c', `node ${clay} apply < /dev/null`], { cwd: dir });
+
+    expect(stdout).toContain('No changes. Your infrastructure matches the configuration.');
+    expect(stdout).not.toContain('Do you want to perform');
+  });
+
   // `true` closes the pipe at once, so the first write hits a closed reader.
   it('says nothing about a reader that stops before it starts', async () => {
     const { stderr } = await run('sh', ['-c', `node ${clay} plan | true`], { cwd: dir });
