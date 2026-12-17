@@ -1598,16 +1598,14 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       siblings were fixed and it was missed. `ModuleOutputResolver.spec.ts` shares one
       `ScopeManager` the same way, and its "not found" test passes only because no
       earlier test set that key
-- [ ] `ModuleLoading`, `ModuleDataFlow` and `ModuleDataSources` stub `plan` and hand-write
-      the actions, `modulePath` included, so the module address they appear to test is
-      their own fixture: with every resource given a root address, all 11 pass and ten
-      e2e tests fail. Rewrite them against a real `StateManager` in a temp directory, as
-      `Orchestrator.spec.ts` is; what they alone pin is a missing `source`, nesting deeper
-      than one level, and per-module data-source scope
+- [ ] `ModuleDataFlow` and `ModuleDataSources` stub `plan` and hand-write the actions,
+      `modulePath` included, so the module address they appear to test is their own
+      fixture. Rewrite them against a real `StateManager` in a temp directory, as
+      `Orchestrator.spec.ts` is; what they alone pin is per-module data-source scope
 - [ ] Unit tests an e2e already covers for real: `Init.spec` "should initialize state";
       `Apply.spec` `--yes`, both plan-file applies, the rejected plan file and the failed
       apply. The rest of each file pins what an e2e cannot see and stays
-- [ ] `ModuleLoading.spec.ts` asserts `toHaveProperty(expectedKey)` twice in a row
+- [x] `ModuleLoading.spec.ts` asserts `toHaveProperty(expectedKey)` twice in a row
 - [x] `toBeDefined()` alone pins nothing in `State.spec.ts`, `StateCommands.spec.ts`,
       `DataSources.spec.ts`, `ModuleDataFlow.spec.ts`, `Planner.spec.ts` and
       `LocalProvider.spec.ts`

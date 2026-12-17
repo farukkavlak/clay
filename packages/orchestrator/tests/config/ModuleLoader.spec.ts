@@ -64,7 +64,67 @@ describe('ModuleLoader', () => {
     const error = await new ModuleLoader(files, new ScopeManager(new Versions())).loadModuleTree().catch((error_: unknown) => error_);
 
     expect(error).toBeInstanceOf(ConfigError);
-    expect(error).toMatchObject({ message: 'module "a" has no .clay file in directory "a"', position: { file: 'main.clay', line: 2, column: 12 } });
+    expect(error).toMatchObject({ message: 'module "a" has no .clay file in directory "a"', position: { file: 'main.clay', line: 2, column: 12 }, block: 'module "a"' });
+  });
+
+  it('refuses a module with no source, at the block', async () => {
+    const files = new InMemoryFiles({ 'main.clay': 'module "a" {}' });
+
+    await expect(new ModuleLoader(files, new ScopeManager(new Versions())).loadModuleTree()).rejects.toMatchObject({
+      message: 'Module "a" is missing a valid "source" attribute.',
+      position: { file: 'main.clay', line: 1, column: 1 },
+      block: 'module "a"',
+    });
+  });
+
+  it.each([
+    ['a bare name', 'app'],
+    ['a registry address', 'hashicorp/consul/aws'],
+    ['a remote address', 'git::https://example.com/app.git'],
+    ['an absolute path', '/srv/modules/app'],
+    ['a directory without its slash', '.'],
+    ['a parent without its slash', '..'],
+    ['an absolute path with ./ inside it', '/srv/./app'],
+    // Paths are joined with forward slashes, so a backslash would be part of a directory name.
+    ['a path with a backslash', String.raw`.\app`],
+  ])('refuses %s as a source, at the source', async (_, source) => {
+    const files = new InMemoryFiles({ 'main.clay': `module "app" { source = ${JSON.stringify(source)} }`, 'app/main.clay': '' });
+
+    await expect(new ModuleLoader(files, new ScopeManager(new Versions())).loadModuleTree()).rejects.toMatchObject({
+      message: `module "app" has source "${source}", which is not a local path: a source starts with ./ or ../`,
+      position: { file: 'main.clay', line: 1, column: 25 },
+      block: 'module "app"',
+    });
+  });
+
+  it('refuses a root module whose source is the directory it is in', async () => {
+    const files = new InMemoryFiles({ 'main.clay': 'module "self" { source = "./" }' });
+
+    await expect(new ModuleLoader(files, new ScopeManager(new Versions())).loadModuleTree()).rejects.toThrow(/^Module source cycle detected: \. -> \.$/);
+  });
+
+  it.each([
+    ['by its name', '../a'],
+    ['with a trailing slash', './'],
+  ])('refuses a module whose source is its own directory, spelled %s, at the source in that module', async (_, source) => {
+    const files = new InMemoryFiles({ 'main.clay': 'module "a" { source = "./a" }', 'a/main.clay': `module "self" { source = "${source}" }` });
+
+    await expect(new ModuleLoader(files, new ScopeManager(new Versions())).loadModuleTree()).rejects.toMatchObject({
+      message: 'Module source cycle detected: . -> a -> a',
+      position: { file: 'a/main.clay', line: 1, column: 26 },
+      block: 'module "self"',
+      module: 'module.a',
+    });
+  });
+
+  it('refuses an input to a module that declares no variable at all, at the input', async () => {
+    const files = new InMemoryFiles({ 'main.clay': 'module "a" { source = "./a" content = "x" }', 'a/main.clay': 'resource "null_resource" "x" {}' });
+
+    await expect(new ModuleLoader(files, new ScopeManager(new Versions())).loadModuleTree()).rejects.toMatchObject({
+      message: 'module "a" has no variable "content"',
+      position: { file: 'main.clay', line: 1, column: 29 },
+      block: 'module "a"',
+    });
   });
 
   it('refuses a listed file it cannot find', async () => {
