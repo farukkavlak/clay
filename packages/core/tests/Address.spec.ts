@@ -4,17 +4,17 @@ import { Address, ModuleAddress, parseMovable } from '../src/index';
 
 describe('Address', () => {
   describe('toString', () => {
-    it('should format root resource correctly', () => {
+    it('formats root resource correctly', () => {
       const addr = Address.root('aws_instance', 'web');
       expect(addr.toString()).toBe('aws_instance.web');
     });
 
-    it('should format module resource correctly', () => {
+    it('formats module resource correctly', () => {
       const addr = new Address(ModuleAddress.root.child('vpc'), 'aws_subnet', 'main');
       expect(addr.toString()).toBe('module.vpc.aws_subnet.main');
     });
 
-    it('should format nested module resource correctly', () => {
+    it('formats nested module resource correctly', () => {
       const addr = new Address(ModuleAddress.root.child('core').child('net'), 'aws_vpc', 'main');
       expect(addr.toString()).toBe('module.core.module.net.aws_vpc.main');
     });
@@ -34,21 +34,21 @@ describe('Address', () => {
   });
 
   describe('parse', () => {
-    it('should parse root resource string', () => {
+    it('parses root resource string', () => {
       const addr = Address.parse('aws_instance.web');
       expect(addr.module).toEqual(ModuleAddress.root);
       expect(addr.resourceType).toBe('aws_instance');
       expect(addr.name).toBe('web');
     });
 
-    it('should parse module resource string', () => {
+    it('parses module resource string', () => {
       const addr = Address.parse('module.vpc.aws_subnet.private');
       expect(addr.module).toEqual(ModuleAddress.root.child('vpc'));
       expect(addr.resourceType).toBe('aws_subnet');
       expect(addr.name).toBe('private');
     });
 
-    it('should parse nested module string', () => {
+    it('parses nested module string', () => {
       const addr = Address.parse('module.app.module.db.aws_db_instance.main');
       expect(addr.module).toEqual(ModuleAddress.root.child('app').child('db'));
       expect(addr.resourceType).toBe('aws_db_instance');
