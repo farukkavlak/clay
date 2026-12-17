@@ -1439,7 +1439,10 @@ and one with an `alias` a second instance.
 - [x] An `http` data source sent a header set to null as the text `null`, so
       `Authorization = cond ? token : null` sent `Authorization: null`. It is left out now,
       as in `headers` of `provider "http"`
-- [ ] Provider errors carry what to do next, not only what went wrong
+- [x] Provider errors carry what to do next, not only what went wrong. A file that cannot
+      be read or written says why in plain words, as `"x" is a file, not a directory`; a
+      401 names the settings that give credentials, or the one refused; and the S3
+      state store names the permission an `AccessDenied` needs
 - [x] A module output that does not exist is reported two ways. Read from a resource,
       the graph says `module "m" has no output "x"`. Read from a data source, which
       loads before the graph, the resolver says

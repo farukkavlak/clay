@@ -1,6 +1,6 @@
 import { emptyState } from '@clay/core';
 import { NoAnswer } from '@clay/provider';
-import { newLockInfo, serializeState, StateLocked } from '@clay/state';
+import { newLockInfo, serializeState, StateLocked, StoreBackend } from '@clay/state';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { S3StateServer } from '../../../tests/s3StateServer';
@@ -128,6 +128,30 @@ describe('a state kept in S3', () => {
       `PutObject s3://bucket/env/state.json at ${server.url}/ answered 403 InvalidAccessKeyId`
     );
     await expect(backendOn().writeIfAbsent({ ...emptyState(), lineage: 'lineage' })).rejects.toThrow('answered 403 InvalidAccessKeyId');
+  });
+
+  it.each([
+    [
+      'GET',
+      'GetObject',
+      's3:GetObject there, and s3:ListBucket on bucket "bucket", since without it S3 denies a read of an object that does not exist yet',
+      (backend: StoreBackend) => backend.read(),
+    ],
+    ['PUT', 'PutObject', 's3:PutObject there', (backend: StoreBackend) => backend.write(stateWith(1))],
+  ])('names the permission a %s that S3 denies needs', async (method, operation, needs, ask) => {
+    server.override(`${method} /bucket/env/state.json`, { status: 403, code: 'AccessDenied' });
+
+    await expect(ask(backendOn())).rejects.toThrow(
+      new Error(`${operation} s3://bucket/env/state.json at ${server.url}/ answered 403 AccessDenied: AccessDenied from the test server; Clay needs ${needs}`)
+    );
+  });
+
+  it('names no permission where S3 refuses for another reason', async () => {
+    server.override('GET /bucket/env/state.json', { status: 403, code: 'ExpiredToken' });
+
+    await expect(backendOn().read()).rejects.toThrow(
+      new Error(`GetObject s3://bucket/env/state.json at ${server.url}/ answered 403 ExpiredToken: ExpiredToken from the test server`)
+    );
   });
 
   it('names a bucket the server does not have', async () => {
@@ -558,7 +582,7 @@ describe('a state kept in S3', () => {
       server.override(`GET /bucket/${DEV}.lock`, { status: 403, code: 'AccessDenied' });
 
       await expect(named().lock(info)).rejects.toThrow(
-        `Workspace "dev" does not exist. The lock could not be released: GetObject s3://bucket/${DEV}.lock at ${server.url}/ answered 403 AccessDenied: AccessDenied from the test server. If it is still held, run clay force-unlock ${info.id} with CLAY_WORKSPACE=dev`
+        `Workspace "dev" does not exist. The lock could not be released: GetObject s3://bucket/${DEV}.lock at ${server.url}/ answered 403 AccessDenied: AccessDenied from the test server; Clay needs s3:GetObject there, and s3:ListBucket on bucket "bucket", since without it S3 denies a read of an object that does not exist yet. If it is still held, run clay force-unlock ${info.id} with CLAY_WORKSPACE=dev`
       );
       expect(JSON.parse(server.text(`bucket/${DEV}.lock`)!)).toEqual(info);
     });
@@ -594,7 +618,9 @@ describe('a state kept in S3', () => {
     it('says what S3 answered to a removal it refused', async () => {
       server.override(`DELETE /bucket/${DEV}`, { status: 403, code: 'AccessDenied' });
 
-      await expect(named().remove()).rejects.toThrow(`DeleteObject s3://bucket/${DEV} at ${server.url}/ answered 403 AccessDenied`);
+      await expect(named().remove()).rejects.toThrow(
+        new Error(`DeleteObject s3://bucket/${DEV} at ${server.url}/ answered 403 AccessDenied: AccessDenied from the test server; Clay needs s3:DeleteObject there`)
+      );
     });
 
     it('takes the longest key whose lock fits', async () => {

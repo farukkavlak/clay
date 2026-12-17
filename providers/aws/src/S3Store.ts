@@ -194,8 +194,18 @@ export class S3Store implements TextStore {
 
   private unexpected(operation: string, key: string, refused: S3ServiceException): Error {
     const { name, message, $metadata } = refused;
-    return new Error(`${operation} ${this.place(key)} answered ${$metadata.httpStatusCode ?? 'with no status'} ${name}${triedOf($metadata.attempts)}: ${message}`, {
+    const needs = name === 'AccessDenied' ? `; Clay needs ${this.permissionFor(operation)}` : '';
+    return new Error(`${operation} ${this.place(key)} answered ${$metadata.httpStatusCode ?? 'with no status'} ${name}${triedOf($metadata.attempts)}: ${message}${needs}`, {
       cause: refused,
     });
+  }
+
+  /** IAM names each permission Clay needs on an object after its operation. */
+  private permissionFor(operation: string): string {
+    const own = `s3:${operation} there`;
+
+    return operation === 'GetObject'
+      ? `${own}, and s3:ListBucket on bucket "${this.settings.bucket}", since without it S3 denies a read of an object that does not exist yet`
+      : own;
   }
 }
