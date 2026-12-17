@@ -35,6 +35,8 @@ program.addCommand(createWorkspaceCommand());
 function ourWay(command: Command): void {
   command.configureOutput({ outputError: (text, write) => write(printable(text)) });
   command.exitOverride();
+  // Commander ignores a word too many by default, so `clay destroy local_file.a` would destroy everything.
+  command.allowExcessArguments(false);
   for (const subcommand of command.commands) ourWay(subcommand);
 }
 

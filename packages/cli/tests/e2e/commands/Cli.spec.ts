@@ -54,6 +54,42 @@ describe('the clay command', () => {
     expect(await fs.readdir(dir)).toEqual([]);
   });
 
+  it('refuses to destroy anything where destroy is given an address, which it does not take', async () => {
+    await run('node', [clay, 'init'], { cwd: dir });
+    await run('node', [clay, 'apply', '--yes'], { cwd: dir });
+
+    const { code, stderr } = await failed(`node ${clay} destroy local_file.a --yes`);
+
+    expect(code).toBe(1);
+    expect(stderr).toBe("error: too many arguments for 'destroy'. Expected 0 arguments but got 1.\n");
+    expect(await fs.readFile(path.join(dir, 'a.txt'), 'utf8')).toBe('hi');
+  });
+
+  it.each([
+    ['init x', 0, 1],
+    ['plan x', 0, 1],
+    ['apply x y', 1, 2],
+    ['validate x', 0, 1],
+    ['output x', 0, 1],
+    ['force-unlock x y', 1, 2],
+    ['state list x', 0, 1],
+    ['state pull x', 0, 1],
+    ['state show x y', 1, 2],
+    ['state rm x y', 1, 2],
+    ['state mv x y z', 2, 3],
+    ['workspace list x', 0, 1],
+    ['workspace show x', 0, 1],
+    ['workspace new x y', 1, 2],
+    ['workspace select x y', 1, 2],
+    ['workspace delete x y', 1, 2],
+  ])('refuses a word too many: %s', async (command, takes, given) => {
+    const { code, stderr } = await failed(`node ${clay} ${command}`);
+
+    expect(code).toBe(1);
+    expect(stderr).toMatch(new RegExp(String.raw`^error: too many arguments for '[\w-]+'\. Expected ${takes} arguments? but got ${given}\.\n$`));
+    expect(await fs.readdir(dir)).toEqual(['main.clay']);
+  });
+
   it('exits 1 and applies nothing when the answer is not yes', async () => {
     const { code, stderr } = await failed(`echo no | node ${clay} apply`);
 

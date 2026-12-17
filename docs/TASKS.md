@@ -1461,9 +1461,9 @@ and one with an `alias` a second instance.
       into a plain object, where that name sets a prototype instead of a key, so the plan
       never held it and the apply refused it. Both collect them in a map now, as a module's
       outputs already were
-- [ ] A word after a command that takes none is ignored: `clay output nope` prints every
-      output and exits 0, and so do `validate`, `plan`, `init` and `state list` with one.
-      Commander takes extra arguments unless told not to
+- [x] A word after a command that takes none was ignored: `clay output nope` printed every
+      output and exited 0, and `clay destroy local_file.a --yes` destroyed every object in
+      state. Every command now refuses a word it does not take
 - [ ] Error messages are written three ways: the parser's `Expect '}' after block body.`,
       `Module "m" is missing a valid "source" attribute.` beside `module "m" has source ...`,
       and engine wording that reaches the user,
