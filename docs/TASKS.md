@@ -1611,7 +1611,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       `errorOf` are copied word for word into 19, 12 and 7 specs
 - [x] Each package's coverage counts what its tests import from other packages, so
       a package's own figure is low for code the e2e tests cover. CI holds no threshold
-- [ ] Old test titles read `should ...` beside the plain sentences of the rest
+- [x] Old test titles read `should ...` beside the plain sentences of the rest
 - [x] Ten e2e files each write their own `refusal`, which runs the CLI and returns what
       it printed to stderr. It belongs in `helpers.ts` beside `clayOutput`
 

@@ -59,7 +59,7 @@ describe('LocalProvider', () => {
   };
 
   describe('Validation', () => {
-    it('should validate local_file with path and content', async () => {
+    it('validates local_file with path and content', async () => {
       await expect(
         provider.validate('local_file', {
           path: '/tmp/test.txt',
@@ -69,7 +69,7 @@ describe('LocalProvider', () => {
     });
 
     // The engine already checked names and types, so only rules a schema cannot express are left.
-    it('should throw if path is empty', async () => {
+    it('throws if path is empty', async () => {
       await expect(provider.validate('local_file', { path: '', content: 'Hello' })).rejects.toThrow(new kit.Refusal('local_file "path" must not be empty'));
     });
 
@@ -96,7 +96,7 @@ describe('LocalProvider', () => {
       await expect(provider.validate('local_file', { path: 'a.bin', content_base64: UNKNOWN })).resolves.toBeUndefined();
     });
 
-    it('should accept empty content and write an empty file', async () => {
+    it('accepts empty content and writes an empty file', async () => {
       const filePath = path.join(tmpDir, 'empty.txt');
       await expect(provider.validate('local_file', { path: filePath, content: '' })).resolves.not.toThrow();
 
@@ -107,7 +107,7 @@ describe('LocalProvider', () => {
   });
 
   describe('CREATE', () => {
-    it('should create a file with content', async () => {
+    it('creates a file with content', async () => {
       const filePath = path.join(tmpDir, 'test.txt');
       const content = 'Hello World';
 
@@ -130,7 +130,7 @@ describe('LocalProvider', () => {
       expect(await fs.readFile(filePath)).toEqual(Buffer.from([0x61, 0xff]));
     });
 
-    it('should create parent directories if they do not exist', async () => {
+    it('creates parent directories if they do not exist', async () => {
       const filePath = path.join(tmpDir, 'nested', 'dir', 'test.txt');
       const content = 'Nested file';
 
@@ -143,7 +143,7 @@ describe('LocalProvider', () => {
       expect(fileContent).toBe(content);
     });
 
-    it('should throw for unsupported resource type', async () => {
+    it('throws for unsupported resource type', async () => {
       await expect(
         create('unknown_type', {
           path: '/tmp/test.txt',
@@ -154,7 +154,7 @@ describe('LocalProvider', () => {
   });
 
   describe('UPDATE', () => {
-    it('should update file content', async () => {
+    it('updates file content', async () => {
       const filePath = path.join(tmpDir, 'test.txt');
 
       await fs.writeFile(filePath, 'Original content', 'utf8');
@@ -176,7 +176,7 @@ describe('LocalProvider', () => {
       expect(await fs.readFile(filePath)).toEqual(Buffer.from([0x61, 0xff]));
     });
 
-    it('should throw for unsupported resource type', async () => {
+    it('throws for unsupported resource type', async () => {
       await expect(provider.update('unknown_type', { prior: { id: '/tmp/test.txt' }, config: { content: 'Hello' }, planned: { content: 'Hello' } })).rejects.toThrow(
         'Unsupported resource type'
       );
@@ -184,7 +184,7 @@ describe('LocalProvider', () => {
   });
 
   describe('DELETE', () => {
-    it('should delete a file', async () => {
+    it('deletes a file', async () => {
       const filePath = path.join(tmpDir, 'test.txt');
 
       await fs.writeFile(filePath, 'Content', 'utf8');
@@ -625,7 +625,7 @@ describe('LocalProvider', () => {
   });
 
   describe('random_string', () => {
-    it('should validate length', async () => {
+    it('validates length', async () => {
       await expect(provider.validate('random_string', { length: ExactNumber.parse('10') })).resolves.not.toThrow();
       await expect(provider.validate('random_string', {})).rejects.toThrow();
       await expect(provider.validate('random_string', { length: ExactNumber.parse('0') })).rejects.toThrow();
@@ -649,13 +649,13 @@ describe('LocalProvider', () => {
       await expect(provider.validate('random_string', { length })).rejects.toThrow(message);
     });
 
-    it('should create a random string of specified length', async () => {
+    it('creates a random string of specified length', async () => {
       const { id } = await create('random_string', { length: ExactNumber.parse('16') });
       expect(typeof id).toBe('string');
       expect(id).toHaveLength(16);
     });
 
-    it('should create a random string with special characters', async () => {
+    it('creates a random string with special characters', async () => {
       const { id } = await create('random_string', { length: ExactNumber.parse('50'), special: true });
       expect(id).toHaveLength(50);
       const specialChars = '!@#$%^&*()_+-=[]{}|;:,.<>?';
@@ -677,16 +677,16 @@ describe('LocalProvider', () => {
   });
 
   describe('null_resource', () => {
-    it('should validate anything', async () => {
+    it('validates anything', async () => {
       await expect(provider.validate('null_resource', { any: 'thing' })).resolves.not.toThrow();
     });
 
-    it('should create and return a UUID', async () => {
+    it('creates and returns a UUID', async () => {
       const { id } = await create('null_resource', {});
       expect(id).toMatch(/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i);
     });
 
-    it('should not delete (no-op)', async () => {
+    it('does not delete (no-op)', async () => {
       await expect(provider.delete('null_resource', { id: 'any-id' })).resolves.not.toThrow();
     });
 
@@ -705,12 +705,12 @@ describe('LocalProvider', () => {
   });
 
   describe('command_exec', () => {
-    it('should validate command', async () => {
+    it('validates command', async () => {
       await expect(provider.validate('command_exec', { command: 'echo hello' })).resolves.not.toThrow();
       await expect(provider.validate('command_exec', { command: '' })).rejects.toThrow(new kit.Refusal('command_exec "command" must not be empty'));
     });
 
-    it('should execute a command', async () => {
+    it('executes a command', async () => {
       const attributes = await create('command_exec', { command: 'echo hello world' });
       expect(attributes.stdout).toBe('hello world\n');
     });
@@ -729,7 +729,7 @@ describe('LocalProvider', () => {
       expect([inRoot.stdout, inSub.stdout]).toEqual([`${real}\n`, `${path.join(real, 'sub')}\n`]);
     });
 
-    it('should execute a command with cwd', async () => {
+    it('executes a command with cwd', async () => {
       const attributes = await create('command_exec', { command: 'pwd', cwd: tmpDir });
       expect(await fs.realpath(String(attributes.stdout).trim())).toBe(await fs.realpath(tmpDir));
     });
@@ -780,7 +780,7 @@ describe('LocalProvider', () => {
       await expect(create('command_exec', { command: 'yes | head -c 3000000' })).rejects.toThrow(new kit.Refusal('stdout maxBuffer length exceeded'));
     });
 
-    it('should not delete (no-op)', async () => {
+    it('does not delete (no-op)', async () => {
       await expect(provider.delete('command_exec', { id: 'any-id' })).resolves.not.toThrow();
     });
   });
@@ -967,11 +967,11 @@ describe('LocalProvider', () => {
   });
 
   describe('delete (generic)', () => {
-    it('should not throw when deleting non-file resources', async () => {
+    it('does not throw when deleting non-file resources', async () => {
       await expect(provider.delete('random_string', { id: 'some-random-id' })).resolves.not.toThrow();
     });
 
-    it('should throw for unknown types', async () => {
+    it('throws for unknown types', async () => {
       await expect(provider.delete('unknown_type', { id: 'id' })).rejects.toThrow('Unsupported resource type');
     });
   });
@@ -1004,14 +1004,14 @@ describe('LocalProvider', () => {
       });
     });
 
-    it('should return schema for null_resource', async () => {
+    it('returns schema for null_resource', async () => {
       expect(await provider.getSchema('null_resource')).toEqual({
         id: { type: types.string, computed: true, kept: true },
         triggers: { type: types.map(types.dynamic), required: false, forceNew: true },
       });
     });
 
-    it('should throw for unknown types', async () => {
+    it('throws for unknown types', async () => {
       await expect(provider.getSchema('unknown_type')).rejects.toThrow('Unsupported resource type');
     });
   });
