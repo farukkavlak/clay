@@ -365,6 +365,22 @@ describe('a set attribute', () => {
     expect(lines.slice(at, at + 4)).toEqual(['      members:', '        - "b"', '        + (known after apply)', '        (1 unchanged)']);
   });
 
+  it('shows a set it had none of whole, and a list whole, having no members to compare', async () => {
+    await apply('resource "pool" "p" { order = ["a", "b"] }');
+
+    const lines = await shown('resource "pool" "p" {\n  members = ["a"]\n  order = ["b", "a"]\n}');
+
+    expect(lines).toEqual(expect.arrayContaining(['      members: (none) -> ["a"]', '      order: ["a","b"] -> ["b","a"]']));
+  });
+
+  it('shows a set not known yet whole, having no members to compare', async () => {
+    await apply(pool('["a"]'));
+
+    const lines = await shown(`resource "random_string" "r" { length = 4 }\n${pool('random_string.r.result == "" ? [] : ["a"]')}`);
+
+    expect(lines).toContain('      members: ["a"] -> (known after apply)');
+  });
+
   it('shows the members changed outside Clay, removed first', async () => {
     await apply(pool('["a", "b"]'));
 
