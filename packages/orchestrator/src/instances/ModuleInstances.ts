@@ -10,7 +10,7 @@ import { Value } from '../values/Value';
 export type ReadIn = <T>(value: AttributeValue, parse: (value: Value) => T, caller: ModuleAddress) => T | undefined;
 
 /** The keys of a call whose count or for_each only an apply knows: it makes no instance, and its keys stay unset. */
-export const LATER = 'later';
+const LATER = 'later';
 
 function indexesOrLater(count: number | undefined): InstanceKey[] | typeof LATER {
   return count === undefined ? LATER : indexesOf(count);
@@ -31,7 +31,7 @@ export class ModuleInstances {
   }
 
   /** `keysIn` returns undefined for a call with neither count nor for_each. */
-  expand(caller: ModuleAddress, name: string, keysIn: (instance: ModuleAddress) => InstanceKey[] | typeof LATER | undefined): void {
+  private expand(caller: ModuleAddress, name: string, keysIn: (instance: ModuleAddress) => InstanceKey[] | typeof LATER | undefined): void {
     const made = this.of(caller).flatMap((instance) => {
       const keys = keysIn(instance);
       if (keys === undefined) return [instance.child(name)];

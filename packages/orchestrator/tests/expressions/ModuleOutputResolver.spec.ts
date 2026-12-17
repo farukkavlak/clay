@@ -9,6 +9,7 @@ import { ScopeManager } from '../../src/config/ScopeManager';
 import { Versions } from '../../src/values/Versions';
 import { Value, valueOf } from '../../src/values/Value';
 import { steps } from '../ast';
+import { runCall } from '../calls';
 
 const record = (url: string, port: unknown) => ({ url, port });
 
@@ -22,9 +23,9 @@ const counted = (caller = root) => {
   const scopes = new ScopeManager(writes);
   const calls = new ModuleInstances();
   const parent = caller.withoutKeys();
-  if (!caller.isRoot()) calls.expand(root, 'app', () => [1]);
+  if (!caller.isRoot()) runCall(calls, root, 'app', { count: 2 });
   calls.declare(parent.child('web'), 'count');
-  calls.expand(parent, 'web', () => [0, 1]);
+  runCall(calls, parent, 'web', { count: 2 });
   scopes.declareOutputs(parent.child('web').toString(), new Map([['url', types.string]]), new Map());
   const write = (key: number, url: string) => scopes.setOutput(caller.child('web', key), 'url', valueOf(types.string, url));
   write(0, 'zero');
@@ -118,8 +119,8 @@ describe('ModuleOutputResolver', () => {
     scopes.declareOutputs('module.db', outputs, new Map());
     calls.declare(root.child('web'), 'count');
     calls.declare(root.child('db'), 'for_each');
-    calls.expand(root, 'web', () => [0, 1]);
-    calls.expand(root, 'db', () => ['eu', 'us']);
+    runCall(calls, root, 'web', { count: 2 });
+    runCall(calls, root, 'db', { forEach: ['eu', 'us'] });
     site(root.child('app'), 'app-url', number('80'));
     site(root.child('web', 0), 'web-0', number('80'));
     site(root.child('web', 1), 'web-1', valueOf(types.string, '8080'));
@@ -175,7 +176,7 @@ describe('ModuleOutputResolver', () => {
       const { calls, read } = counted();
       read();
 
-      calls.expand(root, 'web', () => [0]);
+      runCall(calls, root, 'web', { count: 1 });
 
       expect(read().data).toEqual([{ url: 'zero' }]);
     });

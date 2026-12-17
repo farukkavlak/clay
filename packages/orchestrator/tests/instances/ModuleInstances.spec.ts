@@ -5,8 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { ModuleInstances, ReadIn } from '../../src/instances/ModuleInstances';
 import { valueOf } from '../../src/values/Value';
 import { str } from '../ast';
-
-const none = (): undefined => {};
+import { runCall } from '../calls';
 
 const read: ReadIn = (_, parse) => parse(valueOf(types.object({ b: types.string, a: types.string }), { b: 'two', a: 'one' }));
 
@@ -22,8 +21,8 @@ describe('ModuleInstances', () => {
   it('makes the instance of a module in a module under the instance of the module that calls it', () => {
     const modules = new ModuleInstances();
 
-    modules.expand(ModuleAddress.root, 'a', none);
-    modules.expand(ModuleAddress.root.child('a'), 'b', none);
+    runCall(modules, ModuleAddress.root, 'a');
+    runCall(modules, ModuleAddress.root.child('a'), 'b');
 
     expect(modules.of(ModuleAddress.root.child('a').child('b'))).toEqual([ModuleAddress.root.child('a').child('b')]);
   });
@@ -32,8 +31,8 @@ describe('ModuleInstances', () => {
     const modules = new ModuleInstances();
     const a = ModuleAddress.root.child('a');
 
-    modules.expand(ModuleAddress.root, 'a', () => [0, 1]);
-    modules.expand(a, 'b', (caller) => (caller.path[0].key === 0 ? [0] : [0, 1]));
+    runCall(modules, ModuleAddress.root, 'a', { count: 2 });
+    runCall(modules, a, 'b', { count: (caller) => (caller.path[0].key === 0 ? 1 : 2) });
 
     expect(modules.of(a.child('b')).map(String)).toEqual(['module.a[0].module.b[0]', 'module.a[1].module.b[0]', 'module.a[1].module.b[1]']);
     expect(modules.keysOf(ModuleAddress.root.child('a', 1).child('b'))).toEqual([0, 1]);
