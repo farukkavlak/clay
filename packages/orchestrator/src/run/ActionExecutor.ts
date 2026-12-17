@@ -92,7 +92,7 @@ export interface Running {
   destroyed?: Resource;
   /**
    * The block it is made from: what it gives is resolved again for a create, an update or a replace, and its provisioners run in order
-   * on the object a create makes, or are kept to run before it is destroyed.
+   * on the object a create makes, or are kept to run before it is destroyed. A delete has it only where it is still written.
    */
   resource?: ResourceBlock;
   print?: ProvisionerPrint;

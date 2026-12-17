@@ -2,7 +2,7 @@ import { Address, DestroyProvisioner, Resource, State } from '@clay/core';
 import { ProvisionerBlock, ResourceBlock, spell } from '@clay/parser';
 
 import { ReferenceResolver } from '../expressions/ReferenceResolver';
-import { tryAt } from '../place';
+import { tryAt, withPlace } from '../place';
 import { keptFor, ProvisionerConfig, ProvisionerFailed, Provisioning } from '../providers/Provisioning';
 
 /** Where each line a provisioner prints goes, with the provisioner's type. */
@@ -54,7 +54,7 @@ export class ProvisionerRunner {
           continue;
         }
         taint(currentState, on.address);
-        throw error;
+        throw withPlace(error, provisioner.position, on.declaration, on.address);
       }
   }
 

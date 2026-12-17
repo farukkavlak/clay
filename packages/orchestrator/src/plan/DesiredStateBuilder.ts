@@ -199,7 +199,7 @@ export class DesiredStateBuilder {
     const address = new Address(module, block.resourceType, block.name);
     const blocks = resourceDependencies(graph, key);
     // First, so an import goes where the object the state held is gone.
-    await this.refresh?.block(address, state);
+    await this.refreshBlock(address, block, state);
     this.needImports(address, state);
 
     const planned = await inOrder(
@@ -207,6 +207,14 @@ export class DesiredStateBuilder {
     );
 
     return planned.flat();
+  }
+
+  private async refreshBlock(address: Address, block: ResourceBlock, state: State): Promise<void> {
+    try {
+      await this.refresh?.block(address, state);
+    } catch (error) {
+      throw withPlace(error, block.position, spell(block), address);
+    }
   }
 
   private async planBlock(address: Address, block: ResourceBlock, alias: string | undefined, dependencies: string[], state: State): Promise<ConfiguredResource[]> {

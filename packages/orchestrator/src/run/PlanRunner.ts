@@ -1,5 +1,6 @@
 import { Address, Resource, State } from '@clay/core';
 import { Graph } from '@clay/graph';
+import { ResourceBlock, spell } from '@clay/parser';
 import { changesState, PlanAction } from '@clay/planner';
 import { moveResources, StateManager } from '@clay/state';
 
@@ -7,7 +8,8 @@ import { asError } from './asError';
 import { GraphNode } from '../graph/nodes';
 import { Instances } from '../instances/Instances';
 import { blockKey } from '../keys';
-import { ApplyNode, applyGraph } from '../plan/applyGraph';
+import { withPlace } from '../place';
+import { ApplyNode, applyGraph, DestroyNode } from '../plan/applyGraph';
 import { checkMovedFrom, copyResources, movesIn, plannedMoves } from '../plan/moves';
 import { checkImportedFrom, importsIn } from '../plan/imports';
 import { ActionExecutor, Running } from './ActionExecutor';
@@ -34,6 +36,12 @@ function holdOutputs(state: State, { resolved, declared }: Applying): void {
 
 /** Held until nothing else runs, so a reader that stops at a failure cannot cut an action short. */
 const isFailure = (event: RunEvent) => event.type === 'failed';
+
+/** Shown at the action's block, unless it has a place of its own; an object whose block is gone has none. */
+function placedAt(block: ResourceBlock | undefined, action: PlanAction, error: unknown): Error {
+  const read = asError(error);
+  return block ? withPlace(read, block.position, spell(block), Address.of(action)) : read;
+}
 
 /** State is written whole before the first action and after the last; each action in between records its own address, so a killed run loses nothing done before it. */
 export class PlanRunner {
@@ -136,7 +144,7 @@ export class PlanRunner {
     destroyed: Map<string, Resource>
   ): AsyncGenerator<RunEvent, Step<RunEvent>[] | false> {
     if (node.kind === 'wait') return [];
-    if (node.kind === 'destroy') return [() => this.destroyApart(node.action, state, signal, destroyed)];
+    if (node.kind === 'destroy') return [() => this.destroyApart(node, state, signal, destroyed)];
     if (signal?.aborted && node.kind === 'data') return false;
 
     const actions = yield* this.visitor.visit(key, node, applying, state);
@@ -150,12 +158,12 @@ export class PlanRunner {
   }
 
   /** A delete, reported as any action, or a replace's object, which the replace's block makes again. */
-  private destroyApart(action: PlanAction, state: State, signal: AbortSignal | undefined, destroyed: Map<string, Resource>): AsyncGenerator<RunEvent, boolean> {
-    if (action.type === 'DELETE') return this.step(action, state, signal);
+  private destroyApart({ action, block }: DestroyNode, state: State, signal: AbortSignal | undefined, destroyed: Map<string, Resource>): AsyncGenerator<RunEvent, boolean> {
+    if (action.type === 'DELETE') return this.step(action, state, signal, { resource: block });
 
     const key = Address.of(action).toString();
     destroyed.set(key, state.resources[key]);
-    return this.destroyFirst(action, state, signal);
+    return this.destroyFirst(action, block, state, signal);
   }
 
   private async *step(action: PlanAction, state: State, signal?: AbortSignal, running: Running = {}): AsyncGenerator<RunEvent, boolean> {
@@ -169,7 +177,7 @@ export class PlanRunner {
     const before = Object.hasOwn(state.resources, key) ? state.resources[key] : undefined;
     // A create that fails after it made its object puts that one in place of the old.
     const lost = () => before !== undefined && !action.createBeforeDestroy && state.resources[key] !== before;
-    if (!(yield* this.attempt(action, state, (print) => this.executor.execute(action, state, { ...running, print }), lost))) return false;
+    if (!(yield* this.attempt(action, running.resource, state, (print) => this.executor.execute(action, state, { ...running, print }), lost))) return false;
 
     await this.stateManager.record(state, key);
     if (quiet) return true;
@@ -179,9 +187,9 @@ export class PlanRunner {
   }
 
   /** Reported as it happens: the run may stop before the replace makes its new object. */
-  private async *destroyFirst(action: PlanAction, state: State, signal?: AbortSignal): AsyncGenerator<RunEvent, boolean> {
+  private async *destroyFirst(action: PlanAction, block: ResourceBlock | undefined, state: State, signal?: AbortSignal): AsyncGenerator<RunEvent, boolean> {
     if (signal?.aborted) return false;
-    if (!(yield* this.attempt(action, state, (print) => this.executor.destroy(action, state, print)))) return false;
+    if (!(yield* this.attempt(action, block, state, (print) => this.executor.destroy(action, state, print)))) return false;
 
     await this.stateManager.record(state, Address.of(action).toString());
     yield { type: 'destroyed', action };
@@ -189,14 +197,20 @@ export class PlanRunner {
   }
 
   /** `lost` says whether the failed change destroyed the object, as a replace does before its create. What a provisioner prints is given as it comes. */
-  private async *attempt(action: PlanAction, state: State, change: (print: ProvisionerPrint) => Promise<void>, lost = () => false): AsyncGenerator<RunEvent, boolean> {
+  private async *attempt(
+    action: PlanAction,
+    block: ResourceBlock | undefined,
+    state: State,
+    change: (print: ProvisionerPrint) => Promise<void>,
+    lost = () => false
+  ): AsyncGenerator<RunEvent, boolean> {
     try {
       yield* streamed<RunEvent, void>((emit) => change((provisioner, line) => emit({ type: 'printed', action, provisioner, line })));
       return true;
     } catch (error) {
       const stateError = await this.saveAfterFailure(state, Address.of(action).toString());
       if (lost()) yield { type: 'destroyed', action };
-      yield { type: 'failed', action, error: asError(error), stateError };
+      yield { type: 'failed', action, error: placedAt(block, action, error), stateError };
       return false;
     }
   }

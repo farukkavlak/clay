@@ -124,7 +124,8 @@ describe('a plan that reads each resource back', () => {
 
     await expect(newOrchestrator().plan(config)).rejects.toMatchObject({
       message: expect.stringMatching(/^local_file\.a: EISDIR/) as string,
-      cause: { name: 'Refusal', cause: { code: 'EISDIR' } },
+      block: 'resource "local_file" "a"',
+      cause: { cause: { name: 'Refusal', cause: { code: 'EISDIR' } } },
     });
   });
 

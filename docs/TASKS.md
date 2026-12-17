@@ -1431,6 +1431,11 @@ and one with an `alias` a second instance.
       the keys of an object. A body that takes a fixed few words, as `lifecycle` or
       `variable`, names all of them instead. A map's keys are its data, and a sensitive
       value's are hidden, so neither is named
+- [x] A provider that failed to create, change, destroy or read an object was shown by the
+      object's address alone, with no file or line, and so was a provisioner that failed.
+      Each now shows its block, and a provisioner its own line. An object whose block is
+      gone still shows its address alone, and so does every object in a `clay destroy`,
+      which works out no resource block so that a broken one cannot stop it
 - [ ] Provider errors carry what to do next, not only what went wrong
 - [x] A module output that does not exist is reported two ways. Read from a resource,
       the graph says `module "m" has no output "x"`. Read from a data source, which

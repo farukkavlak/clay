@@ -1,6 +1,6 @@
 import { Address, covers, DataAddress, State } from '@clay/core';
 import { Graph } from '@clay/graph';
-import { spell } from '@clay/parser';
+import { ResourceBlock, spell } from '@clay/parser';
 import { PlanAction } from '@clay/planner';
 
 import { GraphNode, resourceDependencies, spellNode } from '../graph/nodes';
@@ -14,6 +14,8 @@ import { Queue } from '../Queue';
 export interface DestroyNode {
   kind: 'destroy';
   action: PlanAction;
+  /** Where the configuration still holds it, so a failure is shown there. */
+  block?: ResourceBlock;
 }
 
 /** Between the readers of a dependency and the objects it covers, so n readers of n objects take 2n edges, not n². */
@@ -187,8 +189,15 @@ function readersOf(readers: Readers, address: Address): string[] {
   return [...found];
 }
 
+function blockOf(graph: Graph<ApplyNode>, action: PlanAction): ResourceBlock | undefined {
+  const key = blockKey(Address.of(action));
+  const node = graph.hasNode(key) ? graph.getNode(key) : undefined;
+
+  return node?.kind === 'resource' ? node.block : undefined;
+}
+
 function addDestroy(graph: Graph<ApplyNode>, key: string, { action, madeBy }: Going, providers: string[]): void {
-  graph.addNode(destroyKey(key), { kind: 'destroy', action });
+  graph.addNode(destroyKey(key), { kind: 'destroy', action, block: blockOf(graph, action) });
   for (const provider of providers) graph.addEdge(provider, destroyKey(key));
   if (isPlainReplace(action)) graph.addEdge(destroyKey(key), blockKey(Address.of(action)));
   if (madeBy) graph.addEdge(madeBy, destroyKey(key));
