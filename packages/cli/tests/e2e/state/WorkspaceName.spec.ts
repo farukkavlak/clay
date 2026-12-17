@@ -44,7 +44,7 @@ describe('clay.workspace', () => {
     await succeeds('apply', '--yes');
 
     expect(await textOf('default.txt')).toBe('default');
-    expect(await succeeds('output', 'name')).toContain('name = "default"');
+    expect(await succeeds('output')).toContain('name = "default"');
   });
 
   it('is the selected workspace, in each state apart', async () => {
@@ -55,7 +55,7 @@ describe('clay.workspace', () => {
 
     expect(await textOf('dev.txt')).toBe('dev');
     expect(await textOf('default.txt')).toBe('default');
-    expect(await succeeds('output', 'name')).toContain('name = "dev"');
+    expect(await succeeds('output')).toContain('name = "dev"');
   });
 
   it('is the one CLAY_WORKSPACE names, over the selected one', async () => {
@@ -76,7 +76,7 @@ describe('clay.workspace', () => {
 
     await succeeds('apply', '--yes');
 
-    expect(await succeeds('output', 'name')).toContain('name = "dev"');
+    expect(await succeeds('output')).toContain('name = "dev"');
   });
 
   it('decides a count at plan', async () => {
@@ -95,7 +95,7 @@ describe('clay.workspace', () => {
     await succeeds('apply', 'p.json');
 
     expect(await textOf('dev.txt')).toBe('dev');
-    expect(await succeeds('output', 'name')).toContain('name = "dev"');
+    expect(await succeeds('output')).toContain('name = "dev"');
   });
 
   it('is not known to validate, which needs no workspace to exist', async () => {
