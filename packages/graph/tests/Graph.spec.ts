@@ -20,7 +20,7 @@ const graphOf = (nodes: string, edges: string[] = []) => {
 const isP = (id: string) => id.startsWith('p');
 
 describe('Graph', () => {
-  it('should add nodes', () => {
+  it('adds nodes', () => {
     const graph = new Graph<string>();
     graph.addNode('A', 'Data A');
     expect(graph.getNode('A')).toBe('Data A');
@@ -38,13 +38,13 @@ describe('Graph', () => {
     expect(graph.getNode('A')).toBeNull();
   });
 
-  it('should throw when adding duplicate node', () => {
+  it('throws when adding duplicate node', () => {
     const graph = new Graph<string>();
     graph.addNode('A', 'val');
     expect(() => graph.addNode('A', 'val2')).toThrow(/exists/);
   });
 
-  it('should sort nodes topologically (simple)', () => {
+  it('sorts nodes topologically (simple)', () => {
     // A -> B
     const graph = new Graph<string>();
     graph.addNode('A', 'val');
@@ -54,7 +54,7 @@ describe('Graph', () => {
     expect(graph.topologicalSort()).toEqual([['A'], ['B']]);
   });
 
-  it('should sort nodes topologically (complex)', () => {
+  it('sorts nodes topologically (complex)', () => {
     // A -> B, A -> C, B -> D, C -> D
     const graph = new Graph<string>();
     graph.addNode('A', 'val');
@@ -70,7 +70,7 @@ describe('Graph', () => {
     expect(graph.topologicalSort()).toEqual([['A'], ['B', 'C'], ['D']]);
   });
 
-  it('should detect cycles', () => {
+  it('detects cycles', () => {
     // A -> B -> A
     const graph = new Graph<string>();
     graph.addNode('A', 'val');
@@ -81,7 +81,7 @@ describe('Graph', () => {
     expect(() => graph.topologicalSort()).toThrow('Dependency cycle detected: A -> B -> A');
   });
 
-  it('should point each arrow at what the node depends on', () => {
+  it('points each arrow at what the node depends on', () => {
     // A depends on B, B on C, C on A.
     const graph = new Graph<string>();
     graph.addNode('A', 'val');
@@ -220,7 +220,7 @@ describe('Graph', () => {
     });
   });
 
-  it('should list every node with its data', () => {
+  it('lists every node with its data', () => {
     const graph = new Graph<string>();
     graph.addNode('A', 'first');
     graph.addNode('B', 'second');
@@ -231,7 +231,7 @@ describe('Graph', () => {
     ]);
   });
 
-  it('should list what a node depends on', () => {
+  it('lists what a node depends on', () => {
     const graph = new Graph<string>();
     graph.addNode('A', '');
     graph.addNode('B', '');
@@ -244,7 +244,7 @@ describe('Graph', () => {
     expect(() => graph.dependenciesOf('D')).toThrow('Node D does not exist');
   });
 
-  it('should list what depends on a node', () => {
+  it('lists what depends on a node', () => {
     const graph = new Graph<string>();
     graph.addNode('A', '');
     graph.addNode('B', '');
@@ -257,7 +257,7 @@ describe('Graph', () => {
     expect(() => graph.dependentsOf('D')).toThrow('Node D does not exist');
   });
 
-  it('should detect self-reference cycle', () => {
+  it('detects self-reference cycle', () => {
     // A -> A
     const graph = new Graph<string>();
     graph.addNode('A', 'val');
@@ -266,7 +266,7 @@ describe('Graph', () => {
     expect(() => graph.topologicalSort()).toThrow(/cycle detected/);
   });
 
-  it('should detect multi-node cycle', () => {
+  it('detects multi-node cycle', () => {
     // A -> B -> C -> A
     const graph = new Graph<string>();
     graph.addNode('A', 'val');
@@ -279,7 +279,7 @@ describe('Graph', () => {
     expect(() => graph.topologicalSort()).toThrow(/cycle detected/);
   });
 
-  it('should detect cycle in complex graph', () => {
+  it('detects cycle in complex graph', () => {
     // A -> B -> D, A -> C -> D, D -> B
     const graph = new Graph<string>();
     graph.addNode('A', 'val');
@@ -295,7 +295,7 @@ describe('Graph', () => {
     expect(() => graph.topologicalSort()).toThrow(/cycle detected/);
   });
 
-  it('should sort nodes batch-wise (parallel)', () => {
+  it('sorts nodes batch-wise (parallel)', () => {
     // A -> C, B -> C, and D on its own
     const graph = new Graph<string>();
     graph.addNode('A', 'val');
@@ -333,19 +333,19 @@ describe('Graph', () => {
     expect(graph.topologicalSort()).toEqual([['A', 'B'], ['D', 'W'], ['C']]);
   });
 
-  it('should throw when adding edge from non-existent node', () => {
+  it('throws when adding edge from non-existent node', () => {
     const graph = new Graph<string>();
     graph.addNode('B', 'val');
     expect(() => graph.addEdge('A', 'B')).toThrow(/node a does not exist/i);
   });
 
-  it('should throw when adding edge to non-existent node', () => {
+  it('throws when adding edge to non-existent node', () => {
     const graph = new Graph<string>();
     graph.addNode('A', 'val');
     expect(() => graph.addEdge('A', 'Z')).toThrow(/node z does not exist/i);
   });
 
-  it('should check if node exists', () => {
+  it('checks if node exists', () => {
     const graph = new Graph<string>();
     graph.addNode('A', 'val');
     expect(graph.hasNode('A')).toBe(true);
