@@ -11,6 +11,6 @@
     }
   },
   "scripts": {
-    "test": "vitest run --coverage --config ../../vitest.config.mts"
+    "test": "vitest run --config ../../vitest.config.mts"
   }
 }

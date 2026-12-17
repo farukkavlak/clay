@@ -20,6 +20,8 @@ const packages = {
 // Tests read the other packages' source, so a stale or missing `dist` can neither pass nor fail them.
 export default defineConfig({
   test: {
+    // One figure for every package: one's tests run another's code. A CLI run in its own process is not counted.
+    coverage: { include: ['{packages,providers}/*/src/**/*.ts'] },
     // The CLI colours its output on a terminal; tests compare plain text.
     env: { NO_COLOR: '1' },
     // A test against real files takes about a second alone, and past 5 when many run in parallel under coverage.
