@@ -35,37 +35,46 @@ const counted = (caller = root) => {
   return { calls, write, read };
 };
 
-describe('ModuleOutputResolver', () => {
+/** A resolver of its own, with `module.web` called with count and `module.db` with for_each. */
+const fresh = () => {
   const versions = new Versions();
-  const scopeManager = new ScopeManager(versions);
+  const scopes = new ScopeManager(versions);
   const modules = new ModuleInstances();
   modules.declare(root.child('web'), 'count');
   modules.declare(root.child('db'), 'for_each');
-  const resolver = new ModuleOutputResolver(scopeManager, modules, versions);
+
+  return { scopes, resolver: new ModuleOutputResolver(scopes, modules, versions) };
+};
+
+describe('ModuleOutputResolver', () => {
   const context = Address.root('resource', 'main');
 
-  it('should resolve existing output in module', () => {
-    scopeManager.setOutput(root.child('app'), 'ip_address', valueOf(types.string, '10.0.0.1'));
+  it('reads an output of a module', () => {
+    const { scopes, resolver } = fresh();
+    scopes.setOutput(root.child('app'), 'ip_address', valueOf(types.string, '10.0.0.1'));
 
     expect(resolver.resolve(ref('module', 'app', 'ip_address'), context)).toEqual({ value: valueOf(types.string, '10.0.0.1'), path: [] });
   });
 
-  it('should resolve output in nested module from parent scope', () => {
-    scopeManager.setOutput(root.child('parent').child('child'), 'value', valueOf(types.number, ExactNumber.parse('42')));
+  it('reads an output of a module called from another module', () => {
+    const { scopes, resolver } = fresh();
+    scopes.setOutput(root.child('parent').child('child'), 'value', valueOf(types.number, ExactNumber.parse('42')));
 
     const nestedContext = new Address(ModuleAddress.root.child('parent'), 'resource', 'main');
     expect(resolver.resolve(ref('module', 'child', 'value'), nestedContext).value.data).toEqual(ExactNumber.parse('42'));
   });
 
   it('reads the output of the instance an index names, and gives back the steps into it', () => {
+    const { scopes, resolver } = fresh();
     const tags = valueOf(types.object({ env: types.string }), { env: 'b' });
-    scopeManager.setOutput(root.child('web', 1), 'tags', tags);
+    scopes.setOutput(root.child('web', 1), 'tags', tags);
 
     expect(resolver.resolve(ref('module', 'web', 1, 'tags', 'env'), context)).toEqual({ value: tags, path: steps('env') });
   });
 
   it('reads the output of the instance a key names', () => {
-    scopeManager.setOutput(root.child('db', 'eu'), 'url', valueOf(types.string, 'eu-url'));
+    const { scopes, resolver } = fresh();
+    scopes.setOutput(root.child('db', 'eu'), 'url', valueOf(types.string, 'eu-url'));
 
     expect(resolver.resolve(ref('module', 'db', { key: 'eu' }, 'url'), context).value.data).toBe('eu-url');
   });
@@ -79,11 +88,14 @@ describe('ModuleOutputResolver', () => {
     ['an index where the output goes', ref('module', 'web', 0, 1), 'Reference "module.web[0][1]" has an index where it needs a name'],
     ['an output that is no name', ref('module', 'app', { key: 'a b' }), 'Reference "module.app["a b"]" has "a b" where it needs a name'],
   ])('refuses %s', (_, reference, message) => {
-    expect(() => resolver.resolve(reference, context)).toThrow(message);
+    expect(() => fresh().resolver.resolve(reference, context)).toThrow(message);
   });
 
-  it('should throw if output is not found', () => {
-    expect(() => resolver.resolve(ref('module', 'missing', 'val'), context)).toThrow(/Output "val" not found/);
+  it('refuses an output the module does not give, beside one it does', () => {
+    const { scopes, resolver } = fresh();
+    scopes.setOutput(root.child('app'), 'url', valueOf(types.string, 'app-url'));
+
+    expect(() => resolver.resolve(ref('module', 'app', 'val'), context)).toThrow(/Output "val" not found/);
   });
 
   describe('a whole module', () => {

@@ -1594,7 +1594,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       with the command never run and with `cwd` ignored
 - [x] `Orchestrator.spec.ts` "should register a provider" asserts only `not.toThrow`,
       and passes with registration removed
-- [ ] `ModuleOutputResolver.spec.ts` shares one `ScopeManager` between its tests, and its
+- [x] `ModuleOutputResolver.spec.ts` shares one `ScopeManager` between its tests, and its
       "not found" test passes only because no earlier test set that key
 - [x] `ModuleLoading`, `ModuleDataFlow` and `ModuleDataSources` stub `plan` and hand-write
       the actions, `modulePath` included, so the module address they appear to test is
