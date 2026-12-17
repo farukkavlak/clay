@@ -322,6 +322,27 @@ describe('state and output against a real state file', () => {
     expect(await fs.readFile(path.join(dir, 'clay.state.json'), 'utf8')).toBe(before);
   });
 
+  it('refuses an mv to a resource the state already holds, and leaves the state as it was, unlocked', async () => {
+    await run(chained());
+    const before = await fs.readFile(path.join(dir, 'clay.state.json'), 'utf8');
+
+    await createStateCommand().parseAsync(['node', 'clay', 'mv', 'local_file.a', 'local_file.b']);
+
+    expect(process.exit).toHaveBeenCalledWith(1);
+    expect(printed.join('\n')).toContain('Destination resource already exists: local_file.b');
+    expect(await fs.readFile(path.join(dir, 'clay.state.json'), 'utf8')).toBe(before);
+    await expect(fs.access(path.join(dir, 'clay.state.json.lock'))).rejects.toThrow();
+  });
+
+  it('exits 1 when show names a resource the state does not hold', async () => {
+    await applyConfig();
+
+    await createStateCommand().parseAsync(['node', 'clay', 'show', 'local_file.missing']);
+
+    expect(process.exit).toHaveBeenCalledWith(1);
+    expect(printed.join('\n')).toContain('Resource not found: local_file.missing');
+  });
+
   it('reads what the engine wrote for output', async () => {
     await applyConfig();
 

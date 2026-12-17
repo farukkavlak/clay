@@ -122,6 +122,7 @@ describe('Ctrl-C while a command holds the lock', () => {
     ['plan', ['plan'], 'Plan: 1 to add'],
     ['apply', ['apply', '--yes'], 'Apply complete!'],
     ['state rm', ['state', 'rm', 'local_file.f'], 'Successfully removed resource.'],
+    ['state mv', ['state', 'mv', 'local_file.f', 'local_file.g'], 'Successfully moved resource.'],
   ])('%s that is done still releases it and exits 0', async (_title, args, done) => {
     await clayOutput(dir, 'init');
     if (args[0] === 'state') await clayOutput(dir, 'apply', '--yes');
