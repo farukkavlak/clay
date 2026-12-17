@@ -1491,14 +1491,14 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 
 - [ ] `ActionExecutor.executeCreate`, `executeUpdate` and `executeDelete` are public only
       because tests call them
-- [ ] `validatePlanFile` is exported although `parsePlanFile` is the way in
-- [ ] `Graph.getNode` is followed by `!` at six call sites; the graph should hand back a
+- [x] `validatePlanFile` is exported although `parsePlanFile` is the way in
+- [x] `Graph.getNode` is followed by `!` at six call sites; the graph should hand back a
       node or say it has none
 - [ ] `ModuleLoader.loadModuleTree` is `async` with nothing to await, and walks the same
       statements as `loadChildModule` does
 - [ ] The root address is spelled three ways
-- [ ] `PlanRunner` reads `?.dependencies ?? []`, which reads a missing state entry as one
-      with no dependencies
+- [ ] `applyGraph` reads `?.dependencies ?? []` in two places, which reads a missing state
+      entry as one with no dependencies
 - [ ] The CLI rebuilds the module file layout that `RecordingFiles` already snapshotted
 - [ ] A `state show` test feeds a resource with no `attributes`, which `parseState` now
       refuses to read; the branch it covers may be unreachable
@@ -1592,7 +1592,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       case, since `LocalProvider.read` returns `{}`
 - [x] The two `command_exec` "execute" tests assert only that an id came back; they pass
       with the command never run and with `cwd` ignored
-- [ ] `Orchestrator.spec.ts` "should register a provider" asserts only `not.toThrow`,
+- [x] `Orchestrator.spec.ts` "should register a provider" asserts only `not.toThrow`,
       and passes with registration removed
 - [ ] `ModuleDataSources.spec.ts` still hands one `emptyState()` to every test; its two
       siblings were fixed and it was missed. `ModuleOutputResolver.spec.ts` shares one
@@ -1608,7 +1608,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       `Apply.spec` `--yes`, both plan-file applies, the rejected plan file and the failed
       apply. The rest of each file pins what an e2e cannot see and stays
 - [ ] `ModuleLoading.spec.ts` asserts `toHaveProperty(expectedKey)` twice in a row
-- [ ] `toBeDefined()` alone pins nothing in `State.spec.ts`, `StateCommands.spec.ts`,
+- [x] `toBeDefined()` alone pins nothing in `State.spec.ts`, `StateCommands.spec.ts`,
       `DataSources.spec.ts`, `ModuleDataFlow.spec.ts`, `Planner.spec.ts` and
       `LocalProvider.spec.ts`
 - [x] 62 of the 99 e2e specs define `newOrchestrator` and register the local provider

@@ -977,11 +977,13 @@ describe('LocalProvider', () => {
   });
 
   describe('getSchema', () => {
-    it('should return schema for random_string', async () => {
-      const schema = await provider.getSchema('random_string');
-      expect(schema).toBeDefined();
-      expect(schema.length).toBeDefined();
-      expect(schema.length.forceNew).toBe(true);
+    it('replaces a random_string for another length or other characters, and keeps its result otherwise', async () => {
+      expect(await provider.getSchema('random_string')).toEqual({
+        length: { type: types.number, required: true, forceNew: true },
+        special: { type: types.bool, forceNew: true, default: false },
+        id: { type: types.string, computed: true, kept: true },
+        result: { type: types.string, computed: true, kept: true },
+      });
     });
 
     it('takes exactly one of text and base64 content for local_file, and replaces it only for another path', async () => {
@@ -993,11 +995,13 @@ describe('LocalProvider', () => {
       });
     });
 
-    it('should return schema for command_exec', async () => {
-      const schema = await provider.getSchema('command_exec');
-      expect(schema).toBeDefined();
-      expect(schema.command).toBeDefined();
-      expect(schema.command.forceNew).toBe(false);
+    it('runs a command_exec again in place for another command or cwd, and marks stdout with either', async () => {
+      expect(await provider.getSchema('command_exec')).toEqual({
+        id: { type: types.string, computed: true, kept: true },
+        command: { type: types.string, required: true, forceNew: false },
+        cwd: { type: types.string, required: false, forceNew: false },
+        stdout: { type: types.string, computed: true, sensitiveWith: ['command', 'cwd'] },
+      });
     });
 
     it('should return schema for null_resource', async () => {
