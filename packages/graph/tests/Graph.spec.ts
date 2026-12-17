@@ -51,8 +51,7 @@ describe('Graph', () => {
     graph.addNode('B', 'val');
     graph.addEdge('A', 'B');
 
-    const sorted = graph.topologicalSort();
-    expect(sorted.flat()).toEqual(['A', 'B']);
+    expect(graph.topologicalSort()).toEqual([['A'], ['B']]);
   });
 
   it('should sort nodes topologically (complex)', () => {
@@ -68,13 +67,7 @@ describe('Graph', () => {
     graph.addEdge('B', 'D');
     graph.addEdge('C', 'D');
 
-    const sorted = graph.topologicalSort();
-
-    expect(sorted).toHaveLength(3);
-    expect(sorted[0]).toEqual(['A']);
-    expect(sorted[1]).toContain('B');
-    expect(sorted[1]).toContain('C');
-    expect(sorted[2]).toEqual(['D']);
+    expect(graph.topologicalSort()).toEqual([['A'], ['B', 'C'], ['D']]);
   });
 
   it('should detect cycles', () => {

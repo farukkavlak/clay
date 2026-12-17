@@ -70,6 +70,8 @@ class MockProvider implements Provider {
   }
 }
 
+const read = (name: string) => `resource "mock_resource" "read" { name = "${name}" }`;
+
 describe('Orchestrator: Advanced Features', () => {
   let tmpDir: string;
   let orchestrator: TestEngine;
@@ -159,47 +161,35 @@ describe('Orchestrator: Advanced Features', () => {
   });
 
   describe('Resource Dependencies', () => {
-    it('should respect dependency order from resource references', async () => {
+    it('makes a resource after the one it reads, whichever is written first', async () => {
       const config = `
-        resource "mock_resource" "first" {
-          name = "first"
+        resource "mock_resource" "reader" {
+          name = "reader"
+          ref = mock_resource.read.id
         }
 
-        resource "mock_resource" "second" {
-          name = "second"
+        resource "mock_resource" "read" {
+          name = "read"
         }
       `;
 
       await apply(orchestrator, config);
 
-      const created = mockProvider.getCreatedResources();
-      expect(created.size).toBe(2);
+      const created = [...mockProvider.getCreatedResources()];
+      expect(created.map(([, inputs]) => inputs.name)).toEqual(['read', 'reader']);
+      expect(created[1][1].ref).toBe(created[0][0]);
     });
 
-    it('should handle resource with reference to another resource attribute', async () => {
-      const config1 = `
-        resource "mock_resource" "first" {
-          name = "first_resource"
-        }
-      `;
+    it('gives a new resource the value the one it reads is updated to', async () => {
+      await apply(orchestrator, read('before'));
 
-      await apply(orchestrator, config1);
+      await apply(orchestrator, `resource "mock_resource" "reader" { ref = mock_resource.read.name }\n${read('after')}`);
 
-      // The reference adds a dependency.
-      const config2 = `
-        resource "mock_resource" "first" {
-          name = "first_resource"
-        }
-
-        resource "mock_resource" "second" {
-          ref = mock_resource.first.name
-        }
-      `;
-
-      await apply(orchestrator, config2);
-
-      const created = mockProvider.getCreatedResources();
-      expect(created.size).toBe(2);
+      const created = [...mockProvider.getCreatedResources().values()];
+      expect(created.map(({ name, ref }) => [name, ref])).toEqual([
+        ['after', undefined],
+        [undefined, 'after'],
+      ]);
     });
   });
 

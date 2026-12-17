@@ -1568,7 +1568,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       transcript of someone reading the code, naming an `Orchestrator.convertAttributes`
       that does not exist. It feeds a raw array, which the resolver is never handed;
       attributes arrive as a `List` node
-- [ ] Two `Orchestrator.advanced` tests are titled for dependency order and for a
+- [x] Two `Orchestrator.advanced` tests are titled for dependency order and for a
       reference to another resource, and each asserts only that two resources were
       created; both pass with every graph edge removed
 - [x] Comments in `ModuleLoading.spec.ts` and `ModuleDataFlow.spec.ts` name
@@ -1577,7 +1577,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [ ] `describe` titles say "Phase 4" and "Phase 5", which mean nothing in the repo
 - [ ] `ApplyPlan.spec.ts` says the CLI parses on import, so its tests drive the
       orchestrator, while ten other e2e specs run the CLI
-- [ ] `Graph.spec.ts` asserts the flattened list of a simple sort, `sorted.flat()`, where
+- [x] `Graph.spec.ts` asserts the flattened list of a simple sort, `sorted.flat()`, where
       the layers are deterministic and should be asserted
 - [ ] Regression tests explain what used to happen; a comment says what the test pins
 - [x] Test comments of the `// Setup`, `// Verify`, `// Mock X` kind restate the line
@@ -1585,7 +1585,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       and others
 - [x] No test puts a reference inside a list: `tags = [local_file.a.id]`. With
       `resolveList` passing a `Reference` node through unresolved, all 452 tests pass
-- [ ] No test has a delete fail. The `failed` event, the kept state entry and the
+- [x] No test has a delete fail. The `failed` event, the kept state entry and the
       released lock on that path are unpinned. A replace whose create fails after the
       delete is untested the same way
 - [x] Data sources have no end-to-end test; the only `data` block in `e2e` is an error
