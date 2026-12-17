@@ -108,7 +108,7 @@ export function createStateCommand(): Command {
 
         if (resource) {
           console.log(styleText('bold', `# ${address}${resource.tainted ? ' (tainted)' : ''}:`));
-          printAttributes(resource.resourceType, resource.name, resource.attributes || {}, resource.sensitive);
+          printAttributes(resource.resourceType, resource.name, resource.attributes, resource.sensitive);
         }
 
         for (const object of deposed) {

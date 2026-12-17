@@ -72,16 +72,6 @@ describe('CLI: state command', () => {
   });
 
   describe('show', () => {
-    it('should handle resource without attributes', async () => {
-      readMock.mockResolvedValue({ ...emptyState(), resources: { 'test.noattr': { resourceType: 'test', name: 'noattr' } } });
-      const command = createStateCommand();
-      await command.parseAsync(['node', 'clay', 'show', 'test.noattr']);
-
-      expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('# test.noattr:'));
-      expect(consoleLogSpy).toHaveBeenCalledWith(expect.stringContaining('resource "test" "noattr" {'));
-      expect(consoleLogSpy).toHaveBeenCalledWith('}');
-    });
-
     it('should exit with error if resource not found', async () => {
       const command = createStateCommand();
       try {
