@@ -1,12 +1,12 @@
-import { ChildProcess, execFile, spawn } from 'node:child_process';
+import { ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { promisify, stripVTControlCharacters } from 'node:util';
+import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clay, runIn } from '../helpers';
+import { clay, clayOutput, runIn } from '../helpers';
 
 const config = `resource "command_exec" "made" {
   command = "touch made.txt"
@@ -57,7 +57,7 @@ describe('an apply and the state lock while it asks', () => {
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-apply-lock-'));
-    await promisify(execFile)('node', [clay, 'init'], { cwd: dir });
+    await clayOutput(dir, 'init');
     await fs.writeFile(file('main.clay'), config, 'utf8');
   });
 

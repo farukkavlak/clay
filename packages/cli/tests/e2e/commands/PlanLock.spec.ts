@@ -7,7 +7,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clay, runIn } from '../helpers';
+import { clay, clayOutput, runIn } from '../helpers';
 
 // Reading a named pipe waits until something writes to it, so the plan holds the lock until the test lets it go on.
 const config = `data "local_file" "gate" {
@@ -74,7 +74,7 @@ describe('a plan and the state lock', () => {
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-plan-lock-'));
-    await promisify(execFile)('node', [clay, 'init'], { cwd: dir });
+    await clayOutput(dir, 'init');
     await fs.writeFile(file('main.clay'), config, 'utf8');
     await promisify(execFile)('mkfifo', [file('gate')]);
   });

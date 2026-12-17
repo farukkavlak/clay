@@ -1,13 +1,13 @@
-import { ChildProcess, execFile, spawn } from 'node:child_process';
+import { ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { promisify, stripVTControlCharacters } from 'node:util';
+import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay, runIn } from '../helpers';
+import { clay, clayOutput, runIn } from '../helpers';
 
 interface Ended {
   code: number | null;
@@ -53,7 +53,7 @@ describe('a command that waits for the lock', () => {
   beforeEach(async () => {
     // The CLI names the lock under the path the directory resolves to.
     dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'clay-lock-timeout-')));
-    await promisify(execFile)('node', [clay, 'init'], { cwd: dir });
+    await clayOutput(dir, 'init');
     await fs.writeFile(file('main.clay'), 'output "o" {\n  value = 1\n}\n', 'utf8');
   });
 

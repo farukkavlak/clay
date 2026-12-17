@@ -1,11 +1,9 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay, failureIn } from '../helpers';
+import { clayOutput, failureIn } from '../helpers';
 
 /** Its stdout, `hello`, is known only at apply. */
 const COMMAND = 'resource "command_exec" "e" {\n  command = "printf hello"\n}\n';
@@ -20,14 +18,12 @@ const MODULE =
 
 const file = (name: string, content: string) => `resource "local_file" "${name}" {\n  path    = "${name}.txt"\n  content = ${content}\n}\n`;
 
-const run = (dir: string, ...args: string[]) => promisify(execFile)('node', [clay, ...args], { cwd: dir });
-
 describe('a block that cannot be worked out again at apply', () => {
   let dir: string;
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-failed-block-'));
-    await run(dir, 'init');
+    await clayOutput(dir, 'init');
     await fs.mkdir(path.join(dir, 'm'));
     await fs.writeFile(path.join(dir, 'm', 'main.clay'), MODULE, 'utf8');
   });
@@ -43,10 +39,6 @@ describe('a block that cannot be worked out again at apply', () => {
     return failureIn(dir, 'apply', '--yes');
   }
 
-  const printed = async (...args: string[]) => {
-    const { stdout } = await run(dir, ...args);
-    return stdout.trim();
-  };
   const made = async () => {
     const names = await fs.readdir(dir);
     return names.filter((name) => name.endsWith('.txt'));
@@ -64,17 +56,17 @@ describe('a block that cannot be worked out again at apply', () => {
     expect(stderr).toMatch(/^Apply failed: /);
     expect(stderr).toContain(place);
     expect(await made()).toEqual(['apart.txt']);
-    const held = await printed('state', 'list');
-    expect(held.split('\n').sort()).toEqual(['command_exec.e', 'local_file.apart']);
+    const held = await clayOutput(dir, 'state', 'list');
+    expect(held.trim().split('\n').sort()).toEqual(['command_exec.e', 'local_file.apart']);
   });
 
   it('keeps the old value of an output that fails, and sets the others', async () => {
     await write(`${COMMAND}output "o" { value = "old" }\noutput "p" { value = "old" }`);
-    await run(dir, 'apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     await failedApply(`${COMMAND.replace('hello', 'other')}output "o" { value = command_exec.e.stdout + 1 }\noutput "p" { value = command_exec.e.stdout }`);
 
-    expect(JSON.parse(await printed('output', '--json'))).toMatchObject({ o: { value: 'old' }, p: { value: 'other' } });
+    expect(JSON.parse(await clayOutput(dir, 'output', '--json'))).toMatchObject({ o: { value: 'old' }, p: { value: 'other' } });
   });
 
   it('reports every failure, of a block or of an action', async () => {

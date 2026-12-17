@@ -4,9 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clay, failureIn } from '../helpers';
-
-const run = promisify(execFile);
+import { clay, clayOutput, failureIn } from '../helpers';
 
 const deep = (open: string, inner: string, close: string, levels: number) => open.repeat(levels) + inner + close.repeat(levels);
 
@@ -59,23 +57,22 @@ describe('a value nested as deep as the parser takes', () => {
 
   // A value too deep must be refused, not overflow the stack, so the deepest one taken has to leave stack to spare.
   it('is planned with 350 KB of stack, about a third of what Node gives', async () => {
-    const { stdout } = await run('node', ['--stack-size=350', clay, 'plan'], { cwd: dir });
+    const { stdout } = await promisify(execFile)('node', ['--stack-size=350', clay, 'plan'], { cwd: dir });
 
     expect(stdout).toContain('Plan: 1 to add');
   });
 
   it('is planned to a file, applied from it, kept in state, and planned again as no change', async () => {
-    await run('node', [clay, 'plan', '--out', 'plan.json'], { cwd: dir });
-    await run('node', [clay, 'apply', 'plan.json'], { cwd: dir });
-    const { stdout } = await run('node', [clay, 'output', '--json'], { cwd: dir });
-    const outputs = JSON.parse(stdout) as Record<string, { value: unknown }>;
+    await clayOutput(dir, 'plan', '--out', 'plan.json');
+    await clayOutput(dir, 'apply', 'plan.json');
+    const outputs = JSON.parse(await clayOutput(dir, 'output', '--json')) as Record<string, { value: unknown }>;
 
     expect(outputs.v.value).toEqual(nestedList(100, 's'));
     expect(outputs.o.value).toEqual(nestedMap(100, 's'));
     expect(outputs.maps.value).toEqual(nestedMap(100, 1));
     expect(outputs.calls.value).toEqual(nestedList(1, 1));
-    const replanned = await run('node', [clay, 'plan'], { cwd: dir });
-    expect(replanned.stdout).toContain('No changes.');
+    const replanned = await clayOutput(dir, 'plan');
+    expect(replanned).toContain('No changes.');
   });
 
   it('is refused at the opening one level deeper, however deep the value goes', async () => {
@@ -109,12 +106,12 @@ describe('a value worked out deeper than the parser takes', () => {
   it('is planned, applied and planned again as no change at the deepest the parser takes', async () => {
     await fs.writeFile(path.join(dir, 'main.clay'), chain(100), 'utf8');
 
-    await run('node', [clay, 'apply', '--yes'], { cwd: dir });
-    const { stdout } = await run('node', [clay, 'output', '--json'], { cwd: dir });
-    const replanned = await run('node', [clay, 'plan'], { cwd: dir });
+    await clayOutput(dir, 'apply', '--yes');
+    const outputs = JSON.parse(await clayOutput(dir, 'output', '--json')) as Record<string, { value: unknown }>;
+    const replanned = await clayOutput(dir, 'plan');
 
-    expect((JSON.parse(stdout) as Record<string, { value: unknown }>).last.value).toEqual(nestedList(100, 's'));
-    expect(replanned.stdout).toContain('No changes.');
+    expect(outputs.last.value).toEqual(nestedList(100, 's'));
+    expect(replanned).toContain('No changes.');
   });
 
   it.each([['validate'], ['plan'], ['apply', '--yes']])('is refused by %s at the local one level deeper, before anything is written', async (...command) => {

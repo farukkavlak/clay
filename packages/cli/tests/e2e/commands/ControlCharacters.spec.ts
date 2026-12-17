@@ -12,7 +12,7 @@ const CLEAR = `${ESCAPE}[2J`;
 
 const fails = (name: string) => `resource "command_exec" "${name}" { command = "printf '\\\\033[2J' >&2; false" }\n`;
 
-// Colour is off where stderr is no terminal, so any escape left is one the text brought.
+// Colour is off where stderr is no terminal, so any escape left is one the text brought. The shared helpers would take it out.
 describe('a control character in what the CLI prints', () => {
   let dir: string;
 

@@ -1,11 +1,9 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay, refusalIn } from '../helpers';
+import { clayOutput, refusalIn } from '../helpers';
 
 /** Prints a byte that starts no UTF-8 character, so its stdout is null, which the plan cannot know. */
 const BINARY = 'resource "command_exec" "e" {\n  command = "printf \'\\\\377\'"\n}\n';
@@ -22,10 +20,8 @@ const readingPair = (name: string) =>
 
 const createFirst = (name: string) => `resource "local_file" "f" {\n  path    = "${name}"\n  content = "a"\n  lifecycle { create_before_destroy = true }\n}\n`;
 
-const run = (dir: string, ...args: string[]) => promisify(execFile)('node', [clay, ...args], { cwd: dir });
-
 async function failedApply(dir: string): Promise<string> {
-  await run(dir, 'init');
+  await clayOutput(dir, 'init');
   return await refusalIn(dir, 'apply', '--yes');
 }
 
@@ -98,8 +94,8 @@ describe('a provider that fails on an object', () => {
 
   async function applied(config: string): Promise<void> {
     await write(config);
-    await run(dir, 'init');
-    await run(dir, 'apply', '--yes');
+    await clayOutput(dir, 'init');
+    await clayOutput(dir, 'apply', '--yes');
   }
 
   beforeEach(async () => {
@@ -173,8 +169,8 @@ describe('a provider that fails on an object', () => {
     await applied(one('a'));
     await directoryFor('f.txt');
 
-    const saved = await run(dir, 'plan', '--destroy', '--refresh=false', '--out', 'p.plan');
-    expect(saved.stdout).toContain('1 to destroy');
+    const saved = await clayOutput(dir, 'plan', '--destroy', '--refresh=false', '--out', 'p.plan');
+    expect(saved).toContain('1 to destroy');
     const stderr = await refusalIn(dir, 'apply', 'p.plan');
 
     expect(stderr).toMatch(/failed: local_file\.f: .*f\.txt/);

@@ -1,13 +1,9 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay } from '../helpers';
-
-const run = (dir: string, ...args: string[]) => promisify(execFile)('node', [clay, ...args], { cwd: dir });
+import { clayOutput } from '../helpers';
 
 /** Another name replaces `a`. */
 const a = (name: string) => `resource "local_file" "a" {\n  path    = "${name}"\n  content = "a"\n}\n`;
@@ -29,7 +25,7 @@ describe('a replace destroyed before its block', () => {
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-replace-keeps-'));
-    await run(dir, 'init');
+    await clayOutput(dir, 'init');
   });
 
   afterEach(async () => {
@@ -38,7 +34,7 @@ describe('a replace destroyed before its block', () => {
 
   const apply = async (config: string) => {
     await fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
-    return run(dir, 'apply', '--yes');
+    return clayOutput(dir, 'apply', '--yes');
   };
   const made = async () => {
     const names = await fs.readdir(dir);

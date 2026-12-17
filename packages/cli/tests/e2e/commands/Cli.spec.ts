@@ -5,9 +5,10 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { clay, clayOutput, failureIn } from '../helpers';
+
 const run = promisify(execFile);
 const cliPackage = path.resolve(__dirname, '../../..');
-const clay = path.join(cliPackage, 'bin/clay.js');
 const declaredVersion = async () => (JSON.parse(await fs.readFile(path.join(cliPackage, 'package.json'), 'utf8')) as { version: string }).version;
 
 // Runs the built command in its own process, so the entry point is covered too.
@@ -26,9 +27,9 @@ describe('the clay command', () => {
 
   // Guards against the version being typed into the source again.
   it('prints the version the package declares', async () => {
-    const { stdout } = await run('node', [clay, '--version'], { cwd: dir });
+    const printed = await clayOutput(dir, '--version');
 
-    expect(stdout.trim()).toBe(await declaredVersion());
+    expect(printed.trim()).toBe(await declaredVersion());
   });
 
   const failed = async (command: string) => {
@@ -47,7 +48,7 @@ describe('the clay command', () => {
   ])('exits 1 from %s in a directory with no configuration, and writes nothing', async (command, message) => {
     await fs.rm(path.join(dir, 'main.clay'));
 
-    const { code, stderr } = await failed(`node ${clay} ${command}`);
+    const { code, stderr } = await failureIn(dir, ...command.split(' '));
 
     expect(code).toBe(1);
     expect(stderr.split('\n')).toContain(message);
@@ -55,10 +56,10 @@ describe('the clay command', () => {
   });
 
   it('refuses to destroy anything where destroy is given an address, which it does not take', async () => {
-    await run('node', [clay, 'init'], { cwd: dir });
-    await run('node', [clay, 'apply', '--yes'], { cwd: dir });
+    await clayOutput(dir, 'init');
+    await clayOutput(dir, 'apply', '--yes');
 
-    const { code, stderr } = await failed(`node ${clay} destroy local_file.a --yes`);
+    const { code, stderr } = await failureIn(dir, 'destroy', 'local_file.a', '--yes');
 
     expect(code).toBe(1);
     expect(stderr).toBe("error: too many arguments for 'destroy'. Expected 0 arguments but got 1.\n");
@@ -83,7 +84,7 @@ describe('the clay command', () => {
     ['workspace select x y', 1, 2],
     ['workspace delete x y', 1, 2],
   ])('refuses a word too many: %s', async (command, takes, given) => {
-    const { code, stderr } = await failed(`node ${clay} ${command}`);
+    const { code, stderr } = await failureIn(dir, ...command.split(' '));
 
     expect(code).toBe(1);
     expect(stderr).toMatch(new RegExp(String.raw`^error: too many arguments for '[\w-]+'\. Expected ${takes} arguments? but got ${given}\.\n$`));
@@ -107,7 +108,7 @@ describe('the clay command', () => {
   });
 
   it('asks nothing and exits 0 when an apply has nothing to change', async () => {
-    await run('node', [clay, 'apply', '--yes'], { cwd: dir });
+    await clayOutput(dir, 'apply', '--yes');
 
     const { stdout } = await run('sh', ['-c', `node ${clay} apply < /dev/null`], { cwd: dir });
 
@@ -123,8 +124,8 @@ describe('the clay command', () => {
   });
 
   it('prints an empty JSON object for output --json before any state exists', async () => {
-    const { stdout } = await run('node', [clay, 'output', '--json'], { cwd: dir });
+    const printed = await clayOutput(dir, 'output', '--json');
 
-    expect(JSON.parse(stdout)).toEqual({});
+    expect(JSON.parse(printed)).toEqual({});
   });
 });

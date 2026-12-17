@@ -1,13 +1,13 @@
 import { State } from '@clay/core';
-import { ChildProcess, execFile, spawn } from 'node:child_process';
+import { ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { promisify, stripVTControlCharacters } from 'node:util';
+import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { APART_MS, clay } from '../helpers';
+import { APART_MS, clay, clayOutput } from '../helpers';
 
 // `after` reads `slow`, so it runs after it.
 // `slow` makes its mark from the shell: a child that exits 0 during an interrupt lets the shell go on.
@@ -67,7 +67,7 @@ describe('an interrupted apply', () => {
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-interrupt-'));
-    await promisify(execFile)('node', [clay, 'init'], { cwd: dir });
+    await clayOutput(dir, 'init');
     await fs.writeFile(file('main.clay'), config, 'utf8');
   });
 
@@ -95,9 +95,7 @@ describe('an interrupted apply', () => {
   it('plans only what the interrupt left', async () => {
     await interrupted(['SIGINT']);
 
-    const { stdout } = await promisify(execFile)('node', [clay, 'plan'], { cwd: dir });
-
-    expect(stripVTControlCharacters(stdout)).toContain('1 to add, 0 to change, 0 to destroy');
+    expect(await clayOutput(dir, 'plan')).toContain('1 to add, 0 to change, 0 to destroy');
   });
 
   it('exits at once on a second interrupt and says the lock is left', async () => {
