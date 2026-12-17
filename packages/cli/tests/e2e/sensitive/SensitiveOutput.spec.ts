@@ -46,14 +46,18 @@ describe('a sensitive output', () => {
   });
 
   it('is hidden by clay output, which reads only the state, and given with its flag as JSON', async () => {
-    await written(secret('s3cret'), 'apply', '--yes');
+    await written(`${secret('s3cret')}\noutput "n" { value = 42 }`, 'apply', '--yes');
 
     const read = await clayIn('output');
     const json = JSON.parse(await clayIn('output', '--json')) as Record<string, unknown>;
 
-    expect(read).toContain('password = (sensitive value)\nplain = "seen"');
+    expect(read).toContain('Outputs:\n\npassword = (sensitive value)\nplain = "seen"\nn = 42');
     expect(read).not.toContain('s3cret');
-    expect(json).toEqual({ password: { value: 's3cret', type: { kind: 'string' }, sensitive: true }, plain: { value: 'seen', type: { kind: 'string' } } });
+    expect(json).toEqual({
+      password: { value: 's3cret', type: { kind: 'string' }, sensitive: true },
+      plain: { value: 'seen', type: { kind: 'string' } },
+      n: { value: 42, type: { kind: 'number' } },
+    });
   });
 
   it('is hidden when a saved plan is shown before it runs', async () => {
