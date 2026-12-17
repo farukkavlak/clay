@@ -64,7 +64,7 @@ describe('apply when several actions fail together', () => {
     `);
 
     const failed = errors.findIndex((line) => line.includes('Failed: command_exec.fails:'));
-    const stopped = errors.findIndex((line) => line.includes('Apply failed: EISDIR'));
+    const stopped = errors.findIndex((line) => /^Apply failed: .*EISDIR/.test(line));
     expect(failed).toBeGreaterThan(-1);
     expect(stopped).toBeGreaterThan(failed);
     expect(exitCode).toBe(1);
