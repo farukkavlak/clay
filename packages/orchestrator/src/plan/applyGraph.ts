@@ -18,7 +18,7 @@ export interface DestroyNode {
   block?: ResourceBlock;
 }
 
-/** Between the readers of a dependency and the objects it covers, so n readers of n objects take 2n edges, not n². */
+/** Between many nodes and many others that wait for them, so n readers of n objects take 2n edges, not n². */
 export interface WaitNode {
   kind: 'wait';
 }
@@ -32,6 +32,8 @@ const deposedKey = (address: string) => `${address} (deposed)`;
 const destroyKey = (object: string) => `destroy:${object}`;
 
 const waitKey = (dependency: string) => `wait:${dependency}`;
+
+const remakeKey = (block: string) => `remake:${block}`;
 
 /** One object going away, and what it read, by the dependencies in state. */
 interface Going {
@@ -284,6 +286,54 @@ function addWaits(graph: Graph<ApplyNode>, waits: Wait[], reads: Edges): void {
   addOpen(graph, byReader);
 }
 
+/** The blocks whose old objects plain replaces destroy ahead of them, each with those objects' nodes. */
+function destroyedAhead(going: Map<string, Going>, first: Set<string>): Map<string, string[]> {
+  const ahead = new Map([...going].filter(([key, { action }]) => isPlainReplace(action) && first.has(key)));
+  return new Map([...goingByBlock(ahead)].map(([block, keys]) => [block, keys.map((key) => destroyKey(key))]));
+}
+
+/** The graph, where each object destroyed ahead of its block waits for all its block waits for. Objects that need each other's blocks make loops. */
+function withRemakes(graph: Graph<ApplyNode>, ahead: Map<string, string[]>): Graph<null> {
+  const wanted = new Graph<null>();
+  for (const [key] of graph.entries()) wanted.addNode(key, null);
+  for (const [key] of graph.entries()) for (const dependent of graph.dependentsOf(key)) wanted.addEdge(key, dependent);
+
+  for (const [block, nodes] of ahead) {
+    const remake = remakeKey(block);
+    wanted.addNode(remake, null);
+    for (const dependency of graph.dependenciesOf(block)) wanted.addEdge(dependency, remake);
+    for (const node of nodes) wanted.addEdge(remake, node);
+  }
+
+  return wanted;
+}
+
+/**
+ * No old object is destroyed ahead of its block until all that making the new one waits for is done, so a failure there costs no object.
+ * Replaces that need each other are one group: what any of them waits for outside the group comes before every destroy in it.
+ */
+function addRemakeWaits(graph: Graph<ApplyNode>, ahead: Map<string, string[]>): void {
+  if (ahead.size === 0) return;
+
+  const wanted = withRemakes(graph, ahead);
+  const groups = wanted.components();
+  const gates = new Map<string, string>();
+  for (const [block, nodes] of ahead) {
+    const group = groups.get(remakeKey(block))!;
+    const gate = gates.get(group) ?? remakeKey(block);
+    if (!gates.has(group)) graph.addNode(gate, { kind: 'wait' });
+    gates.set(group, gate);
+    for (const node of nodes) graph.addEdge(gate, node);
+  }
+
+  for (const [key, group] of groups) {
+    const gate = gates.get(group);
+    if (gate === undefined) continue;
+
+    for (const dependency of wanted.dependenciesOf(key)) if (groups.get(dependency) !== group) graph.addEdge(dependency, gate);
+  }
+}
+
 function spellApply(key: string, node: GraphNode | DestroyNode): string {
   if (node.kind !== 'destroy') return spellNode(key, node);
 
@@ -321,6 +371,7 @@ function refuseLoop(graph: Graph<ApplyNode>, going: Map<string, Going>): void {
 /**
  * The configuration's graph, with a node for each object destroyed apart from its block.
  * A replace whose object reads nothing it has to go before is destroyed by its block, after what the block reads, so the new values are checked before the old object goes.
+ * One destroyed ahead of its block waits for all its block waits for, but the replaces that need each other.
  * Every object going away waits for what stays and reads it to be updated, so nothing outlives what it reads, unless what stays needs the replace made first.
  * The old object of a replace that makes the new one first always waits for what stays and reads it. A loop there is refused before anything runs.
  * A data source `readAtApply` names reads after the objects going away of the blocks it reads, except where that would close a loop.
@@ -347,6 +398,7 @@ export function applyGraph(config: Graph<GraphNode>, actions: PlanAction[], stat
   for (const key of next.keys()) if (isWait(key)) graph.addNode(key, { kind: 'wait' });
   for (const [key, reads] of next) for (const read of reads) graph.addEdge(nodeOf(key), nodeOf(read));
   addWaits(graph, waitsOf(going, nodeOf, readersOfBlocks(actions, state)), readsAfter(config, going, nodeOf, readAtApply));
+  addRemakeWaits(graph, destroyedAhead(going, first));
   refuseLoop(graph, going);
 
   return graph;
