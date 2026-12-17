@@ -70,6 +70,17 @@ describe('a variable that names its type', () => {
     expect(plan.outputs.x.new).toEqual({ value: UNKNOWN, type: types.string });
   });
 
+  it('keeps its own type and value where the caller has a variable of the same name', async () => {
+    await writeModule('variable "size" {\n  type    = number\n  default = 2\n}\nresource "random_string" "r" { length = var.size }\noutput "size" { value = var.size }');
+    const config =
+      'variable "size" {\n  type    = list(string)\n  default = ["a"]\n}\nmodule "m" { source = "./m" }\noutput "own" { value = var.size }\noutput "module" { value = module.m.size }';
+
+    const plan = await newOrchestrator().plan(config);
+
+    expect(plan.outputs.own.new).toEqual({ value: ['a'], type: types.list(types.string) });
+    expect(plan.outputs.module.new).toEqual({ value: ExactNumber.parse('2'), type: types.number });
+  });
+
   it('takes a default as its type', async () => {
     const config = 'variable "port" {\n  type    = string\n  default = 8080\n}\noutput "port" { value = var.port }';
 

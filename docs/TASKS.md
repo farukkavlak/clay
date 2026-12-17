@@ -1598,10 +1598,10 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       siblings were fixed and it was missed. `ModuleOutputResolver.spec.ts` shares one
       `ScopeManager` the same way, and its "not found" test passes only because no
       earlier test set that key
-- [ ] `ModuleDataFlow` and `ModuleDataSources` stub `plan` and hand-write the actions,
-      `modulePath` included, so the module address they appear to test is their own
-      fixture. Rewrite them against a real `StateManager` in a temp directory, as
-      `Orchestrator.spec.ts` is; what they alone pin is per-module data-source scope
+- [ ] `ModuleDataSources` stubs `plan` and hand-writes the actions, `modulePath` included,
+      so the module address it appears to test is its own fixture. Rewrite it against a real
+      `StateManager` in a temp directory, as `Orchestrator.spec.ts` is; what it alone pins is
+      per-module data-source scope
 - [ ] Unit tests an e2e already covers for real: `Init.spec` "should initialize state";
       `Apply.spec` `--yes`, both plan-file applies, the rejected plan file and the failed
       apply. The rest of each file pins what an e2e cannot see and stays
