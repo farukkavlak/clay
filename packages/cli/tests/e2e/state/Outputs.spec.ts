@@ -4,10 +4,9 @@ import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createApplyCommand } from '../../../src/commands/apply';
-import { orchestratorIn } from '../helpers';
+import { clayOutput, orchestratorIn } from '../helpers';
 import { start } from '../start';
 
 const drain = async (events: AsyncGenerator<{ type: string; error?: Error }>) => {
@@ -100,22 +99,11 @@ describe('outputs in the state file', () => {
     expect(plan.outputs).toEqual({});
   });
 
-  // apply reads the current directory, so the command runs from the temp one.
   it('applies a renamed output through the CLI, though no resource changes', async () => {
     await run(withOutput('greeting'));
     await fs.writeFile(path.join(dir, 'main.clay'), withOutput('message'), 'utf8');
 
-    const cwd = process.cwd();
-    process.chdir(dir);
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
-
-    try {
-      await createApplyCommand().parseAsync(['node', 'clay', '--yes']);
-    } finally {
-      vi.restoreAllMocks();
-      process.chdir(cwd);
-    }
+    await clayOutput(dir, 'apply', '--yes');
 
     const state = await stored();
     expect(state.outputs).toEqual({ message: { value: 'hello', type: types.string } });

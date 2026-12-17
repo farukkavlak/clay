@@ -7,9 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createApplyCommand } from '../../../src/commands/apply';
-import { createPlanCommand } from '../../../src/commands/plan';
-import { engineIn, orchestratorIn } from '../helpers';
+import { clayOutput, engineIn, orchestratorIn, refusalIn } from '../helpers';
 import { start } from '../start';
 
 describe('a plan that reads each resource back', () => {
@@ -152,47 +150,27 @@ describe('a plan that reads each resource back', () => {
   });
 
   describe('from the command line', () => {
-    let printed: string[];
-    let cwd: string;
-
-    const run = async (command: typeof createPlanCommand, args: string[]) => {
-      await command().parseAsync(['node', 'clay', ...args]);
-      return printed.join('\n');
-    };
-
     beforeEach(async () => {
       await fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
       await fs.unlink(file);
-      cwd = process.cwd();
-      process.chdir(dir);
-      printed = [];
-      const record = (...args: unknown[]) => printed.push(args.join(' '));
-      vi.spyOn(console, 'log').mockImplementation(record);
-      vi.spyOn(console, 'error').mockImplementation(record);
-      vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
-    });
-
-    afterEach(() => {
-      vi.restoreAllMocks();
-      process.chdir(cwd);
     });
 
     it.each([
-      ['plan', createPlanCommand],
-      ['apply', createApplyCommand],
-    ])('%s reads each resource back unless --refresh=false', async (_, command) => {
-      expect(await run(command, ['--refresh=false', ...(command === createApplyCommand ? ['-y'] : [])])).toContain('No changes.');
-      expect(await run(command, command === createApplyCommand ? ['-y'] : [])).toContain('local_file.a will be created');
+      ['plan', []],
+      ['apply', ['-y']],
+    ])('%s reads each resource back unless --refresh=false', async (command, options) => {
+      expect(await clayOutput(dir, command, '--refresh=false', ...options)).toContain('No changes.');
+      expect(await clayOutput(dir, command, ...options)).toContain('local_file.a will be created');
     });
 
     it('shows a resource found gone, and an apply of the saved plan forgets it', async () => {
       await fs.writeFile(path.join(dir, 'main.clay'), '', 'utf8');
 
-      const planned = await run(createPlanCommand, ['--out', 'plan.json']);
+      const planned = await clayOutput(dir, 'plan', '--out', 'plan.json');
       expect(planned).toContain('local_file.a was deleted outside Clay');
       expect(planned).toContain('An apply would only update the state.');
 
-      expect(await run(createApplyCommand, ['plan.json'])).toContain('Apply complete! Resources: 0 added, 0 changed, 0 destroyed, 1 forgotten.');
+      expect(await clayOutput(dir, 'apply', 'plan.json')).toContain('Apply complete! Resources: 0 added, 0 changed, 0 destroyed, 1 forgotten.');
 
       const state = await new LocalBackend(dir).read();
       expect(state.resources).toEqual({});
@@ -201,14 +179,14 @@ describe('a plan that reads each resource back', () => {
     it('forgets a resource found gone on an apply that plans as it goes', async () => {
       await fs.writeFile(path.join(dir, 'main.clay'), '', 'utf8');
 
-      expect(await run(createApplyCommand, ['-y'])).toContain('Apply complete! Resources: 0 added, 0 changed, 0 destroyed, 1 forgotten.');
+      expect(await clayOutput(dir, 'apply', '-y')).toContain('Apply complete! Resources: 0 added, 0 changed, 0 destroyed, 1 forgotten.');
       const state = await new LocalBackend(dir).read();
       expect(state.resources).toEqual({});
     });
 
     // It is recreated, so state keeps it.
     it('does not count a resource found gone as forgotten when the apply makes it again', async () => {
-      expect(await run(createApplyCommand, ['-y'])).toContain('Apply complete! Resources: 1 added, 0 changed, 0 destroyed.');
+      expect(await clayOutput(dir, 'apply', '-y')).toContain('Apply complete! Resources: 1 added, 0 changed, 0 destroyed.');
     });
 
     // Recording the refresh is still work for an apply.
@@ -216,7 +194,7 @@ describe('a plan that reads each resource back', () => {
       await fs.writeFile(file, 'by hand', 'utf8');
       await fs.writeFile(path.join(dir, 'main.clay'), config.replace('applied', 'by hand'), 'utf8');
 
-      const applied = await run(createApplyCommand, ['-y']);
+      const applied = await clayOutput(dir, 'apply', '-y');
 
       expect(applied).toContain('An apply would only update the state.');
       expect(applied).toContain('Apply complete! Resources: 0 added, 0 changed, 0 destroyed.');
@@ -228,7 +206,7 @@ describe('a plan that reads each resource back', () => {
       await fs.writeFile(file, 'applied', 'utf8');
       await fs.writeFile(path.join(dir, 'main.clay'), config.replace('applied', 'new'), 'utf8');
 
-      const planned = await run(createPlanCommand, []);
+      const planned = await clayOutput(dir, 'plan');
 
       expect(planned).toContain('local_file.a will be updated');
       expect(planned).not.toContain('Changed outside Clay');
@@ -239,7 +217,7 @@ describe('a plan that reads each resource back', () => {
       await fs.writeFile(file, 'by hand', 'utf8');
       await fs.writeFile(path.join(dir, 'main.clay'), config.replace('{', '{ count = 1').replace('applied', 'by hand'), 'utf8');
 
-      const applied = await run(createApplyCommand, ['-y']);
+      const applied = await clayOutput(dir, 'apply', '-y');
 
       expect(applied).toContain('Apply complete! Resources: 0 added, 0 changed, 0 destroyed, 1 moved.');
       const state = await new LocalBackend(dir).read();
@@ -249,24 +227,20 @@ describe('a plan that reads each resource back', () => {
     it('shows a value changed outside Clay', async () => {
       await fs.writeFile(file, 'by hand', 'utf8');
 
-      const planned = await run(createPlanCommand, []);
+      const planned = await clayOutput(dir, 'plan');
 
       expect(planned).toContain('local_file.a was changed outside Clay');
       expect(planned).toContain('content: "applied" -> "by hand"');
     });
 
     it('refuses a --refresh that is neither true nor false', async () => {
-      const command = createPlanCommand()
-        .exitOverride()
-        .configureOutput({ writeErr: () => {} });
-
-      await expect(command.parseAsync(['node', 'clay', '--refresh=maybe'])).rejects.toThrow("option '--refresh <bool>' argument 'maybe' is invalid. --refresh is true or false");
+      expect(await refusalIn(dir, 'plan', '--refresh=maybe')).toContain("option '--refresh <bool>' argument 'maybe' is invalid. --refresh is true or false");
     });
 
     it('refuses --refresh on a saved plan, which is applied as it was made', async () => {
-      await run(createPlanCommand, ['--out', 'plan.json']);
+      await clayOutput(dir, 'plan', '--out', 'plan.json');
 
-      expect(await run(createApplyCommand, ['plan.json', '--refresh=false'])).toContain('--refresh is for a plan: a saved plan is applied as it was made');
+      expect(await refusalIn(dir, 'apply', 'plan.json', '--refresh=false')).toContain('--refresh is for a plan: a saved plan is applied as it was made');
       expect(await fs.readFile(file, 'utf8').catch(() => 'not made')).toBe('not made');
     });
   });

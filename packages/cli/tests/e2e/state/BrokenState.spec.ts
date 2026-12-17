@@ -2,38 +2,21 @@ import { STATE_VERSION } from '@clay/core';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createPlanCommand } from '../../../src/commands/plan';
+import { clayOutput, failureIn, refusalIn } from '../helpers';
 
 describe('a state file that is not valid state', () => {
   let dir: string;
-  let cwd: string;
-  let printed: string[];
 
-  const planWith = async (state: string) => {
-    await fs.writeFile(path.join(dir, 'clay.state.json'), state, 'utf8');
-    await createPlanCommand().parseAsync(['node', 'clay']);
-
-    return printed.join('\n');
-  };
+  const writeState = (state: string) => fs.writeFile(path.join(dir, 'clay.state.json'), state, 'utf8');
 
   beforeEach(async () => {
-    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-broken-state-'));
+    dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'clay-broken-state-')));
     await fs.writeFile(path.join(dir, 'main.clay'), `resource "local_file" "a" { path = "${path.join(dir, 'a.txt')}" content = "a" }`, 'utf8');
-    cwd = process.cwd();
-    process.chdir(dir);
-    printed = [];
-    const record = (...args: unknown[]) => printed.push(args.join(' '));
-    vi.spyOn(console, 'log').mockImplementation(record);
-    vi.spyOn(console, 'error').mockImplementation(record);
-    // The command exits the process when it fails, which would take the test runner with it.
-    vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
   });
 
   afterEach(async () => {
-    vi.restoreAllMocks();
-    process.chdir(cwd);
     await fs.rm(dir, { recursive: true, force: true });
   });
 
@@ -224,21 +207,24 @@ describe('a state file that is not valid state', () => {
     ['no version at all', '{}', 'its version is not a number'],
     ['text that is not json', '{oops', 'it is not JSON'],
   ])('refuses %s, and says which file', async (_, state, reason) => {
-    const output = await planWith(state);
+    await writeState(state);
 
-    expect(output).toContain(path.join(dir, 'clay.state.json'));
-    expect(output).toContain(reason);
-    expect(output).not.toContain('will be destroyed');
+    const { stdout, stderr } = await failureIn(dir, 'plan');
+
+    expect(stderr).toContain(path.join(dir, 'clay.state.json'));
+    expect(stderr).toContain(reason);
+    expect(stdout + stderr).not.toContain('will be destroyed');
   });
 
   it('reads a state that starts with a byte order mark, which an editor may add', async () => {
-    const output = await planWith(`\uFEFF{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{}}`);
+    await writeState(`\uFEFF{"version":${STATE_VERSION},"serial":0,"lineage":"lineage","resources":{}}`);
 
-    expect(output).toContain('local_file.a will be created');
-    expect(output).not.toContain('is not valid state');
+    expect(await clayOutput(dir, 'plan')).toContain('local_file.a will be created');
   });
 
   it('refuses a state a newer Clay wrote', async () => {
-    expect(await planWith('{"version":99,"serial":0,"lineage":"lineage","resources":{}}')).toContain('was written by a newer Clay, version 99');
+    await writeState('{"version":99,"serial":0,"lineage":"lineage","resources":{}}');
+
+    expect(await refusalIn(dir, 'plan')).toContain('was written by a newer Clay, version 99');
   });
 });
