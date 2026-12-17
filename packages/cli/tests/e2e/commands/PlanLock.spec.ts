@@ -1,13 +1,12 @@
-import { ChildProcess, execFile, spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { ChildProcess, execFile } from 'node:child_process';
 import { constants } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { promisify, stripVTControlCharacters } from 'node:util';
+import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clay, clayOutput, runIn } from '../helpers';
+import { clayOutput, runIn, Started, startIn } from '../helpers';
 
 // Reading a named pipe waits until something writes to it, so the plan holds the lock until the test lets it go on.
 const config = `data "local_file" "gate" {
@@ -18,12 +17,6 @@ output "read" {
   value = data.local_file.gate.content
 }
 `;
-
-interface Ended {
-  code: number | null;
-  stdout: string;
-  stderr: string;
-}
 
 describe('a plan and the state lock', () => {
   let dir: string;
@@ -39,18 +32,16 @@ describe('a plan and the state lock', () => {
     );
 
   /** Starts a command that stops at the gate, and returns once it holds the lock. */
-  const atTheGate = async (...args: string[]): Promise<{ ended: Promise<Ended>; stderr: () => string }> => {
-    const child = spawn('node', [clay, ...args], { cwd: dir });
-    waiting = child;
-    let stdout = '';
-    let stderr = '';
-    child.stdout!.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
-    child.stderr!.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
-    const ended = once(child, 'exit').then(([code]) => ({ code: code as number | null, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) }));
+  const atTheGate = async (...args: string[]): Promise<Started> => {
+    const started = startIn(dir, args);
+    waiting = started.child;
 
-    while (!(await exists('clay.state.json.lock'))) await sleep(20);
+    while (!(await exists('clay.state.json.lock'))) {
+      if (started.gone()) throw new Error(`Exited before it took the lock: ${started.stderr()}`);
+      await sleep(20);
+    }
 
-    return { ended, stderr: () => stderr };
+    return started;
   };
 
   /** False while nothing reads the pipe: a write that does not wait is refused with ENXIO then. */

@@ -1,15 +1,12 @@
-import { ChildProcess, spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { HttpStateServer } from '../../../../../tests/httpStateServer';
-import { APART_MS, clay, clayOutput } from '../helpers';
+import { APART_MS, clayOutput, Started, startIn } from '../helpers';
 
 const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n}\n';
 const FINISHING = 'Interrupt received. Finishing what was started and releasing the lock';
@@ -30,23 +27,24 @@ function gate(): { opened: Promise<void>; goOn: () => void } {
 describe('Ctrl-C while a command holds the lock', () => {
   let dir: string;
   let server: HttpStateServer;
-  let child: ChildProcess | undefined;
-  let stdout: string;
-  let stderr: string;
-  let exited: Promise<number | null>;
+  let started: Started | undefined;
+
+  const stdout = () => started!.stdout();
+  const stderr = () => started!.stderr();
+  const exitCode = () => started!.ended.then(({ code }) => code);
 
   const seen = (request: string) => server.received.filter(({ method, path: at }) => `${method} ${at}` === request).length;
 
   /** Waits until `ready`, and fails once the command is gone, so a test that ended polls no more. */
   const until = async (ready: () => boolean) => {
-    const watched = child!;
+    const watched = started!;
     while (!ready()) {
-      if (watched.exitCode !== null || watched.signalCode !== null) throw new Error(`the command is gone:\n${stderr}`);
+      if (watched.gone()) throw new Error(`the command is gone:\n${stderr()}`);
       await sleep(10);
     }
   };
 
-  const printed = (text: string) => until(() => stderr.includes(text));
+  const printed = (text: string) => until(() => stderr().includes(text));
 
   /** Waits for what the last Ctrl-C printed, then until another one counts. */
   const answered = async (text: string) => {
@@ -60,19 +58,14 @@ describe('Ctrl-C while a command holds the lock', () => {
     server.override(request, { until: opened });
     const before = seen(request);
 
-    child = spawn('node', [clay, ...args], { cwd: dir });
-    child.stdout!.on('data', (chunk: Buffer) => (stdout += stripVTControlCharacters(chunk.toString())));
-    child.stderr!.on('data', (chunk: Buffer) => (stderr += stripVTControlCharacters(chunk.toString())));
-    exited = once(child, 'close').then(([code]) => code as number | null);
+    started = startIn(dir, args);
     await until(() => seen(request) > before);
     return goOn;
   };
 
-  const ctrlC = () => child!.kill('SIGINT');
+  const ctrlC = () => started!.child.kill('SIGINT');
 
   beforeEach(async () => {
-    stdout = '';
-    stderr = '';
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-interrupt-lock-'));
     server = await HttpStateServer.start();
     const backend = `clay {\n  backend "http" {\n    address      = "${server.url}/state"\n    lock_address = "${server.url}/lock"\n    retry_max    = 0\n  }\n}\n`;
@@ -80,8 +73,8 @@ describe('Ctrl-C while a command holds the lock', () => {
   });
 
   afterEach(async () => {
-    child?.kill('SIGKILL');
-    child = undefined;
+    started?.child.kill('SIGKILL');
+    started = undefined;
     await server.stop();
     await fs.rm(dir, { recursive: true, force: true });
   });
@@ -98,7 +91,7 @@ describe('Ctrl-C while a command holds the lock', () => {
     await answered(RELEASING);
     goOn();
 
-    expect(await exited).toBe(130);
+    expect(await exitCode()).toBe(130);
     expect(server.lock).toBeUndefined();
   });
 
@@ -113,8 +106,8 @@ describe('Ctrl-C while a command holds the lock', () => {
     await answered(RELEASING);
     ctrlC();
 
-    expect(await exited).toBe(130);
-    expect(stderr).toContain(LEFT);
+    expect(await exitCode()).toBe(130);
+    expect(stderr()).toContain(LEFT);
     expect(server.lock).toBeDefined();
   });
 
@@ -132,8 +125,8 @@ describe('Ctrl-C while a command holds the lock', () => {
     await printed(FINISHING);
     goOn();
 
-    expect(await exited).toBe(0);
-    expect(stdout).toContain(done);
+    expect(await exitCode()).toBe(0);
+    expect(stdout()).toContain(done);
     expect(server.lock).toBeUndefined();
   });
 
@@ -144,8 +137,8 @@ describe('Ctrl-C while a command holds the lock', () => {
     await printed(FINISHING);
     goOn();
 
-    expect(await exited).toBe(0);
-    expect(stdout).toContain('Clay initialized successfully');
+    expect(await exitCode()).toBe(0);
+    expect(stdout()).toContain('Clay initialized successfully');
     expect(server.state).toBeDefined();
     expect(server.lock).toBeUndefined();
   });
@@ -159,8 +152,8 @@ describe('Ctrl-C while a command holds the lock', () => {
     await answered(FINISHING);
     ctrlC();
 
-    expect(await exited).toBe(130);
-    expect(stderr).toContain('Exiting now: what was running may be missing from the state, and the lock may be left.');
+    expect(await exitCode()).toBe(130);
+    expect(stderr()).toContain('Exiting now: what was running may be missing from the state, and the lock may be left.');
     expect(server.lock).toBeDefined();
   });
 
@@ -178,18 +171,15 @@ describe('Ctrl-C while a command holds the lock', () => {
     await answered(RELEASING);
     ctrlC();
 
-    expect(await exited).toBe(130);
-    expect(stderr).toContain(LEFT);
+    expect(await exitCode()).toBe(130);
+    expect(stderr()).toContain(LEFT);
   });
 
   it('an apply that finished what ran exits at once on a second while it releases the lock', async () => {
     await fs.appendFile(path.join(dir, 'main.clay'), 'resource "command_exec" "slow" {\n  command = ": > started.txt; sleep 1"\n}\n');
     await clayOutput(dir, 'init');
     server.override('UNLOCK /lock', { hang: true });
-    child = spawn('node', [clay, 'apply', '--yes'], { cwd: dir });
-    child.stderr!.on('data', (chunk: Buffer) => (stderr += stripVTControlCharacters(chunk.toString())));
-    child.stdout!.resume();
-    exited = once(child, 'close').then(([code]) => code as number | null);
+    started = startIn(dir, ['apply', '--yes']);
     const releases = seen('UNLOCK /lock');
 
     await until(() => existsSync(path.join(dir, 'started.txt')));
@@ -198,9 +188,9 @@ describe('Ctrl-C while a command holds the lock', () => {
     await until(() => seen('UNLOCK /lock') > releases);
     ctrlC();
 
-    expect(await exited).toBe(130);
-    expect(stderr).toContain('Exiting now');
-    expect(stderr).not.toContain(FINISHING);
+    expect(await exitCode()).toBe(130);
+    expect(stderr()).toContain('Exiting now');
+    expect(stderr()).not.toContain(FINISHING);
   });
 
   it.each([
@@ -227,7 +217,7 @@ describe('Ctrl-C while a command holds the lock', () => {
     await answered(STOPPED);
     goOn();
 
-    expect(await exited).toBe(130);
+    expect(await exitCode()).toBe(130);
     expect(server.state).toBe(before);
     expect(server.lock).toBeUndefined();
   });

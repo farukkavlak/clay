@@ -1,6 +1,4 @@
 import { newLockInfo } from '@clay/state';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -8,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { S3StateServer } from '../../../../../tests/s3StateServer';
-import { clay, runIn } from '../helpers';
+import { runIn, startIn } from '../helpers';
 
 const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n}\n';
 
@@ -264,12 +262,11 @@ describe('a state kept in S3', () => {
     server.received.length = 0;
     const gets = () => server.received.filter(({ method, path: at }) => method === 'GET' && at === state).length;
 
-    const child = spawn('node', [clay, 'workspace', 'delete', 'dev'], { cwd: dir, env: { ...process.env, ...AWS_UNSET, ...CREDENTIALS } });
-    const exited = once(child, 'close');
-    while (child.exitCode === null && gets() < 3) await sleep(10);
+    const { child, gone, ended } = startIn(dir, ['workspace', 'delete', 'dev'], { env: { ...process.env, ...AWS_UNSET, ...CREDENTIALS } });
+    while (!gone() && gets() < 3) await sleep(10);
     child.kill('SIGINT');
 
-    expect(await exited).toEqual([130, null]);
+    await expect(ended).resolves.toMatchObject({ code: 130 });
     expect(server.text(state.slice(1))).toBeDefined();
     expect(server.text(`${state.slice(1)}.lock`)).toBeUndefined();
   });

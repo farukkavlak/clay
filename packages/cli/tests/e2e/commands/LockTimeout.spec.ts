@@ -1,19 +1,11 @@
-import { ChildProcess, spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { ChildProcess } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay, clayOutput, runIn } from '../helpers';
-
-interface Ended {
-  code: number | null;
-  stdout: string;
-  stderr: string;
-}
+import { clayOutput, runIn, Started, startIn } from '../helpers';
 
 const holder = { id: 'held-by-another-run', operation: 'state rm', who: 'someone', host: 'elsewhere', pid: 4242, created: '2026-11-07T10:00:00.000Z' };
 const noSetup = async () => {};
@@ -34,20 +26,15 @@ describe('a command that waits for the lock', () => {
     );
 
   /** Starts a command and returns once it says it waits for the lock. */
-  const waitingFor = async (...args: string[]): Promise<{ ended: Promise<Ended> }> => {
-    const child = spawn('node', [clay, ...args], { cwd: dir });
-    waiting = child;
-    let stdout = '';
-    let stderr = '';
-    child.stdout!.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
-    child.stderr!.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
-    const ended = once(child, 'exit').then(([code]) => ({ code: code as number | null, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) }));
+  const waitingFor = async (...args: string[]): Promise<Started> => {
+    const started = startIn(dir, args);
+    waiting = started.child;
 
-    while (!stderr.includes('for it to be released...')) {
-      if (child.exitCode !== null) throw new Error(`Exited without waiting: ${stderr}`);
+    while (!started.stderr().includes('for it to be released...')) {
+      if (started.gone()) throw new Error(`Exited without waiting: ${started.stderr()}`);
       await sleep(20);
     }
-    return { ended };
+    return started;
   };
 
   beforeEach(async () => {

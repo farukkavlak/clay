@@ -1,16 +1,13 @@
 import { emptyState } from '@clay/core';
 import { serializeState } from '@clay/state';
-import { spawn } from 'node:child_process';
-import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { HttpStateServer } from '../../../../../tests/httpStateServer';
-import { clay, clayOutput, failureIn, refusalIn, runIn } from '../helpers';
+import { clayOutput, Ended, failureIn, refusalIn, runIn, startIn } from '../helpers';
 
 const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n}\noutput "o" {\n  value = local_file.f.content\n}\n';
 
@@ -22,14 +19,10 @@ const refusedIn = (planned: string, current: string) => ({
 });
 
 /** Runs the command in `dir` with `answer` as its whole input, for a question it may ask. */
-async function answeredIn(dir: string, answer: string, ...args: string[]): Promise<{ code: number | null; stdout: string }> {
-  const child = spawn('node', [clay, ...args], { cwd: dir });
-  let stdout = '';
-  child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
+function answeredIn(dir: string, answer: string, ...args: string[]): Promise<Ended> {
+  const { child, ended } = startIn(dir, args);
   child.stdin.end(answer);
-  const [code] = await once(child, 'exit');
-
-  return { code: code as number | null, stdout: stripVTControlCharacters(stdout) };
+  return ended;
 }
 
 describe('a workspace selected in .clay/workspace', () => {
@@ -309,12 +302,8 @@ describe('clay workspace', () => {
     for (const name of ['dev', 'pr-12']) await runIn(dir, ['workspace', 'new', name]);
     await fs.mkdir(path.join(dir, 'there'));
     await fs.writeFile(path.join(dir, 'main.clay'), `clay {\n  backend "local" {\n    path = "there/state.json"\n  }\n}\n${FILE}`, 'utf8');
-    const child = spawn('node', [clay, 'init'], { cwd: dir });
-    let output = '';
-    child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
-    child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()));
-    const ended = once(child, 'close');
-    while (!output.includes('Only "yes" is accepted') && child.exitCode === null) await sleep(20);
+    const { child, stdout, gone, ended } = startIn(dir, ['init']);
+    while (!stdout().includes('Only "yes" is accepted') && !gone()) await sleep(20);
     let made: string[];
     try {
       made = await fs.readdir(path.join(dir, 'there', 'clay.workspaces'));
@@ -322,10 +311,10 @@ describe('clay workspace', () => {
       child.kill(signal);
     }
 
-    const [code] = await ended;
+    const { code, stderr } = await ended;
     expect(made).toEqual(['dev', 'pr-12']);
     expect(code).toBe(exitCode);
-    expect(output).toContain('Interrupted. Nothing was written.');
+    expect(stderr).toContain('Interrupted. Nothing was written.');
     await expect(fs.readdir(path.join(dir, 'there'))).resolves.toEqual([]);
   });
 

@@ -1,14 +1,11 @@
-import { ChildProcess, spawn } from 'node:child_process';
-import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { APART_MS, clay, clayOutput, installPackage } from '../helpers';
+import { APART_MS, clayOutput, installPackage, Started, startIn } from '../helpers';
 
 /** A package that runs `load` as it loads, has `more` beside its calls, and whose calls run the rest, with `later` to run code outside any of them. */
 const providerPackage = ({ load = '', create = '', plan = '', validate = '', read = '', more = '' }) => `
@@ -44,9 +41,10 @@ const WAITING = 'Starting nothing new and waiting for what runs. Ctrl-C exits at
 
 describe('a package', () => {
   let dir: string;
-  let child: ChildProcess | undefined;
-  let stdout: string;
-  let stderr: string;
+  let started: Started | undefined;
+
+  const stdout = () => started!.stdout();
+  const stderr = () => started!.stderr();
 
   const file = (name: string) => path.join(dir, name);
 
@@ -57,17 +55,15 @@ describe('a package', () => {
   };
 
   const start = (...args: string[]): Promise<number | null> => {
-    child = spawn('node', [clay, ...args], { cwd: dir });
-    child.stdout!.on('data', (chunk: Buffer) => (stdout += stripVTControlCharacters(chunk.toString())));
-    child.stderr!.on('data', (chunk: Buffer) => (stderr += stripVTControlCharacters(chunk.toString())));
-    return once(child, 'close').then(([code]) => code as number | null);
+    started = startIn(dir, args);
+    return started.ended.then(({ code }) => code);
   };
 
   /** Fails once the command is gone, so a test that ended polls no more. */
   const until = async (ready: () => boolean) => {
-    const watched = child!;
+    const watched = started!;
     while (!ready()) {
-      if (watched.exitCode !== null || watched.signalCode !== null) throw new Error(`the command is gone:\n${stderr}`);
+      if (watched.gone()) throw new Error(`the command is gone:\n${stderr()}`);
       await sleep(10);
     }
   };
@@ -81,14 +77,12 @@ describe('a package', () => {
     );
 
   beforeEach(async () => {
-    stdout = '';
-    stderr = '';
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-background-'));
   });
 
   afterEach(async () => {
-    child?.kill('SIGKILL');
-    child = undefined;
+    started?.child.kill('SIGKILL');
+    started = undefined;
     await fs.rm(dir, { recursive: true, force: true });
   });
 
@@ -99,7 +93,7 @@ describe('a package', () => {
     await install(ONE, { create: `throw ${thrown};` });
 
     expect(await start('apply', '--yes')).toBe(1);
-    expect(stderr).toContain(`cloud_disk.a: ${told}\n`);
+    expect(stderr()).toContain(`cloud_disk.a: ${told}\n`);
   });
 
   describe('with an error that has no message says what failed', () => {
@@ -110,7 +104,7 @@ describe('a package', () => {
       await install(ONE, { plan: SILENT });
 
       expect(await start('plan')).toBe(1);
-      expect(stderr).toContain('Planning failed: RangeError\n\n  on main.clay line 4');
+      expect(stderr()).toContain('Planning failed: RangeError\n\n  on main.clay line 4');
     });
 
     it('where a read throws it', async () => {
@@ -119,7 +113,7 @@ describe('a package', () => {
       await install(ONE, { read: SILENT });
 
       expect(await start('plan')).toBe(1);
-      expect(stderr).toContain('cloud_disk.a: RangeError\n');
+      expect(stderr()).toContain('cloud_disk.a: RangeError\n');
     });
 
     it('where identifying what the plan destroys throws it', async () => {
@@ -128,14 +122,14 @@ describe('a package', () => {
       await install(RENAMED, { more: `identify: async (type, values) => { if (values.id === 'disk') ${SILENT} },` });
 
       expect(await start('plan')).toBe(1);
-      expect(stderr).toContain('cloud_disk.a: RangeError\n');
+      expect(stderr()).toContain('cloud_disk.a: RangeError\n');
     });
 
     it('where configuring the provider throws it', async () => {
       await install(ONE, { more: `configure: async () => { ${SILENT} },` });
 
       expect(await start('plan')).toBe(1);
-      expect(stderr).toContain('provider "cloud": RangeError\n');
+      expect(stderr()).toContain('provider "cloud": RangeError\n');
     });
   });
 
@@ -147,9 +141,9 @@ describe('a package', () => {
       await install(TWO, { create: `${fails} await ended(500);` });
 
       expect(await start('apply', '--yes')).toBe(1);
-      expect(stderr).toContain(`${OUTSIDE} Error: the socket closed`);
-      expect(stderr).toContain(path.join('node_modules', 'clay-cloud', 'index.js'));
-      expect(stderr).toContain(WAITING);
+      expect(stderr()).toContain(`${OUTSIDE} Error: the socket closed`);
+      expect(stderr()).toContain(path.join('node_modules', 'clay-cloud', 'index.js'));
+      expect(stderr()).toContain(WAITING);
       expect(await held()).toBe('cloud_disk.a\n');
       expect(await locked()).toBe(false);
     });
@@ -163,7 +157,7 @@ describe('a package', () => {
       await install(ONE, { create: `later(() => { throw ${thrown}; }); await ended(500);` });
 
       expect(await start('apply', '--yes')).toBe(1);
-      expect(stderr).toContain(`${OUTSIDE} ${told}\n`);
+      expect(stderr()).toContain(`${OUTSIDE} ${told}\n`);
       expect(await held()).toBe('cloud_disk.a\n');
       expect(await locked()).toBe(false);
     });
@@ -172,15 +166,15 @@ describe('a package', () => {
       await install(ONE, { create: "later(() => { throw new AggregateError([new Error('eu: 503'), 'us: 504'], 'every region failed'); }); await ended(500);" });
 
       expect(await start('apply', '--yes')).toBe(1);
-      expect(stderr).toContain(`${OUTSIDE} AggregateError: every region failed`);
-      expect(stderr).toContain('It holds: eu: 503; us: 504\n');
+      expect(stderr()).toContain(`${OUTSIDE} AggregateError: every region failed`);
+      expect(stderr()).toContain('It holds: eu: 503; us: 504\n');
     });
 
     it('is told once, however often it comes', async () => {
       await install(ONE, { create: "const timer = setInterval(() => { throw 'again'; }, 20); await ended(300); clearInterval(timer);" });
 
       expect(await start('apply', '--yes')).toBe(1);
-      expect(stderr.split(`${OUTSIDE} again`)).toHaveLength(2);
+      expect(stderr().split(`${OUTSIDE} again`)).toHaveLength(2);
       expect(await held()).toBe('cloud_disk.a\n');
     });
 
@@ -188,7 +182,7 @@ describe('a package', () => {
       await install(ONE, { create: `${THROWS} await ended(500);` });
 
       expect(await start('apply', '--yes')).toBe(1);
-      expect(stdout).toContain('Apply complete!');
+      expect(stdout()).toContain('Apply complete!');
       expect(await locked()).toBe(false);
     });
 
@@ -196,7 +190,7 @@ describe('a package', () => {
       await install(ONE, { create: `${THROWS} await new Promise(() => {});` });
 
       expect(await start('apply', '--yes')).toBe(1);
-      expect(stderr).toContain('a call never ended');
+      expect(stderr()).toContain('a call never ended');
       expect(await locked()).toBe(false);
     });
 
@@ -204,19 +198,19 @@ describe('a package', () => {
       await install(ONE, { create: `${THROWS} await ended(60_000);` });
       const exited = start('apply', '--yes');
 
-      await until(() => stderr.includes(WAITING));
-      child!.kill('SIGINT');
+      await until(() => stderr().includes(WAITING));
+      started!.child.kill('SIGINT');
 
       expect(await exited).toBe(130);
-      expect(stderr).toContain('Exiting now');
+      expect(stderr()).toContain('Exiting now');
     });
 
     it('at the question releases the lock at once', async () => {
       await install(ONE, { plan: "later(() => { throw new Error('the socket closed'); }, 1500);" });
 
       expect(await start('apply')).toBe(1);
-      expect(stdout).toContain('Do you want to perform these actions');
-      expect(stderr).toContain('Stopped. Nothing was written.');
+      expect(stdout()).toContain('Do you want to perform these actions');
+      expect(stderr()).toContain('Stopped. Nothing was written.');
       expect(await locked()).toBe(false);
     });
 
@@ -228,19 +222,19 @@ describe('a package', () => {
       const exited = start('apply', '--yes');
 
       await until(() => existsSync(file('started')));
-      child!.kill('SIGINT');
+      started!.child.kill('SIGINT');
 
       expect(await exited).toBe(1);
-      expect(stderr).toContain('Interrupt received.');
-      expect(stderr).toContain(`${OUTSIDE} Error: the socket closed`);
-      expect(stdout).toContain('Apply complete!');
+      expect(stderr()).toContain('Interrupt received.');
+      expect(stderr()).toContain(`${OUTSIDE} Error: the socket closed`);
+      expect(stdout()).toContain('Apply complete!');
     });
 
     it('stops a plan at once and unlocks', async () => {
       await install(ONE, { plan: `${THROWS} await ended(60_000);` });
 
       expect(await start('plan', '--detailed-exitcode')).toBe(1);
-      expect(stderr).toContain('Stopped. Nothing was written.');
+      expect(stderr()).toContain('Stopped. Nothing was written.');
       expect(await locked()).toBe(false);
     });
 
@@ -248,8 +242,8 @@ describe('a package', () => {
       await install(ONE, { validate: `${THROWS} await ended(60_000);` });
 
       expect(await start('validate')).toBe(1);
-      expect(stderr).toContain(`${OUTSIDE} Error: the socket closed`);
-      expect(stdout).not.toContain('Configuration is valid.');
+      expect(stderr()).toContain(`${OUTSIDE} Error: the socket closed`);
+      expect(stdout()).not.toContain('Configuration is valid.');
     });
   });
 
@@ -260,7 +254,7 @@ describe('a package', () => {
       await install(ONE, { load: "process.chdir(require('node:os').tmpdir());" });
 
       expect(await start('apply', '--yes')).toBe(1);
-      expect(stderr).toContain(`package "clay-cloud" failed to load: ${CHDIR}`);
+      expect(stderr()).toContain(`package "clay-cloud" failed to load: ${CHDIR}`);
       expect(await locked()).toBe(false);
     });
 
@@ -268,7 +262,7 @@ describe('a package', () => {
       await install(ONE, { create: "process.chdir('/');" });
 
       expect(await start('apply', '--yes')).toBe(1);
-      expect(stderr).toContain(`cloud_disk.a: ${CHDIR}`);
+      expect(stderr()).toContain(`cloud_disk.a: ${CHDIR}`);
       expect(await held()).toContain('No resources');
     });
   });
@@ -283,7 +277,7 @@ describe('a package', () => {
       await install(TWO, { load: "const { exit } = require('node:process');", create: exits });
 
       expect(await start('apply', '--yes')).toBe(1);
-      expect(stderr).toContain(`cloud_disk.a: ${EXIT}`);
+      expect(stderr()).toContain(`cloud_disk.a: ${EXIT}`);
       expect(await held()).toContain('No resources');
       expect(await locked()).toBe(false);
     });
@@ -292,7 +286,7 @@ describe('a package', () => {
       await install(TWO, { create: 'later(() => process.exit(0)); await ended(500);' });
 
       expect(await start('apply', '--yes')).toBe(1);
-      expect(stderr).toContain(`${OUTSIDE} Error: ${EXIT}`);
+      expect(stderr()).toContain(`${OUTSIDE} Error: ${EXIT}`);
       expect(await held()).toBe('cloud_disk.a\n');
       expect(await locked()).toBe(false);
     });
@@ -301,8 +295,8 @@ describe('a package', () => {
       await install(ONE, { load: 'process.exit(0);' });
 
       expect(await start(command)).toBe(1);
-      expect(stderr).toContain(`package "clay-cloud" failed to load: ${EXIT}`);
-      expect(stderr).toContain('on main.clay line 2:');
+      expect(stderr()).toContain(`package "clay-cloud" failed to load: ${EXIT}`);
+      expect(stderr()).toContain('on main.clay line 2:');
       expect(await locked()).toBe(false);
     });
 
@@ -328,13 +322,13 @@ describe('a package', () => {
       const exited = start('apply', '--yes');
 
       await until(() => existsSync(file('started')));
-      child!.kill('SIGINT');
-      await until(() => stderr.includes('Interrupt received. Starting nothing new'));
+      started!.child.kill('SIGINT');
+      await until(() => stderr().includes('Interrupt received. Starting nothing new'));
       await sleep(APART_MS);
-      child!.kill('SIGINT');
+      started!.child.kill('SIGINT');
 
       expect(await exited).toBe(130);
-      expect(stderr).toContain('Exiting now');
+      expect(stderr()).toContain('Exiting now');
     });
 
     it('as the process exits cannot keep a second Ctrl-C from ending the command', async () => {
@@ -342,10 +336,10 @@ describe('a package', () => {
       const exited = start('apply', '--yes');
 
       await until(() => existsSync(file('started')));
-      child!.kill('SIGINT');
-      await until(() => stderr.includes('Interrupt received. Starting nothing new'));
+      started!.child.kill('SIGINT');
+      await until(() => stderr().includes('Interrupt received. Starting nothing new'));
       await sleep(APART_MS);
-      child!.kill('SIGINT');
+      started!.child.kill('SIGINT');
 
       expect(await exited).toBe(130);
     });
@@ -356,8 +350,8 @@ describe('a package', () => {
       await fs.writeFile(file('main.clay'), ONE.replace('cloud = "clay-cloud"', 'cloud = "clay-cloud", other = "clay-other"'));
 
       expect(await start('apply', '--yes')).toBe(1);
-      expect(stderr).toContain(`cloud_disk.a: ${EXIT}`);
-      expect(stderr).not.toContain(OUTSIDE);
+      expect(stderr()).toContain(`cloud_disk.a: ${EXIT}`);
+      expect(stderr()).not.toContain(OUTSIDE);
       expect(await locked()).toBe(false);
     });
   });
@@ -387,7 +381,7 @@ describe('a package', () => {
       await install(ONE, { create: TIMER });
 
       expect(await start('apply', '--yes')).toBe(0);
-      expect(stdout).toContain('Apply complete!');
+      expect(stdout()).toContain('Apply complete!');
       expect(await held()).toBe('cloud_disk.a\n');
     });
   });

@@ -1,5 +1,4 @@
-import { execFile, spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,7 +6,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay, clayOutput, refusalIn } from '../helpers';
+import { clay, clayOutput, refusalIn, startIn } from '../helpers';
 
 const BLOCK = 'clay {\n  backend "local" {\n    path = "kept/here.json"\n  }\n}\n';
 const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n}\noutput "o" {\n  value = local_file.f.content\n}\n';
@@ -249,16 +248,13 @@ describe('a state kept where a backend block says', () => {
       });
 
       it('releases both locks and changes nothing on Ctrl-C at the question', async () => {
-        const child = spawn('node', [clay, 'init'], { cwd: dir });
-        let stdout = '';
-        child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
-        const ended = once(child, 'exit');
-        while (!stdout.includes(QUESTION)) await sleep(20);
+        const { child, stdout, ended } = startIn(dir, ['init']);
+        while (!stdout().includes(QUESTION)) await sleep(20);
         expect(await filesKept()).toEqual(['here.json', 'here.json.bak', 'here.json.lock', 'there.json.lock']);
 
         child.kill('SIGINT');
 
-        const [code] = await ended;
+        const { code } = await ended;
         expect(code).toBe(130);
         expect(await filesKept()).toEqual(['here.json', 'here.json.bak']);
         expect(await refusalIn(dir, 'plan')).toContain(CHANGED);

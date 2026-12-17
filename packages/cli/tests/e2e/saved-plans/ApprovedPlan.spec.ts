@@ -2,15 +2,14 @@ import { emptyState } from '@clay/core';
 import { kit } from '@clay/provider';
 import { localProvider } from '@clay/provider-local';
 import { newLockInfo } from '@clay/state';
-import { ChildProcess, spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { ChildProcess } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay, orchestratorIn, Ran } from '../helpers';
+import { Ended, orchestratorIn, startIn } from '../helpers';
 import { start } from '../start';
 
 const QUESTION = 'Do you want to perform these actions?';
@@ -41,26 +40,18 @@ describe('the plan apply showed', () => {
   };
 
   /** An apply that is answered yes once `meanwhile` is done, which starts when the question is asked. */
-  const applyAnsweredAfter = async (meanwhile: () => Promise<void>): Promise<Ran> => {
-    const child = spawn('node', [clay, 'apply'], { cwd: dir });
+  const applyAnsweredAfter = async (meanwhile: () => Promise<void>): Promise<Ended> => {
+    const { child, stdout, stderr, gone, ended } = startIn(dir, ['apply']);
     asking = child;
-    const ran: Ran = { code: -1, stdout: '', stderr: '' };
-    const ended = once(child, 'close').then(([code]) => (ran.code = code as number));
-    child.stderr.on('data', (chunk: Buffer) => (ran.stderr += stripVTControlCharacters(chunk.toString())));
-    const asked = new Promise<void>((resolve) => {
-      child.stdout.on('data', (chunk: Buffer) => {
-        ran.stdout += stripVTControlCharacters(chunk.toString());
-        if (ran.stdout.includes(QUESTION)) resolve();
-      });
-    });
 
-    await Promise.race([asked, ended]);
-    if (ran.code !== -1) throw new Error(`apply ended before it asked: ${ran.stderr}`);
+    while (!stdout().includes(QUESTION)) {
+      if (gone()) throw new Error(`apply ended before it asked: ${stderr()}`);
+      await sleep(20);
+    }
 
     await meanwhile();
     child.stdin.end('yes\n');
-    await ended;
-    return ran;
+    return ended;
   };
 
   beforeEach(async () => {

@@ -1,12 +1,12 @@
-import { ChildProcess, spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { ChildProcess } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { HttpStateServer } from '../../../../../tests/httpStateServer';
-import { clay, clayOutput, Ran, runIn } from '../helpers';
+import { clayOutput, Ran, runIn, startIn } from '../helpers';
 
 const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n}\n';
 const local = (file: string) => `clay {\n  backend "local" {\n    path = "${file}"\n  }\n}\n`;
@@ -173,18 +173,14 @@ describe('clay force-unlock', () => {
 
     /** Kills an init at its question, where it holds every lock it takes. */
     const initKilledAtQuestion = async () => {
-      child = spawn('node', [clay, 'init'], { cwd: dir });
-      const closed = once(child, 'close');
-      let printed = '';
-      await new Promise<void>((resolve, reject) => {
-        child!.stdout!.on('data', (chunk: Buffer) => {
-          printed += chunk.toString();
-          if (printed.includes('Only "yes" is accepted')) resolve();
-        });
-        child!.once('close', () => reject(new Error(`the init is gone:\n${printed}`)));
-      });
-      child.kill('SIGKILL');
-      await closed;
+      const { child: init, stdout, stderr, gone, ended } = startIn(dir, ['init']);
+      child = init;
+      while (!stdout().includes('Only "yes" is accepted')) {
+        if (gone()) throw new Error(`the init is gone:\n${stderr()}`);
+        await sleep(20);
+      }
+      init.kill('SIGKILL');
+      await ended;
     };
 
     beforeEach(async () => {

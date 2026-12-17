@@ -4,7 +4,8 @@ import { ConfigError } from '@clay/parser';
 import { Plan } from '@clay/planner';
 import { localProvider } from '@clay/provider-local';
 import { LocalBackend, StateManager } from '@clay/state';
-import { execFile } from 'node:child_process';
+import { ChildProcessWithoutNullStreams, execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { promisify, stripVTControlCharacters } from 'node:util';
@@ -122,6 +123,45 @@ export async function failureIn(dir: string, ...args: string[]): Promise<Ran> {
 export async function refusalIn(dir: string, ...args: string[]): Promise<string> {
   const { stderr } = await failureIn(dir, ...args);
   return stderr;
+}
+
+/** How a started command ended, and all it printed, with its colours taken out; one killed by a signal has no code. */
+export interface Ended {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+}
+
+/** A command started in a test: its process, what it has printed so far, and how it ends. */
+export interface Started {
+  child: ChildProcessWithoutNullStreams;
+  stdout: () => string;
+  stderr: () => string;
+  /** Whether it has ended, by a code or by a signal. */
+  gone: () => boolean;
+  ended: Promise<Ended>;
+}
+
+export interface StartOptions {
+  env?: NodeJS.ProcessEnv;
+  nodeFlags?: string[];
+  detached?: boolean;
+}
+
+/** Starts the CLI in `dir` and returns at once, so the test decides what to wait for. */
+export function startIn(dir: string, args: string[], { env, nodeFlags = [], detached = false }: StartOptions = {}): Started {
+  const child = spawn('node', [...nodeFlags, clay, ...args], { cwd: dir, env, detached });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.setEncoding('utf8').on('data', (chunk: string) => (stdout += chunk));
+  child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr += chunk));
+  const printed = () => ({ stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) });
+  // Not 'exit': the end of the output may still be unread then.
+  const ended = once(child, 'close').then(([code]) => ({ code: code as number | null, ...printed() }));
+
+  const gone = () => child.exitCode !== null || child.signalCode !== null;
+
+  return { child, stdout: () => printed().stdout, stderr: () => printed().stderr, gone, ended };
 }
 
 /** What package.json says, beside the name, of a package written in CommonJS, and of one written in ES modules. */

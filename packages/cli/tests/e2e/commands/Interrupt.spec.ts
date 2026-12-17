@@ -1,13 +1,10 @@
 import { State } from '@clay/core';
-import { ChildProcess, spawn } from 'node:child_process';
-import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { APART_MS, clay, clayOutput } from '../helpers';
+import { APART_MS, clayOutput, Ended, startIn } from '../helpers';
 
 // `after` reads `slow`, so it runs after it.
 // `slow` makes its mark from the shell: a child that exits 0 during an interrupt lets the shell go on.
@@ -19,11 +16,6 @@ resource "command_exec" "after" {
   command = "touch after.txt # \${command_exec.slow.id}"
 }
 `;
-
-interface Ended {
-  code: number | null;
-  stderr: string;
-}
 
 describe('an interrupted apply', () => {
   let dir: string;
@@ -42,27 +34,22 @@ describe('an interrupted apply', () => {
 
   /** Sent once `slow` runs, to the Clay process alone or, as a terminal's Ctrl-C does, to its whole process group. */
   const interrupted = async (signals: NodeJS.Signals[], { toGroup = false, apart = APART_MS, nodeFlags = [] as string[] } = {}): Promise<Ended> => {
-    const child: ChildProcess = spawn('node', [...nodeFlags, clay, 'apply', '--yes'], { cwd: dir, detached: true });
+    const { child, stderr, ended } = startIn(dir, ['apply', '--yes'], { nodeFlags, detached: true });
     group = child.pid;
-    let stderr = '';
-    child.stderr!.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
-    child.stdout!.resume();
-    const exited = once(child, 'exit');
 
     while (!(await exists('started.txt'))) await sleep(20);
 
     for (const [index, signal] of signals.entries()) {
       if (index > 0) {
         // Signals sent close together merge into one, so the next waits for the handler.
-        while (!stderr.includes(' received. ')) await sleep(10);
+        while (!stderr().includes(' received. ')) await sleep(10);
         await sleep(apart);
       }
       if (toGroup) process.kill(-child.pid!, signal);
       else child.kill(signal);
     }
 
-    const [code] = (await exited) as [number | null];
-    return { code, stderr: stripVTControlCharacters(stderr) };
+    return ended;
   };
 
   beforeEach(async () => {

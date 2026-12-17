@@ -1,12 +1,10 @@
-import { ChildProcess, spawn } from 'node:child_process';
-import { once } from 'node:events';
+import { ChildProcess } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clay, clayOutput, runIn } from '../helpers';
+import { clayOutput, runIn, Started, startIn } from '../helpers';
 
 const config = `resource "command_exec" "made" {
   command = "touch made.txt"
@@ -14,12 +12,6 @@ const config = `resource "command_exec" "made" {
 `;
 
 const question = 'Do you want to perform these actions?';
-
-interface Ended {
-  code: number | null;
-  stdout: string;
-  stderr: string;
-}
 
 describe('an apply and the state lock while it asks', () => {
   let dir: string;
@@ -34,25 +26,16 @@ describe('an apply and the state lock while it asks', () => {
     );
 
   /** Starts an apply without --yes and returns once it asks its question. */
-  const atTheQuestion = async (): Promise<{ child: ChildProcess; ended: Promise<Ended>; stderr: () => string }> => {
-    const child = spawn('node', [clay, 'apply'], { cwd: dir });
-    asking = child;
-    let stdout = '';
-    let stderr = '';
-    child.stdout!.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
-    child.stderr!.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
-    let exited = false;
-    const ended = once(child, 'exit').then(([code]) => {
-      exited = true;
-      return { code: code as number | null, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    });
+  const atTheQuestion = async (): Promise<Started> => {
+    const started = startIn(dir, ['apply']);
+    asking = started.child;
 
-    while (!stdout.includes(question)) {
-      if (exited) throw new Error(`apply exited before it asked: ${stderr}`);
+    while (!started.stdout().includes(question)) {
+      if (started.gone()) throw new Error(`apply exited before it asked: ${started.stderr()}`);
       await sleep(20);
     }
 
-    return { child, ended, stderr: () => stderr };
+    return started;
   };
 
   beforeEach(async () => {
@@ -89,7 +72,7 @@ describe('an apply and the state lock while it asks', () => {
   it('runs under the lock it took and releases it once done', async () => {
     const { child, ended } = await atTheQuestion();
 
-    child.stdin!.write('yes\n');
+    child.stdin.write('yes\n');
 
     const { code, stdout } = await ended;
     expect(code).toBe(0);
@@ -111,7 +94,7 @@ describe('an apply and the state lock while it asks', () => {
   it('releases the lock and exits 1 when the answer is no', async () => {
     const { child, ended } = await atTheQuestion();
 
-    child.stdin!.write('no\n');
+    child.stdin.write('no\n');
 
     const { code, stderr } = await ended;
     expect(code).toBe(1);
@@ -123,7 +106,7 @@ describe('an apply and the state lock while it asks', () => {
   it('releases the lock and exits 1 when the input closes', async () => {
     const { child, ended } = await atTheQuestion();
 
-    child.stdin!.end();
+    child.stdin.end();
 
     const { code, stderr } = await ended;
     expect(code).toBe(1);
