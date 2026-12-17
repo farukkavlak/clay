@@ -16,6 +16,8 @@ interface Ended {
 }
 
 const holder = { id: 'held-by-another-run', operation: 'state rm', who: 'someone', host: 'elsewhere', pid: 4242, created: '2026-11-07T10:00:00.000Z' };
+const noSetup = async () => {};
+
 const HELD = 'State is locked by state rm of someone on elsewhere, pid 4242, since 2026-11-07T10:00:00.000Z';
 
 describe('a command that waits for the lock', () => {
@@ -63,10 +65,35 @@ describe('a command that waits for the lock', () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
-  it.each([[[]], [['--lock-timeout', '0']]])('is refused at once with %j, as before', async (flags) => {
-    await leaveLock();
+  const DEV = path.join('clay.workspaces', 'dev');
 
-    const { code, stderr } = await run('plan', ...flags);
+  /** Each command that takes a lock, what it needs first, and where its lock is. */
+  const locking: [string, string[], () => Promise<unknown>, string?][] = [
+    ['plan', ['plan'], noSetup],
+    ['plan with --lock-timeout 0', ['plan', '--lock-timeout', '0'], noSetup],
+    ['apply', ['apply', '--yes'], noSetup],
+    ['apply of a saved plan', ['apply', 'saved.plan'], () => run('plan', '--out', 'saved.plan')],
+    ['init', ['init'], noSetup],
+    ['destroy', ['destroy', '--yes'], noSetup],
+    ['state mv', ['state', 'mv', 'a.b', 'a.c'], noSetup],
+    ['state rm', ['state', 'rm', 'a.b'], noSetup],
+    ['workspace new', ['workspace', 'new', 'dev'], () => fs.mkdir(file(DEV), { recursive: true }), path.join(DEV, 'clay.state.json.lock')],
+    [
+      'workspace delete',
+      ['workspace', 'delete', 'dev'],
+      async () => {
+        await run('workspace', 'new', 'dev');
+        await run('workspace', 'select', 'default');
+      },
+      path.join(DEV, 'clay.state.json.lock'),
+    ],
+  ];
+
+  it.each(locking)('refuses %s at once where it is given no time to wait', async (_, args, before, lock) => {
+    await before();
+    await leaveLock(lock);
+
+    const { code, stderr } = await run(...args);
 
     expect(code).toBe(1);
     expect(stderr).toContain(HELD);
@@ -77,6 +104,7 @@ describe('a command that waits for the lock', () => {
     [['plan'], 'Changes to outputs:'],
     [['apply', '--yes'], 'Apply complete!'],
     [['init'], 'Kept the state already here'],
+    [['destroy', '--yes'], 'The state holds nothing to destroy.'],
     [['state', 'mv', 'a.b', 'a.c'], 'Source resource not found: a.b'],
     [['state', 'rm', 'a.b'], 'Resource not found in state: a.b'],
   ])('%j takes the lock once it is let go', async (args, done) => {
@@ -158,7 +186,7 @@ describe('a command that waits for the lock', () => {
   it.each([
     ['its state', ['clay.state.json']],
     ['its folder', []],
-  ])('refuses a workspace that loses %s while the run waits, and leaves nothing of it', async (_, kept) => {
+  ])('refuses a workspace that loses %s while the run waits, and leaves noSetup of it', async (_, kept) => {
     await run('workspace', 'new', 'dev');
     const devFolder = path.join('clay.workspaces', 'dev');
     await leaveLock(path.join(devFolder, 'clay.state.json.lock'));

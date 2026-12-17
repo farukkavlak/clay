@@ -1599,9 +1599,10 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [x] `ModuleLoading`, `ModuleDataFlow` and `ModuleDataSources` stub `plan` and hand-write
       the actions, `modulePath` included, so the module address they appear to test is
       their own fixture
-- [ ] Unit tests an e2e already covers for real: `Init.spec` "should initialize state";
-      `Apply.spec` `--yes`, both plan-file applies, the rejected plan file and the failed
-      apply. The rest of each file pins what an e2e cannot see and stays
+- [ ] The CLI's unit tests mock the engine or the state: `Apply.spec`, `Plan.spec`,
+      `State.spec` and `Output.spec`. Each test either goes, where an e2e covers it for
+      real and breaking its line fails that e2e; moves to an e2e; or stays, for what only
+      a mock can reach
 - [x] `ModuleLoading.spec.ts` asserts `toHaveProperty(expectedKey)` twice in a row
 - [x] `toBeDefined()` alone pins nothing in `State.spec.ts`, `StateCommands.spec.ts`,
       `DataSources.spec.ts`, `ModuleDataFlow.spec.ts`, `Planner.spec.ts` and
