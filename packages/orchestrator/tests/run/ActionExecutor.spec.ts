@@ -179,7 +179,7 @@ describe('ActionExecutor', () => {
   }
 
   describe('execute', () => {
-    it('should throw if provider not found', async () => {
+    it('throws if provider not found', async () => {
       const action: Step = {
         type: 'CREATE',
         resourceType: 'unknown',
@@ -190,7 +190,7 @@ describe('ActionExecutor', () => {
       await expect(run(executor, action, mockState)).rejects.toThrow('No provider handles');
     });
 
-    it('should throw on unknown action type', async () => {
+    it('throws on unknown action type', async () => {
       const action = {
         type: 'UNKNOWN',
         resourceType: 'test',
@@ -202,7 +202,7 @@ describe('ActionExecutor', () => {
       await expect(run(executor, action as unknown as Step, mockState)).rejects.toThrow('Unknown action type');
     });
 
-    it('should only refresh the dependencies on a NO_OP action', async () => {
+    it('only refreshes the dependencies on a NO_OP action', async () => {
       const key = context.toString();
       mockState.resources[key] = { resourceType: 'test', name: 'main', attributes: {}, dependencies: ['test.old'] };
       const action: Step = { type: 'NO_OP', resourceType: 'test', name: 'main', dependencies: ['test.new'] };
@@ -215,7 +215,7 @@ describe('ActionExecutor', () => {
       expect(mockState.resources[key].dependencies).toEqual(['test.new']);
     });
 
-    it('should execute a DELETE action and take the resource out of state', async () => {
+    it('executes a DELETE action and takes the resource out of state', async () => {
       const key = context.toString();
       mockState.resources[key] = { resourceType: 'test', name: 'main', attributes: { id: 'existing-id' } };
       const action: Step = {
@@ -258,7 +258,7 @@ describe('ActionExecutor', () => {
   });
 
   describe('executeCreate', () => {
-    it('should throw if a CREATE is not given what its block gives', async () => {
+    it('throws if a CREATE is not given what its block gives', async () => {
       const action: Step = {
         type: 'CREATE',
         resourceType: 'test',
@@ -268,7 +268,7 @@ describe('ActionExecutor', () => {
       await expect(executor.executeCreate(action, mockProvider, mockState, runningOf(action))).rejects.toThrow('missing the block it is made from');
     });
 
-    it('should write the new resource whole: its values and dependencies, and nothing copied from the ast', async () => {
+    it('writes the new resource whole: its values and dependencies, and nothing copied from the ast', async () => {
       const action: Step = {
         type: 'CREATE',
         resourceType: 'test',
@@ -292,7 +292,7 @@ describe('ActionExecutor', () => {
   });
 
   describe('executeUpdate', () => {
-    it('should throw if an UPDATE is not given what its block gives', async () => {
+    it('throws if an UPDATE is not given what its block gives', async () => {
       const action: Step = {
         type: 'UPDATE',
         resourceType: 'test',
@@ -317,7 +317,7 @@ describe('ActionExecutor', () => {
       );
     });
 
-    it('should send only the config attributes and drop the ones the config no longer sets', async () => {
+    it('sends only the config attributes and drops the ones the config no longer sets', async () => {
       const key = context.toString();
       mockState.resources[key] = {
         resourceType: 'test',
@@ -340,7 +340,7 @@ describe('ActionExecutor', () => {
       expect(mockState.resources[key].attributes).toEqual({ old: 'updated' });
     });
 
-    it('should write the dependencies the action carries', async () => {
+    it('writes the dependencies the action carries', async () => {
       const key = context.toString();
       mockState.resources[key] = { resourceType: 'test', name: 'main', attributes: {}, dependencies: ['test.old'] };
       const action: Step = { type: 'UPDATE', resourceType: 'test', name: 'main', attributes: {}, planned: {}, after: {}, dependencies: ['test.dep'] };
@@ -577,7 +577,7 @@ describe('ActionExecutor', () => {
   });
 
   describe('REPLACE', () => {
-    it('should delete the old resource, create the new one and keep it in state', async () => {
+    it('deletes the old resource, creates the new one and keeps it in state', async () => {
       const key = context.toString();
       mockState.resources[key] = { resourceType: 'test', name: 'main', attributes: { path: 'old' } };
       const action: Step = {

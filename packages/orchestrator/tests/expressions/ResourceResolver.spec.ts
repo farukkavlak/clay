@@ -38,13 +38,13 @@ describe('ResourceResolver', () => {
     },
   };
 
-  it('should resolve simple attribute', () => {
+  it('resolves simple attribute', () => {
     const { value: result } = resolver.resolve(ref('resource.test.simple'), context, mockState);
     expect(result).toEqual(valueOf(types.string, 'value'));
   });
 
   // No schema names its type, so it is inferred from the data.
-  it('should return a map from state as it is, keys named type and value included, as an object', () => {
+  it('returns a map from state as it is, keys named type and value included, as an object', () => {
     const { value: result } = resolver.resolve(ref('resource.test.settings'), context, mockState);
     expect(result).toEqual(valueOf(types.object({ type: types.string, value: types.string }), { type: 'a', value: 'b' }));
   });
@@ -61,7 +61,7 @@ describe('ResourceResolver', () => {
     expect(result.data).toBe('res-123');
   });
 
-  it('should throw if resource not found', () => {
+  it('throws if resource not found', () => {
     expect(() => resolver.resolve(ref('resource.missing.id'), context, mockState)).toThrow(/Resource "resource.missing" not found/);
   });
 

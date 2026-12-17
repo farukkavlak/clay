@@ -78,7 +78,7 @@ describe('Orchestrator - Data Sources', () => {
     await fs.rm(tmpDir, { recursive: true, force: true });
   });
 
-  it('should resolve data source and use its attributes', async () => {
+  it('resolves data source and uses its attributes', async () => {
     mockProvider.setMockData('user-123', {
       username: 'testuser',
       email: 'test@example.com',
@@ -105,7 +105,7 @@ describe('Orchestrator - Data Sources', () => {
     expect(state.resources['mock_resource.app']).toMatchObject({ attributes: { owner: 'testuser', contact: 'test@example.com' } });
   });
 
-  it('should refuse an attribute a data source only inherited', async () => {
+  it('refuses an attribute a data source only inherited', async () => {
     mockProvider.setMockData('user-123', { username: 'testuser' });
 
     const config = `
@@ -159,7 +159,7 @@ describe('Orchestrator - Data Sources', () => {
     });
   });
 
-  it('should throw error if data source provider is not registered', async () => {
+  it('throws error if data source provider is not registered', async () => {
     const config = `
       data "really_unknown_provider" "test" {
         id = "1"
@@ -187,7 +187,7 @@ describe('Orchestrator - Data Sources', () => {
     expect(mockProvider.reads).toBe(0);
   });
 
-  it('should throw error if data source not found', async () => {
+  it('throws error if data source not found', async () => {
     const config = `
       data "mock_data" "missing" {
         id = "missing-id"
@@ -215,7 +215,7 @@ describe('Orchestrator - Data Sources', () => {
     expect(outputs.all.value).toEqual({ id: 'valid-id', username: null, email: null, role: null, val: 'ok', endpoint: null, port: null });
   });
 
-  it('should support string interpolation with data sources', async () => {
+  it('supports string interpolation with data sources', async () => {
     mockProvider.setMockData('config', {
       endpoint: 'api.example.com',
       port: ExactNumber.parse('8080'),

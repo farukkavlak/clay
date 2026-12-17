@@ -19,7 +19,7 @@ describe('ReferenceScanner', () => {
     expect(keysOf(scanner.referencesIn(attributes, context))).toEqual(['self']);
   });
 
-  it('should find a resource reference', () => {
+  it('finds a resource reference', () => {
     const attributes = { id: { type: 'Reference', value: steps('resource', 'dep', 'id') } };
 
     expect(scanner.referencesIn(attributes, context)).toEqual([
@@ -95,25 +95,25 @@ describe('ReferenceScanner', () => {
     ]);
   });
 
-  it('should point a variable reference at the variable node', () => {
+  it('points a variable reference at the variable node', () => {
     const attributes = { name: { type: 'Reference', value: steps('var', 'name') } };
 
     expect(scanner.referencesIn(attributes, context)).toEqual([{ kind: 'variable', key: 'vars:name', name: 'name' }]);
   });
 
-  it('should read a variable in the scope of the module it sits in', () => {
+  it('reads a variable in the scope of the module it sits in', () => {
     const attributes = { name: { type: 'Reference', value: steps('var', 'name') } };
 
     expect(scanner.referencesIn(attributes, inModule)).toEqual([{ kind: 'variable', key: 'module.app.vars:name', name: 'name' }]);
   });
 
-  it('should find references inside lists', () => {
+  it('finds references inside lists', () => {
     const attributes = { ids: ['plain', { type: 'Reference', value: steps('resource', 'dep', 'id') }] };
 
     expect(keysOf(scanner.referencesIn(attributes, context))).toEqual(['resource.dep']);
   });
 
-  it('should find every reference in a template', () => {
+  it('finds every reference in a template', () => {
     const attributes = {
       line: { type: 'Template', value: [{ type: 'Reference', value: steps('resource', 'db', 'endpoint') }, ' and ', { type: 'Reference', value: steps('resource', 'kv', 'id') }] },
     };
@@ -121,13 +121,13 @@ describe('ReferenceScanner', () => {
     expect(keysOf(scanner.referencesIn(attributes, context))).toEqual(['resource.db', 'resource.kv']);
   });
 
-  it('should find no reference in a string that spells one', () => {
+  it('finds no reference in a string that spells one', () => {
     const attributes = { line: { type: 'String', value: '${resource.db.endpoint}' } };
 
     expect(scanner.referencesIn(attributes, context)).toEqual([]);
   });
 
-  it('should point a module reference at the output node', () => {
+  it('points a module reference at the output node', () => {
     const attributes = { subnet: { type: 'Reference', value: steps('module', 'vpc', 'subnet_id') } };
 
     expect(scanner.referencesIn(attributes, context)).toEqual([
@@ -143,13 +143,13 @@ describe('ReferenceScanner', () => {
     ]);
   });
 
-  it('should read a reference in the scope of the module it sits in', () => {
+  it('reads a reference in the scope of the module it sits in', () => {
     const attributes = { id: { type: 'Reference', value: steps('resource', 'dep', 'id') } };
 
     expect(keysOf(scanner.referencesIn(attributes, inModule))).toEqual(['module.app.resource.dep']);
   });
 
-  it('should point a reference that reads into a value at what it names', () => {
+  it('points a reference that reads into a value at what it names', () => {
     const attributes = {
       env: { type: 'Reference', value: steps('module', 'app', 'tags', 'env') },
       first: { type: 'Reference', value: steps('resource', 'dep', 'names', 0) },

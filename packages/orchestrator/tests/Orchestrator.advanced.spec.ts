@@ -91,7 +91,7 @@ describe('Orchestrator: Advanced Features', () => {
   });
 
   describe('Variable Processing', () => {
-    it('should process variables and use them with var.name reference', async () => {
+    it('processes variables and uses them with var.name reference', async () => {
       const config = `
         variable "greeting" {
           default = "Hello World"
@@ -111,7 +111,7 @@ describe('Orchestrator: Advanced Features', () => {
       expect(inputs.message).toBe('Hello World');
     });
 
-    it('should throw error for undefined variable', async () => {
+    it('throws error for undefined variable', async () => {
       const config = `
         resource "mock_resource" "test" {
           message = var.undefined_var
@@ -123,7 +123,7 @@ describe('Orchestrator: Advanced Features', () => {
   });
 
   describe('String Interpolation', () => {
-    it('should interpolate variables in strings', async () => {
+    it('interpolates variables in strings', async () => {
       const config = `
         variable "name" {
           default = "Clay"
@@ -145,7 +145,7 @@ describe('Orchestrator: Advanced Features', () => {
       expect(inputs.greeting).toBe('Hello Clay! Version: 1.0.0');
     });
 
-    it('should handle strings without interpolation', async () => {
+    it('handles strings without interpolation', async () => {
       const config = `
         resource "mock_resource" "test" {
           message = "Plain text without interpolation"
@@ -194,7 +194,7 @@ describe('Orchestrator: Advanced Features', () => {
   });
 
   describe('Reference Resolution Errors', () => {
-    it('should throw for a reference to a resource the config does not declare', async () => {
+    it('throws for a reference to a resource the config does not declare', async () => {
       const config = `
         resource "mock_resource" "test" {
           ref = nonexistent_resource.foo.bar
@@ -206,7 +206,7 @@ describe('Orchestrator: Advanced Features', () => {
   });
 
   describe('Output Processing', () => {
-    it('should process and return outputs with literal values', async () => {
+    it('processes and returns outputs with literal values', async () => {
       const config = `
         output "my_string" {
           value = "test_value"
@@ -224,7 +224,7 @@ describe('Orchestrator: Advanced Features', () => {
       });
     });
 
-    it('should process outputs with resource references', async () => {
+    it('processes outputs with resource references', async () => {
       const config = `
         resource "mock_resource" "test" {
           name = "my_resource"
@@ -239,7 +239,7 @@ describe('Orchestrator: Advanced Features', () => {
       expect(outputs.resource_name.value).toBe('my_resource');
     });
 
-    it('should process outputs with string interpolation', async () => {
+    it('processes outputs with string interpolation', async () => {
       const config = `
         variable "env" {
           default = "production"
@@ -256,7 +256,7 @@ describe('Orchestrator: Advanced Features', () => {
   });
 
   describe('Circular Dependency Detection', () => {
-    it('should detect direct circular dependency between resources', async () => {
+    it('detects direct circular dependency between resources', async () => {
       const config = `
         resource "mock_resource" "a" {
           ref = mock_resource.b.name
@@ -269,7 +269,7 @@ describe('Orchestrator: Advanced Features', () => {
       await expect(apply(orchestrator, config)).rejects.toThrow(/cycle detected/);
     });
 
-    it('should detect indirect circular dependency (A -> B -> C -> A)', async () => {
+    it('detects indirect circular dependency (A -> B -> C -> A)', async () => {
       const config = `
         resource "mock_resource" "a" {
           ref = mock_resource.b.name
@@ -285,7 +285,7 @@ describe('Orchestrator: Advanced Features', () => {
       await expect(apply(orchestrator, config)).rejects.toThrow(/cycle detected/);
     });
 
-    it('should detect self-reference circular dependency', async () => {
+    it('detects self-reference circular dependency', async () => {
       const config = `
         resource "mock_resource" "self" {
           ref = mock_resource.self.name

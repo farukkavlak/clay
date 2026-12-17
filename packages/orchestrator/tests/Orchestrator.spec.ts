@@ -142,7 +142,7 @@ describe('Orchestrator', () => {
   });
 
   describe('CREATE Operations', () => {
-    it('should create a new resource', async () => {
+    it('creates a new resource', async () => {
       const config = `
         resource "mock_resource" "test" {
           name = "test_value"
@@ -159,7 +159,7 @@ describe('Orchestrator', () => {
       expect(inputs).toEqual({ name: 'test_value' });
     });
 
-    it('should create multiple resources', async () => {
+    it('creates multiple resources', async () => {
       const config = `
         resource "mock_resource" "first" {
           name = "first_value"
@@ -175,7 +175,7 @@ describe('Orchestrator', () => {
       expect(created.size).toBe(2);
     });
 
-    it('should persist state after creation', async () => {
+    it('persists state after creation', async () => {
       const config = `
         resource "mock_resource" "test" {
           name = "test_value"
@@ -191,7 +191,7 @@ describe('Orchestrator', () => {
       expect(state.resources['mock_resource.test']).toMatchObject({ resourceType: 'mock_resource', name: 'test', attributes: { name: 'test_value' } });
     });
 
-    it('should handle resources with mixed attribute types', async () => {
+    it('handles resources with mixed attribute types', async () => {
       const config = `
         resource "mock_resource" "mixed" {
           name = "test"
@@ -212,7 +212,7 @@ describe('Orchestrator', () => {
       });
     });
 
-    it('should generate plan without applying (dry-run)', async () => {
+    it('generates plan without applying (dry-run)', async () => {
       const config = `
         resource "mock_resource" "plan_test" {
           name = "planned"
@@ -231,7 +231,7 @@ describe('Orchestrator', () => {
   });
 
   describe('UPDATE Operations', () => {
-    it('should update an existing resource', async () => {
+    it('updates an existing resource', async () => {
       const createConfig = `
         resource "mock_resource" "test" {
           name = "original_value"
@@ -255,7 +255,7 @@ describe('Orchestrator', () => {
       expect(updated.get(originalId)).toEqual({ name: 'updated_value' });
     });
 
-    it('should not call provider if no changes (NO_OP)', async () => {
+    it('does not call provider if no changes (NO_OP)', async () => {
       const config = `
         resource "mock_resource" "test" {
           name = "same_value"
@@ -276,7 +276,7 @@ describe('Orchestrator', () => {
   });
 
   describe('DELETE Operations', () => {
-    it('should delete a removed resource', async () => {
+    it('deletes a removed resource', async () => {
       const createConfig = `
         resource "mock_resource" "test" {
           name = "value"
@@ -292,7 +292,7 @@ describe('Orchestrator', () => {
       expect(mockProvider.getCreatedResources().size).toBe(0);
     });
 
-    it('should update state after deletion', async () => {
+    it('updates state after deletion', async () => {
       const createConfig = `
         resource "mock_resource" "test" {
           name = "value"
@@ -347,7 +347,7 @@ describe('Orchestrator', () => {
       await expect(orchestrator.plan(config)).rejects.toThrow('No provider handles "unknown_type"');
     });
 
-    it('should throw error for invalid config syntax', async () => {
+    it('throws error for invalid config syntax', async () => {
       const config = `
         resource "mock_resource" {
           invalid syntax here
@@ -359,7 +359,7 @@ describe('Orchestrator', () => {
   });
 
   describe('Complex Scenarios', () => {
-    it('should handle mixed operations (create, update, delete)', async () => {
+    it('handles mixed operations (create, update, delete)', async () => {
       const initial = `
         resource "mock_resource" "keep" {
           name = "keep_value"
@@ -406,7 +406,7 @@ describe('Orchestrator', () => {
   });
 
   describe('Edge Cases', () => {
-    it('should handle UPDATE with multiple attribute changes', async () => {
+    it('handles UPDATE with multiple attribute changes', async () => {
       const createConfig = `
         resource "mock_resource" "multi" {
           name = "original"
@@ -436,7 +436,7 @@ describe('Orchestrator', () => {
       });
     });
 
-    it('should handle empty config (no resources)', async () => {
+    it('handles empty config (no resources)', async () => {
       const config = ``;
 
       await apply(orchestrator, config);
@@ -445,7 +445,7 @@ describe('Orchestrator', () => {
       expect(created.size).toBe(0);
     });
 
-    it('should handle resource with no attributes', async () => {
+    it('handles resource with no attributes', async () => {
       const config = `
         resource "mock_resource" "empty" {
         }
@@ -462,7 +462,7 @@ describe('Orchestrator', () => {
   });
 
   describe('Module Integration', () => {
-    it('should resolve module outputs during execution', async () => {
+    it('resolves module outputs during execution', async () => {
       const moduleDir = path.join(tmpDir, 'child_module');
       await fs.mkdir(moduleDir, { recursive: true });
 
