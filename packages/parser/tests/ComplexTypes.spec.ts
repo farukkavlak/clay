@@ -6,7 +6,7 @@ import { Lexer } from '../src/Lexer';
 import { Parser } from '../src/Parser';
 
 describe('Complex Types Parsing', () => {
-  it('should parse a simple list', () => {
+  it('parses a simple list', () => {
     const input = `
       resource "test" "list" {
         items = ["a", "b", "c"]
@@ -30,7 +30,7 @@ describe('Complex Types Parsing', () => {
       ]);
   });
 
-  it('should parse a list with mixed types', () => {
+  it('parses a list with mixed types', () => {
     const input = `
       resource "test" "mixed" {
         items = ["a", 1, true]
@@ -51,7 +51,7 @@ describe('Complex Types Parsing', () => {
     }
   });
 
-  it('should parse a map', () => {
+  it('parses a map', () => {
     const input = `
       resource "test" "map" {
         config = {
@@ -77,7 +77,7 @@ describe('Complex Types Parsing', () => {
     }
   });
 
-  it('should parse nested complex types', () => {
+  it('parses nested complex types', () => {
     const input = `
       resource "test" "nested" {
         matrix = [

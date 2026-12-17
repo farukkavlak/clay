@@ -44,7 +44,7 @@ const reference = (parts: (string | number | Step)[], column: number, line = 1) 
 
 describe('Clay Parser', () => {
   describe('Valid Cases', () => {
-    it('should parse a simple resource block', () => {
+    it('parses a simple resource block', () => {
       const input = `
       resource "mock_resource" "test" {
         name = "value"
@@ -66,7 +66,7 @@ describe('Clay Parser', () => {
       });
     });
 
-    it('should parse boolean false value', () => {
+    it('parses boolean false value', () => {
       const input = `
       resource "mock_resource" "test" {
         enabled = false
@@ -79,7 +79,7 @@ describe('Clay Parser', () => {
       expect((result[0] as ResourceBlock).attributes.enabled).toMatchObject({ type: 'Boolean', value: false });
     });
 
-    it('should parse null, alone and in a list', () => {
+    it('parses null, alone and in a list', () => {
       const result = makeParser('resource "mock_resource" "test" {\n  a = null\n  b = [null, 1]\n}').parse();
       const { attributes } = result[0] as ResourceBlock;
 
@@ -88,13 +88,13 @@ describe('Clay Parser', () => {
     });
 
     // Only the bare word is null; a name that starts with it is a name.
-    it('should read a name that starts with null as a reference', () => {
+    it('reads a name that starts with null as a reference', () => {
       const result = makeParser('resource "null_resource" "test" { a = null_thing.b.c }').parse();
 
       expect((result[0] as ResourceBlock).attributes.a).toMatchObject({ type: 'Reference', value: steps('null_thing', 'b', 'c') });
     });
 
-    it('should parse multiple resources', () => {
+    it('parses multiple resources', () => {
       const input = `
       resource "valid" "one" { key = "value" }
       resource "valid" "two" { key = 2 }
@@ -104,14 +104,14 @@ describe('Clay Parser', () => {
       expect(ast.map((statement) => statement.type === 'Resource' && statement.name)).toEqual(['one', 'two']);
     });
 
-    it('should handle empty attributes', () => {
+    it('handles empty attributes', () => {
       const input = `resource "empty" "attributes" {}`;
       const parser = makeParser(input);
       const ast = parser.parse();
       expect((ast[0] as ResourceBlock).attributes).toEqual({});
     });
 
-    it('should ignore comments', () => {
+    it('ignores comments', () => {
       const input = `
       # This is a comment
       resource "comment" "test" {
@@ -125,14 +125,14 @@ describe('Clay Parser', () => {
       expect((ast[0] as ResourceBlock).attributes.key).toMatchObject({ type: 'String', value: 'value' });
     });
 
-    it('should ignore comment at EOF without newline', () => {
+    it('ignores comment at EOF without newline', () => {
       const input = `# just a comment`;
       const parser = makeParser(input);
       const ast = parser.parse();
       expect(ast).toHaveLength(0);
     });
 
-    it('should parse variable references', () => {
+    it('parses variable references', () => {
       const input = `resource "r" "n" { ref = other_resource.field }`;
       const parser = makeParser(input);
       const ast = parser.parse();
@@ -143,7 +143,7 @@ describe('Clay Parser', () => {
       });
     });
 
-    it('should parse deep references', () => {
+    it('parses deep references', () => {
       const input = `resource "r" "n" { ref = a.b.c.d }`;
       const parser = makeParser(input);
       const ast = parser.parse();
@@ -154,7 +154,7 @@ describe('Clay Parser', () => {
       });
     });
 
-    it('should parse a simple variable block', () => {
+    it('parses a simple variable block', () => {
       const input = `
         variable "environment" {
           default = "dev"
@@ -173,7 +173,7 @@ describe('Clay Parser', () => {
       });
     });
 
-    it('should parse variable with number default', () => {
+    it('parses variable with number default', () => {
       const input = 'variable "port" { default = 8080 }';
 
       const result = makeParser(input).parse();
@@ -182,7 +182,7 @@ describe('Clay Parser', () => {
       expect((result[0] as VariableBlock).attributes.default).toMatchObject({ type: 'Number', value: ExactNumber.parse('8080') });
     });
 
-    it('should parse variable with boolean default', () => {
+    it('parses variable with boolean default', () => {
       const input = `
         variable "enabled" {
           default = true
@@ -195,7 +195,7 @@ describe('Clay Parser', () => {
       expect((result[0] as VariableBlock).attributes.default).toMatchObject({ type: 'Boolean', value: true });
     });
 
-    it('should parse multiple variables and resources', () => {
+    it('parses multiple variables and resources', () => {
       const input = `
         variable "env" {
           default = "prod"
@@ -1670,7 +1670,7 @@ describe('Clay Parser', () => {
   });
 
   describe('Output Blocks', () => {
-    it('should parse output block with string value', () => {
+    it('parses output block with string value', () => {
       const input = `
         output "my_output" {
           value = "test_value"
@@ -1687,7 +1687,7 @@ describe('Clay Parser', () => {
       });
     });
 
-    it('should parse output block with number value', () => {
+    it('parses output block with number value', () => {
       const input = `output "count" { value = 42 }`;
       const parser = makeParser(input);
       const result = parser.parse();
@@ -1699,7 +1699,7 @@ describe('Clay Parser', () => {
       });
     });
 
-    it('should parse output block with reference value', () => {
+    it('parses output block with reference value', () => {
       const input = `output "ref_output" { value = my_resource.name.attr }`;
       const parser = makeParser(input);
       const result = parser.parse();

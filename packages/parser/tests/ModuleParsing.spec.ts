@@ -12,7 +12,7 @@ function makeParser(input: string): Parser {
 }
 
 describe('Clay Parser - Modules', () => {
-  it('should parse a simple module block', () => {
+  it('parses a simple module block', () => {
     const input = `
       module "vpc" {
         source = "./modules/vpc"
@@ -33,7 +33,7 @@ describe('Clay Parser - Modules', () => {
     });
   });
 
-  it('should parse module with multiple attributes', () => {
+  it('parses module with multiple attributes', () => {
     const input = `
       module "app" {
         source = "./modules/app"
@@ -51,7 +51,7 @@ describe('Clay Parser - Modules', () => {
     });
   });
 
-  it('should parse module with variable references', () => {
+  it('parses module with variable references', () => {
     const input = `
       module "db" {
         source = "./modules/db"
@@ -67,13 +67,13 @@ describe('Clay Parser - Modules', () => {
     });
   });
 
-  it('should throw on missing module name', () => {
+  it('throws on missing module name', () => {
     const input = `module { source = "./x" }`;
     const parser = makeParser(input);
     expect(() => parser.parse()).toThrow('Expect module name string');
   });
 
-  it('should allow empty module block', () => {
+  it('allows empty module block', () => {
     const input = `module "empty" {}`;
     const parser = makeParser(input);
     const result = parser.parse();

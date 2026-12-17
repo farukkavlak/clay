@@ -6,7 +6,7 @@ import { Lexer } from '../src/Lexer';
 import { Parser } from '../src/Parser';
 
 describe('Parser - Data Blocks', () => {
-  it('should parse a valid data block', () => {
+  it('parses a valid data block', () => {
     const input = `
       data "aws_ami" "ubuntu" {
         most_recent = true
@@ -27,7 +27,7 @@ describe('Parser - Data Blocks', () => {
     expect(block.attributes.owner).toMatchObject({ type: 'String', value: '099720109477' });
   });
 
-  it('should parse data block with supported values', () => {
+  it('parses data block with supported values', () => {
     const input = `
       data "local_file" "foo" {
         filename = "/tmp/foo.txt"
@@ -48,7 +48,7 @@ describe('Parser - Data Blocks', () => {
     expect(block.attributes.id).toMatchObject({ type: 'Number', value: ExactNumber.parse('123') });
   });
 
-  it('should parse multiple data blocks', () => {
+  it('parses multiple data blocks', () => {
     const input = `
       data "type1" "name1" {}
       data "type2" "name2" {}
@@ -62,7 +62,7 @@ describe('Parser - Data Blocks', () => {
     expect((ast[1] as DataBlock).name).to.equal('name2');
   });
 
-  it('should throw error for incomplete data block', () => {
+  it('throws error for incomplete data block', () => {
     const input = `data "type"`;
     const tokens = new Lexer(input, 'main.clay').tokenize();
     const parser = new Parser(tokens);
@@ -70,7 +70,7 @@ describe('Parser - Data Blocks', () => {
     expect(() => parser.parse()).to.throw('Expect data source name string');
   });
 
-  it('should throw error for missing type', () => {
+  it('throws error for missing type', () => {
     const input = `data { }`;
     const tokens = new Lexer(input, 'main.clay').tokenize();
     const parser = new Parser(tokens);
