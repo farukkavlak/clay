@@ -1,9 +1,10 @@
-import { AttributePath, containsUnknown, own, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, valueAt } from '@clay/provider';
+import { AttributePath, containsUnknown, own, planFromSchema, PlannedChange, PlanRequest, Schema, valueAt } from '@clay/provider';
 import { isAttributePaths, Resource, sensitiveUnder, touchesSensitive } from '@clay/core';
 import { isDeepStrictEqual } from 'node:util';
 
 import { conformed } from '../values/conformValues';
 import { keepPrior } from './ignoredChanges';
+import { ConfiguredProvider } from '../providers/ConfigHiding';
 import { checkObject, heldBy, hidingReason, undisclosed } from '../providers/providerResult';
 import { Limit } from '../providers/Limit';
 import { ProviderInstances } from '../providers/ProviderInstances';
@@ -106,7 +107,14 @@ export class ResourcePlanner {
    * Validates first, since planning invalid values means nothing. Unknown values are validated again at apply.
    * An ignored path is as `ignoring.prior` held it before anything reads the configuration, so a change there plans nothing.
    */
-  async plan(provider: Provider, type: string, schema: Schema, current: Resource | undefined, written: Record<string, Value>, ignoring?: Ignoring): Promise<ResourcePlan> {
+  async plan(
+    provider: ConfiguredProvider,
+    type: string,
+    schema: Schema,
+    current: Resource | undefined,
+    written: Record<string, Value>,
+    ignoring?: Ignoring
+  ): Promise<ResourcePlan> {
     const { config, sensitive } = await this.validated(type, schema, written, ignoring);
     if (!current) return { ...(await this.create(provider, type, schema, config, sensitive)), sensitive };
 
@@ -150,7 +158,13 @@ export class ResourcePlanner {
     return { config, sensitive };
   }
 
-  private async create(provider: Provider, type: string, schema: Schema, config: Record<string, unknown>, sensitive: AttributePath[]): Promise<Omit<ResourcePlan, 'sensitive'>> {
+  private async create(
+    provider: ConfiguredProvider,
+    type: string,
+    schema: Schema,
+    config: Record<string, unknown>,
+    sensitive: AttributePath[]
+  ): Promise<Omit<ResourcePlan, 'sensitive'>> {
     const { after } = await this.ask(provider, type, schema, { prior: null, proposed: withDefaults(config, schema), config }, sensitive);
 
     return { after, replace: false, config };
@@ -158,7 +172,7 @@ export class ResourcePlanner {
 
   /** `priorSensitive` is what the prior holds sensitive, which the provider is sent too. */
   private async ask(
-    provider: Provider,
+    provider: ConfiguredProvider,
     type: string,
     schema: Schema,
     request: PlanRequest,

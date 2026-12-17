@@ -3,6 +3,7 @@ import { Resource } from '@clay/core';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ResourcePlanner } from '../../src/plan/ResourcePlanner';
+import { ConfiguredProvider } from '../../src/providers/ConfigHiding';
 import { Limit } from '../../src/providers/Limit';
 import { ProviderInstances } from '../../src/providers/ProviderInstances';
 import { ProviderRegistry } from '../../src/providers/ProviderRegistry';
@@ -42,7 +43,7 @@ async function plannerFor(provider: Provider): Promise<ResourcePlanner> {
   return new ResourcePlanner(configured, new Limit(DEFAULT_PARALLELISM));
 }
 
-type PlanArgs = Parameters<ResourcePlanner['plan']> extends [Provider, ...infer Rest] ? Rest : never;
+type PlanArgs = Parameters<ResourcePlanner['plan']> extends [ConfiguredProvider, ...infer Rest] ? Rest : never;
 
 async function planWith(provider: Provider, ...request: PlanArgs): ReturnType<ResourcePlanner['plan']> {
   const planner = await plannerFor(provider);

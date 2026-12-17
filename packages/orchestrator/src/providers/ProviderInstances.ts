@@ -1,4 +1,4 @@
-import { AttributePath, Provider, Schema } from '@clay/provider';
+import { AttributePath, Schema } from '@clay/provider';
 import { ModuleAddress, reasonOf, Resource } from '@clay/core';
 import { PlanAction } from '@clay/planner';
 import { AttributeValue, ProviderBlock, spell, spellProvider } from '@clay/parser';
@@ -8,7 +8,7 @@ import { tryAt, withPlace } from '../place';
 import { conformed, nameProblem, namesOf, writtenAt } from '../values/conformValues';
 import { marksOf } from '../values/schemaMarks';
 import { plainOf, Value } from '../values/Value';
-import { ConfigHiding } from './ConfigHiding';
+import { ConfigHiding, ConfiguredProvider } from './ConfigHiding';
 import { hidingReason } from './providerResult';
 import { Limit } from './Limit';
 import { ProviderRegistry } from './ProviderRegistry';
@@ -40,7 +40,7 @@ interface Configuration {
  * values goes to the instance no run configures, so a block is valid or not whatever the configuration of its provider.
  */
 export class ProviderInstances {
-  private readonly configured = new Map<string, Provider>();
+  private readonly configured = new Map<string, ConfiguredProvider>();
 
   constructor(
     private readonly registry: ProviderRegistry,
@@ -99,12 +99,12 @@ export class ProviderInstances {
     return { config: {}, sensitive: [] };
   }
 
-  get(of: Handled): Provider {
+  get(of: Handled): ConfiguredProvider {
     return this.instance(this.registry.get(of.resourceType).name, of.alias);
   }
 
   /** Looked up apart from resources, since a type may be one and not the other. */
-  reader(type: string, alias: string | undefined): Provider {
+  reader(type: string, alias: string | undefined): ConfiguredProvider {
     return this.instance(this.registry.reader(type).name, alias);
   }
 
@@ -120,7 +120,7 @@ export class ProviderInstances {
     return this.registry.schema(type);
   }
 
-  private instance(name: string, alias: string | undefined): Provider {
+  private instance(name: string, alias: string | undefined): ConfiguredProvider {
     const provider = this.configured.get(providerKey(name, alias));
     if (!provider) throw new Error(`${spellProvider(name, alias)} is asked before it is configured, which is a bug in Clay`);
 

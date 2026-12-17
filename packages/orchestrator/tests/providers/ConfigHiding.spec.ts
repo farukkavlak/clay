@@ -1,7 +1,7 @@
 import { Provider, Refusal } from '@clay/provider';
 import { describe, expect, it } from 'vitest';
 
-import { ConfigHiding } from '../../src/providers/ConfigHiding';
+import { ConfigHiding, ConfiguredProvider } from '../../src/providers/ConfigHiding';
 import { hidingReason, Sent } from '../../src/providers/providerResult';
 import { anyProvider } from '../providers';
 
@@ -26,7 +26,7 @@ const PLAN = { config: {}, prior: null, proposed: {} };
 const CREATE = { config: {}, planned: {}, made: () => {} };
 const UPDATE = { config: {}, prior: {}, planned: {} };
 
-const calls: [string, Partial<Provider>, (provider: Provider) => Promise<unknown>, string][] = [
+const calls: [string, Partial<Provider>, (provider: ConfiguredProvider) => Promise<unknown>, string][] = [
   ['plan', { plan: failing }, (provider) => provider.plan('t', PLAN), 'on its configuration'],
   ['read', { read: failing }, (provider) => provider.read('t', {}), 'to read'],
   ['readDataSource', { readDataSource: failing }, (provider) => provider.readDataSource('t', {}), 'to read'],

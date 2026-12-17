@@ -1,4 +1,4 @@
-import { AttributePath, isRecord, isUnknown, Provider, Schema } from '@clay/provider';
+import { AttributePath, isRecord, isUnknown, Schema } from '@clay/provider';
 import { Address, DeposedObject, Resource, State, touchesSensitive } from '@clay/core';
 import { ResourceBlock, spell } from '@clay/parser';
 import { offApply, offFinal, offPlan, PlanAction } from '@clay/planner';
@@ -6,6 +6,7 @@ import { offApply, offFinal, offPlan, PlanAction } from '@clay/planner';
 import { conformValues, writtenAt } from '../values/conformValues';
 import { tryAt, withPlace } from '../place';
 import { keepPrior } from '../plan/ignoredChanges';
+import { ConfiguredProvider } from '../providers/ConfigHiding';
 import { checkNesting, checkObject, heldBy, hidingReason, inconsistent, tooDeep } from '../providers/providerResult';
 import { Limit } from '../providers/Limit';
 import { ProviderInstances } from '../providers/ProviderInstances';
@@ -233,7 +234,7 @@ export class ActionExecutor {
     if (mismatches.length > 0) throw inconsistent(type, 'apply', mismatches, hidden);
   }
 
-  private async executeReplace(action: PlanAction, provider: Provider, currentState: State, running: Running): Promise<void> {
+  private async executeReplace(action: PlanAction, provider: ConfiguredProvider, currentState: State, running: Running): Promise<void> {
     const { resource, destroyed } = running;
     // Checked before the delete, so a value off the plan or refused by the provider leaves the resource untouched, unless it was destroyed first.
     const sending = await this.sendingFor(action, resource, currentState, destroyed);
@@ -251,12 +252,12 @@ export class ActionExecutor {
     await this.create(action, provider, currentState, sending, running);
   }
 
-  async executeCreate(action: PlanAction, provider: Provider, currentState: State, running: Running = {}): Promise<void> {
+  async executeCreate(action: PlanAction, provider: ConfiguredProvider, currentState: State, running: Running = {}): Promise<void> {
     await this.create(action, provider, currentState, await this.sendingFor(action, running.resource, currentState), running);
   }
 
   /** `replacing` is the object a replace made first leaves deposed, once the new one is in state. */
-  private async create(action: PlanAction, provider: Provider, currentState: State, sending: Sending, { resource, print }: Running, replacing?: Resource): Promise<void> {
+  private async create(action: PlanAction, provider: ConfiguredProvider, currentState: State, sending: Sending, { resource, print }: Running, replacing?: Resource): Promise<void> {
     // Boxed, so a report of null is told apart from no report.
     let made: { object: unknown } | undefined;
     const request = {
@@ -320,7 +321,7 @@ export class ActionExecutor {
     return kept;
   }
 
-  async executeUpdate(action: PlanAction, provider: Provider, currentState: State, { resource }: Running = {}): Promise<void> {
+  async executeUpdate(action: PlanAction, provider: ConfiguredProvider, currentState: State, { resource }: Running = {}): Promise<void> {
     const sending = await this.sendingFor(action, resource, currentState);
 
     const currentResource = held(action, currentState);
