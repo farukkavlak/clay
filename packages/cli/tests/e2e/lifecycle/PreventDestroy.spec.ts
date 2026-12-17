@@ -3,9 +3,8 @@ import { State } from '@clay/core';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clayOutput } from '../helpers';
+import { clayOutput, refusalIn } from '../helpers';
 
 const call = (count: number) => `module "m" {\n  source = "./m"\n  count  = ${count}\n}\n`;
 
@@ -14,15 +13,7 @@ describe('prevent_destroy', () => {
 
   const clayIn = (...args: string[]) => clayOutput(dir, ...args);
 
-  const refusal = async (...args: string[]): Promise<string> => {
-    try {
-      await clayIn(...args);
-    } catch (error) {
-      return stripVTControlCharacters((error as { stderr: string }).stderr);
-    }
-
-    throw new Error('Expected the command to be refused');
-  };
+  const refusal = (...args: string[]) => refusalIn(dir, ...args);
 
   const file = (name: string) => path.join(dir, name);
 

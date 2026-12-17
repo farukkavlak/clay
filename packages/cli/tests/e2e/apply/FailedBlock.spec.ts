@@ -2,10 +2,10 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
+import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay } from '../helpers';
+import { clay, failureIn } from '../helpers';
 
 /** Its stdout, `hello`, is known only at apply. */
 const COMMAND = 'resource "command_exec" "e" {\n  command = "printf hello"\n}\n';
@@ -38,15 +38,9 @@ describe('a block that cannot be worked out again at apply', () => {
 
   const write = (config: string) => fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
 
-  async function failedApply(config: string): Promise<{ code: number; stderr: string }> {
+  async function failedApply(config: string) {
     await write(config);
-    try {
-      await run(dir, 'apply', '--yes');
-    } catch (error) {
-      const { code, stderr } = error as { code: number; stderr: string };
-      return { code, stderr: stripVTControlCharacters(stderr) };
-    }
-    throw new Error('apply did not fail');
+    return failureIn(dir, 'apply', '--yes');
   }
 
   const printed = async (...args: string[]) => {

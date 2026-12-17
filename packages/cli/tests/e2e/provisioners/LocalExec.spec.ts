@@ -3,9 +3,8 @@ import { State } from '@clay/core';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clayOutput } from '../helpers';
+import { clayOutput, failureIn } from '../helpers';
 
 const step = (command: string) => `  provisioner "local-exec" {\n    command = "${command}"\n  }\n`;
 
@@ -27,17 +26,7 @@ describe('a local-exec provisioner', () => {
   const write = (config: string) => fs.writeFile(file('main.clay'), config, 'utf8');
   const stateOf = async () => JSON.parse(await read('clay.state.json')) as State;
 
-  /** What the command said on stdout and stderr, and the code it exited with. */
-  const failure = async (...args: string[]): Promise<{ stdout: string; stderr: string; code: number }> => {
-    try {
-      await clayIn(...args);
-    } catch (error) {
-      const { stdout, stderr, code } = error as { stdout: string; stderr: string; code: number };
-      return { stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr), code };
-    }
-
-    throw new Error('Expected the command to fail');
-  };
+  const failure = (...args: string[]) => failureIn(dir, ...args);
 
   /** A file whose content is `content`, and a provisioner on it that appends a line to log.txt. */
   const logged = (name: string, content: string) =>

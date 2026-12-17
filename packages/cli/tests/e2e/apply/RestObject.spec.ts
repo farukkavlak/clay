@@ -1,12 +1,10 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AnsweringServer } from '../../../../../tests/answeringServer';
-import { clay, clayOutput } from '../helpers';
+import { clayOutput, failureIn, refusalIn } from '../helpers';
 
 const USE = 'clay {\n  providers = { http = "@clay/provider-http" }\n}\n';
 
@@ -18,17 +16,6 @@ const patched = (name: string) => THING.replace('"a"', `"${name}"`).replace('siz
 /** THING with a password from a sensitive variable in `data`, and no output. */
 const secretThing = (name: string) => `resource "rest_object" "thing" {\n  path = "/things"\n  data = { name = "${name}", password = var.secret }\n}\n`;
 
-const failureIn = async (dir: string, ...args: string[]): Promise<{ stdout: string; stderr: string }> => {
-  try {
-    await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-  } catch (error) {
-    const { stdout, stderr } = error as { stdout: string; stderr: string };
-    return { stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-  }
-
-  throw new Error('Expected the command to fail');
-};
-
 describe('a rest_object, from the package that comes with Clay', () => {
   let dir: string;
   let server: AnsweringServer;
@@ -37,12 +24,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
 
   const importing = (id: string) => configure(`provider "http" {\n  url = "${server.url}"\n}\n${THING}import {\n  to = rest_object.thing\n  id = "${id}"\n}\n`);
 
-  const failure = (...args: string[]) => failureIn(dir, ...args);
-
-  const refusal = async (...args: string[]): Promise<string> => {
-    const { stderr } = await failure(...args);
-    return stderr;
-  };
+  const refusal = (...args: string[]) => refusalIn(dir, ...args);
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-rest-object-'));
@@ -203,7 +185,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
     server.answers('/others', { status: 201, body: '{"id":8}' }, 'POST');
     server.answers('/others/8', { status: 500, body: 'down' }, 'GET');
 
-    const { stdout } = await failure('apply', '--yes');
+    const { stdout } = await failureIn(dir, 'apply', '--yes');
 
     expect(stdout.includes('  - rest_object.thing destroyed, to be made again\n')).toBe(destroyed);
   });
@@ -320,7 +302,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
     await configure(`${key}provider "http" {\n  url       = "${server.url}"\n  query     = { api_key = var.key }\n  retry_max = 0\n}\n${THING}`);
     await clayOutput(dir, 'init');
 
-    const { stdout, stderr } = await failure('apply', '--yes');
+    const { stdout, stderr } = await failureIn(dir, 'apply', '--yes');
 
     expect(server.asked.map(({ path: at }) => at)).toEqual(['/things?api_key=s3cret', '/things/7?api_key=s3cret']);
     expect(stderr).toContain(`GET ${server.url}/things/7 answered 503`);
@@ -358,7 +340,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
     await configure(`${secret}provider "http" {\n  url = "${server.url}"\n}\n${THING.replace('size = 3 }', 'size = 3 }\n  id   = var.who')}`);
     await clayOutput(dir, 'init');
 
-    const { stdout, stderr } = await failure('apply', '--yes');
+    const { stdout, stderr } = await failureIn(dir, 'apply', '--yes');
 
     expect(stdout).toContain('id: (sensitive value)');
     expect(stderr).toContain('rest_object failed to create; a value given to it is sensitive, so the reason is not shown');
@@ -411,7 +393,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
     await configure(`${base}provider "http" {\n  url       = var.base\n  retry_max = 0\n}\n${THING}`);
     await clayOutput(dir, 'init');
 
-    const { stdout, stderr } = await failure('apply', '--yes');
+    const { stdout, stderr } = await failureIn(dir, 'apply', '--yes');
 
     expect(stderr).toContain('rest_object failed to create; a value given to it is sensitive, so the reason is not shown');
     expect(`${stdout}${stderr}`).not.toContain('s3cret');

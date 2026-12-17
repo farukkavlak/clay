@@ -89,6 +89,26 @@ export async function clayOutput(dir: string, ...args: string[]): Promise<string
   return stripVTControlCharacters(stdout);
 }
 
+/** What a run of the CLI in `dir` that fails printed, with its colours taken out, and the code it ended with. */
+export async function failureIn(dir: string, ...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+  try {
+    await promisify(execFile)('node', [clay, ...args], { cwd: dir });
+  } catch (error) {
+    if (!(error instanceof Error && 'stderr' in error)) throw error;
+
+    const { code, stdout, stderr } = error as Error & { code: number; stdout: string; stderr: string };
+    return { code, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
+  }
+
+  throw new Error('Expected the command to fail');
+}
+
+/** What a run of the CLI in `dir` that fails printed to stderr, with its colours taken out. */
+export async function refusalIn(dir: string, ...args: string[]): Promise<string> {
+  const { stderr } = await failureIn(dir, ...args);
+  return stderr;
+}
+
 /** Where `needle` first stands in `config`, as an error places it. */
 export const placeOf = (config: string, needle: string) => {
   const before = config.slice(0, config.indexOf(needle)).split('\n');

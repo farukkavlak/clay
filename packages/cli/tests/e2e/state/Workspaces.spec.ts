@@ -10,7 +10,7 @@ import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { HttpStateServer } from '../../../../../tests/httpStateServer';
-import { clay, clayOutput } from '../helpers';
+import { clay, clayOutput, failureIn, refusalIn } from '../helpers';
 
 const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n}\noutput "o" {\n  value = local_file.f.content\n}\n';
 
@@ -35,16 +35,7 @@ async function answeredIn(dir: string, answer: string, ...args: string[]): Promi
 describe('a workspace selected in .clay/workspace', () => {
   let dir: string;
 
-  const refusal = async (...args: string[]): Promise<{ code: number; stderr: string }> => {
-    try {
-      await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-    } catch (error) {
-      const failed = error as { code: number; stderr: string };
-      return { code: failed.code, stderr: stripVTControlCharacters(failed.stderr) };
-    }
-
-    throw new Error('Expected the command to fail');
-  };
+  const refusal = (...args: string[]) => failureIn(dir, ...args);
 
   const answered = (answer: string, ...args: string[]) => answeredIn(dir, answer, ...args);
 
@@ -721,12 +712,7 @@ describe('clay workspace on a backend that keeps one state', () => {
 
   it('refuses a new workspace, and makes nothing', async () => {
     const before = server.state;
-    let stderr = '';
-    try {
-      await promisify(execFile)('node', [clay, 'workspace', 'new', 'dev'], { cwd: dir });
-    } catch (error) {
-      stderr = stripVTControlCharacters((error as { stderr: string }).stderr);
-    }
+    const stderr = await refusalIn(dir, 'workspace', 'new', 'dev');
 
     expect(stderr).toBe('Failed to make the workspace: Backend "http" keeps one state, so workspace "dev" cannot be used\n');
     expect(server.state).toBe(before);
@@ -735,12 +721,7 @@ describe('clay workspace on a backend that keeps one state', () => {
 
   it('refuses to delete a workspace, and changes nothing', async () => {
     const before = server.state;
-    let stderr = '';
-    try {
-      await promisify(execFile)('node', [clay, 'workspace', 'delete', 'dev'], { cwd: dir });
-    } catch (error) {
-      stderr = stripVTControlCharacters((error as { stderr: string }).stderr);
-    }
+    const stderr = await refusalIn(dir, 'workspace', 'delete', 'dev');
 
     expect(stderr).toBe('Failed to delete the workspace: Backend "http" keeps one state, so workspace "dev" cannot be used\n');
     expect(server.state).toBe(before);

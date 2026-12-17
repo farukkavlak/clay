@@ -3,24 +3,15 @@ import { State } from '@clay/core';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clayOutput } from '../helpers';
+import { clayOutput, refusalIn } from '../helpers';
 
 describe('ignore_changes', () => {
   let dir: string;
 
   const clayIn = (...args: string[]) => clayOutput(dir, ...args);
 
-  const refusal = async (...args: string[]): Promise<string> => {
-    try {
-      await clayIn(...args);
-    } catch (error) {
-      return stripVTControlCharacters((error as { stderr: string }).stderr);
-    }
-
-    throw new Error('Expected the command to be refused');
-  };
+  const refusal = (...args: string[]) => refusalIn(dir, ...args);
 
   const file = (name: string) => path.join(dir, name);
   const read = (name: string) => fs.readFile(file(name), 'utf8');

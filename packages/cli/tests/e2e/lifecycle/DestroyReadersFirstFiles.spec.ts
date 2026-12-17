@@ -1,25 +1,15 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clay, clayOutput } from '../helpers';
+import { clayOutput, failureIn } from '../helpers';
 
 describe('replacing a file and the file that reads it', () => {
   let dir: string;
 
   const clayIn = (...args: string[]) => clayOutput(dir, ...args);
 
-  const failedIn = async (...args: string[]) => {
-    try {
-      await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-    } catch (error) {
-      const { code, stdout, stderr } = error as { code: number; stdout: string; stderr: string };
-      return { code, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    }
-    throw new Error(`clay ${args.join(' ')} exited 0`);
-  };
+  const failedIn = (...args: string[]) => failureIn(dir, ...args);
 
   const file = (name: string) => path.join(dir, name);
 

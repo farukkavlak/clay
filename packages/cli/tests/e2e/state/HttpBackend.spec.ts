@@ -8,7 +8,7 @@ import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { HttpStateServer } from '../../../../../tests/httpStateServer';
-import { clay, clayOutput } from '../helpers';
+import { clay, clayOutput, failureIn } from '../helpers';
 
 const fixture = (name: string) => readFileSync(path.join(__dirname, '../../../../../tests/tls', name), 'utf8');
 
@@ -18,16 +18,7 @@ describe('a state kept on an HTTP server', () => {
   let dir: string;
   let server: HttpStateServer;
 
-  const refusal = async (...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> => {
-    try {
-      await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-    } catch (error) {
-      const failed = error as { code: number; stdout: string; stderr: string };
-      return { code: failed.code, stdout: stripVTControlCharacters(failed.stdout), stderr: stripVTControlCharacters(failed.stderr) };
-    }
-
-    throw new Error('Expected the command to fail');
-  };
+  const refusal = (...args: string[]) => failureIn(dir, ...args);
 
   const configure = (url: string, ...more: string[]) =>
     fs.writeFile(

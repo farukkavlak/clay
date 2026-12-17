@@ -1,11 +1,9 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay, clayOutput } from '../helpers';
+import { clayOutput, refusalIn } from '../helpers';
 
 /** A path known only once the resource is made, at apply. */
 const LATE = 'resource "null_resource" "n" {}\noutput "late" { value = file(null_resource.n.id == "" ? "none" : "late.pem") }\n';
@@ -18,15 +16,7 @@ describe('file()', () => {
     await fs.writeFile(path.join(dir, file), content, 'utf8');
   };
 
-  const stderrOf = async (...args: string[]): Promise<string> => {
-    try {
-      await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-    } catch (error) {
-      return stripVTControlCharacters((error as { stderr: string }).stderr);
-    }
-
-    throw new Error('Expected the command to fail');
-  };
+  const stderrOf = (...args: string[]) => refusalIn(dir, ...args);
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-file-'));

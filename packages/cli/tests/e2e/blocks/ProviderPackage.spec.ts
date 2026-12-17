@@ -1,11 +1,9 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay, clayOutput, placeOf } from '../helpers';
+import { clayOutput, placeOf, refusalIn } from '../helpers';
 
 /** A provider in plain JavaScript that imports nothing of Clay: it works only with the kit it is given. */
 const PROVIDER = `(kit) => {
@@ -58,15 +56,7 @@ describe('a provider from a package', () => {
     await write(path.join(at, 'index.js'), code);
   };
 
-  const refusal = async (...args: string[]): Promise<string> => {
-    try {
-      await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-    } catch (error) {
-      return stripVTControlCharacters((error as { stderr: string }).stderr);
-    }
-
-    throw new Error('Expected the command to fail');
-  };
+  const refusal = (...args: string[]) => refusalIn(dir, ...args);
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-package-'));

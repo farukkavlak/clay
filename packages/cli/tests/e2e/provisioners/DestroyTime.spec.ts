@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clayOutput } from '../helpers';
+import { clayOutput, failureIn } from '../helpers';
 
 /** A provisioner run before the object is destroyed, with the arguments written after `when`. */
 const onDestroy = (args: string) => `  provisioner "local-exec" {\n    when    = destroy\n${args}  }\n`;
@@ -41,17 +41,7 @@ describe('a provisioner with when = destroy', () => {
   const write = (config: string) => fs.writeFile(file('main.clay'), config, 'utf8');
   const stateOf = async () => JSON.parse(await read('clay.state.json')) as State;
 
-  /** What the command said on stdout and stderr, and the code it exited with. */
-  const failure = async (...args: string[]): Promise<{ stdout: string; stderr: string; code: number }> => {
-    try {
-      await clayIn(...args);
-    } catch (error) {
-      const { stdout, stderr, code } = error as { stdout: string; stderr: string; code: number };
-      return { stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr), code };
-    }
-
-    throw new Error('Expected the command to fail');
-  };
+  const failure = (...args: string[]) => failureIn(dir, ...args);
 
   /** Applies `config`, then a configuration with no block left, so the object is destroyed. */
   const madeThenRemoved = async (config: string) => {

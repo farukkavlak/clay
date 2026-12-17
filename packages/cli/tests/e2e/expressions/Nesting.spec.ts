@@ -4,21 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clay } from '../helpers';
+import { clay, failureIn } from '../helpers';
 
 const run = promisify(execFile);
-
-const failed = async (command: string[], cwd: string) => {
-  try {
-    await run('node', [clay, ...command], { cwd });
-  } catch (error) {
-    // A run that exits nonzero; anything else, such as node not starting, is rethrown.
-    if (error instanceof Error && 'stderr' in error) return error as Error & { code: number; stderr: string };
-
-    throw error;
-  }
-  throw new Error(`clay ${command.join(' ')} exited 0`);
-};
 
 const deep = (open: string, inner: string, close: string, levels: number) => open.repeat(levels) + inner + close.repeat(levels);
 
@@ -93,7 +81,7 @@ describe('a value nested as deep as the parser takes', () => {
   it('is refused at the opening one level deeper, however deep the value goes', async () => {
     await fs.writeFile(path.join(dir, 'main.clay'), `locals {\n  x = ${deep('[', '1', ']', 20_000)}\n}\n`, 'utf8');
 
-    const refused = await failed(['plan'], dir);
+    const refused = await failureIn(dir, 'plan');
 
     expect(refused.code).toBe(1);
     expect(refused.stderr).toContain('Nested more than 100 levels deep\n\n  on main.clay line 2, in locals:');
@@ -132,7 +120,7 @@ describe('a value worked out deeper than the parser takes', () => {
   it.each([['validate'], ['plan'], ['apply', '--yes']])('is refused by %s at the local one level deeper, before anything is written', async (...command) => {
     await fs.writeFile(path.join(dir, 'main.clay'), chain(6000), 'utf8');
 
-    const refused = await failed(command, dir);
+    const refused = await failureIn(dir, ...command);
 
     expect(refused.code).toBe(1);
     expect(refused.stderr).toContain('Nested more than 100 levels deep\n\n  on main.clay line 103, in local "l101":');
@@ -145,7 +133,7 @@ describe('a value worked out deeper than the parser takes', () => {
     const config = `variable "v" {\n  type    = ${deep('list(', 'string', ')', 100)}\n  default = ${deep('[', '"s"', ']', 100)}\n}\nresource "local_file" "f" {\n  count   = 0\n  path    = "x"\n  content = [var.v]\n}\n`;
     await fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
 
-    const refused = await failed(['validate'], dir);
+    const refused = await failureIn(dir, 'validate');
 
     expect(refused.stderr).toContain('Nested more than 100 levels deep\n\n  on main.clay line 8, in resource "local_file" "f":');
   });

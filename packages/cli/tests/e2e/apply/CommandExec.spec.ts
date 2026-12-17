@@ -1,25 +1,15 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clayOutput } from '../helpers';
+import { clayOutput, refusalIn } from '../helpers';
 
 describe('a command_exec cwd', () => {
   let dir: string;
 
   const write = (cwd: string) => fs.writeFile(path.join(dir, 'main.clay'), `resource "command_exec" "c" {\n  command = "touch ran"\n  cwd     = "${cwd}"\n}\n`, 'utf8');
 
-  /** What the command said on stderr. */
-  const failure = async (...args: string[]): Promise<string> => {
-    try {
-      await clayOutput(dir, ...args);
-    } catch (error) {
-      return stripVTControlCharacters((error as { stderr: string }).stderr);
-    }
-
-    throw new Error('Expected the command to fail');
-  };
+  const failure = (...args: string[]) => refusalIn(dir, ...args);
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-command-exec-'));

@@ -2,10 +2,10 @@ import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
+import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay } from '../helpers';
+import { clay, refusalIn } from '../helpers';
 
 /** Prints a byte that starts no UTF-8 character, so its stdout is null, which the plan cannot know. */
 const BINARY = 'resource "command_exec" "e" {\n  command = "printf \'\\\\377\'"\n}\n';
@@ -24,19 +24,9 @@ const createFirst = (name: string) => `resource "local_file" "f" {\n  path    = 
 
 const run = (dir: string, ...args: string[]) => promisify(execFile)('node', [clay, ...args], { cwd: dir });
 
-/** What a command that fails printed. */
-async function failed(dir: string, ...args: string[]): Promise<string> {
-  try {
-    await run(dir, ...args);
-  } catch (error) {
-    return stripVTControlCharacters((error as { stderr: string }).stderr);
-  }
-  throw new Error(`${args[0]} did not fail`);
-}
-
 async function failedApply(dir: string): Promise<string> {
   await run(dir, 'init');
-  return await failed(dir, 'apply', '--yes');
+  return await refusalIn(dir, 'apply', '--yes');
 }
 
 describe('an action that fails at apply on what its block gives', () => {
@@ -135,7 +125,7 @@ describe('a provider that fails on an object', () => {
     await directoryFor('f.txt');
     await write(one('b'));
 
-    const stderr = await failed(dir, 'apply', '--yes', '--refresh=false');
+    const stderr = await refusalIn(dir, 'apply', '--yes', '--refresh=false');
 
     expect(stderr).toMatch(/^Apply failed: local_file\.f: .*f\.txt/);
     expect(stderr).toContain('on main.clay line 2, in resource "local_file" "f":');
@@ -150,7 +140,7 @@ describe('a provider that fails on an object', () => {
     await directoryFor('f1.txt');
     await files(1);
 
-    const stderr = await failed(dir, 'apply', '--yes', '--refresh=false');
+    const stderr = await refusalIn(dir, 'apply', '--yes', '--refresh=false');
 
     expect(stderr).toMatch(/^Apply failed: module\.m\.local_file\.f\[1\]: .*f1\.txt/);
     expect(stderr).toContain('on m/main.clay line 1, in resource "local_file" "f":');
@@ -162,7 +152,7 @@ describe('a provider that fails on an object', () => {
     await directoryFor('old.b');
     await write(readingPair('new'));
 
-    const stderr = await failed(dir, 'apply', '--yes', '--refresh=false');
+    const stderr = await refusalIn(dir, 'apply', '--yes', '--refresh=false');
 
     expect(stderr).toMatch(/^Apply failed: local_file\.b: .*old\.b/);
     expect(stderr).toContain('on main.clay line 5, in resource "local_file" "b":');
@@ -173,7 +163,7 @@ describe('a provider that fails on an object', () => {
     await directoryFor('old');
     await write(createFirst('new'));
 
-    const stderr = await failed(dir, 'apply', '--yes', '--refresh=false');
+    const stderr = await refusalIn(dir, 'apply', '--yes', '--refresh=false');
 
     expect(stderr).toMatch(/^Apply failed: local_file\.f: .*old/);
     expect(stderr).toContain('on main.clay line 1, in resource "local_file" "f":');
@@ -185,7 +175,7 @@ describe('a provider that fails on an object', () => {
 
     const saved = await run(dir, 'plan', '--destroy', '--refresh=false', '--out', 'p.plan');
     expect(saved.stdout).toContain('1 to destroy');
-    const stderr = await failed(dir, 'apply', 'p.plan');
+    const stderr = await refusalIn(dir, 'apply', 'p.plan');
 
     expect(stderr).toMatch(/failed: local_file\.f: .*f\.txt/);
     expect(stderr).not.toContain('main.clay');
@@ -196,7 +186,7 @@ describe('a provider that fails on an object', () => {
     await directoryFor('f.txt');
     await write('');
 
-    const stderr = await failed(dir, 'apply', '--yes', '--refresh=false');
+    const stderr = await refusalIn(dir, 'apply', '--yes', '--refresh=false');
 
     expect(stderr).toMatch(/^Apply failed: local_file\.f: .*f\.txt/);
     expect(stderr).not.toContain('main.clay');
@@ -206,7 +196,7 @@ describe('a provider that fails on an object', () => {
     await applied(one('a'));
     await directoryFor('f.txt');
 
-    const stderr = await failed(dir, 'plan');
+    const stderr = await refusalIn(dir, 'plan');
 
     expect(stderr).toContain('Planning failed: local_file.f: ');
     expect(stderr).toContain('on main.clay line 2, in resource "local_file" "f":');

@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay, clayOutput } from '../helpers';
+import { clay, clayOutput, refusalIn } from '../helpers';
 
 const BLOCK = 'clay {\n  backend "local" {\n    path = "kept/here.json"\n  }\n}\n';
 const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n}\noutput "o" {\n  value = local_file.f.content\n}\n';
@@ -15,15 +15,7 @@ const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\
 describe('a state kept where a backend block says', () => {
   let dir: string;
 
-  const refusal = async (...args: string[]): Promise<string> => {
-    try {
-      await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-    } catch (error) {
-      return stripVTControlCharacters((error as { stderr: string }).stderr);
-    }
-
-    throw new Error('Expected the command to fail');
-  };
+  const refusal = (...args: string[]) => refusalIn(dir, ...args);
 
   const shell = async (command: string): Promise<{ code: number; stdout: string; stderr: string }> => {
     try {

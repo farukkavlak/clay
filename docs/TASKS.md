@@ -1612,7 +1612,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [ ] Each package's coverage counts what its tests import from other packages, so
       a package's own figure is low for code the e2e tests cover. CI holds no threshold
 - [ ] Old test titles read `should ...` beside the plain sentences of the rest
-- [ ] Ten e2e files each write their own `refusal`, which runs the CLI and returns what
+- [x] Ten e2e files each write their own `refusal`, which runs the CLI and returns what
       it printed to stderr. It belongs in `helpers.ts` beside `clayOutput`
 
 ## 6. Later

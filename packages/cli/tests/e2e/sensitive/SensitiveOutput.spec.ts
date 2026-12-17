@@ -1,9 +1,8 @@
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clayOutput, orchestratorIn } from '../helpers';
+import { clayOutput, failureIn, orchestratorIn } from '../helpers';
 
 const secret = (value: string, flag = '\n  sensitive = true') => `output "password" {\n  value = "${value}"${flag}\n}\noutput "plain" { value = "seen" }`;
 
@@ -160,9 +159,9 @@ describe('a sensitive output', () => {
         'output "password" cannot join what it holds into one type; a part of it is sensitive, so no more is shown',
       ],
     ])('is refused at apply with nothing of the value a resource made, for %s', async (_, value, type, message) => {
-      const failed = await written(typed(value, type), 'apply', '--yes').catch((error: { stdout: string; stderr: string }) =>
-        stripVTControlCharacters(error.stdout + error.stderr)
-      );
+      await fs.writeFile(path.join(dir, 'main.clay'), typed(value, type), 'utf8');
+      const { stdout, stderr } = await failureIn(dir, 'apply', '--yes');
+      const failed = stdout + stderr;
       const state = JSON.parse(await fs.readFile(path.join(dir, 'clay.state.json'), 'utf8')) as { resources: Record<string, { attributes: { result: string } }> };
 
       expect(failed).toContain(`Apply failed: ${message}`);

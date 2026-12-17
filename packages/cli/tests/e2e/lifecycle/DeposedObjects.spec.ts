@@ -3,24 +3,17 @@ import { DeposedObject, State } from '@clay/core';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clayOutput } from '../helpers';
+import { clayOutput, failureIn } from '../helpers';
 
 describe('deposed objects', () => {
   let dir: string;
 
   const clayIn = (...args: string[]) => clayOutput(dir, ...args);
 
-  const refusal = async (...args: string[]): Promise<string> => {
-    try {
-      await clayIn(...args);
-    } catch (error) {
-      const { stdout, stderr } = error as { stdout: string; stderr: string };
-      return stripVTControlCharacters(stdout + stderr);
-    }
-
-    throw new Error('Expected the command to be refused');
+  const refusal = async (...args: string[]) => {
+    const { stdout, stderr } = await failureIn(dir, ...args);
+    return stdout + stderr;
   };
 
   const file = (name: string) => path.join(dir, name);
