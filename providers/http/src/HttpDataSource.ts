@@ -5,8 +5,8 @@ import type { Retry } from '@clay/http';
 import type { DataSourceHandler, ProviderKit, Schema } from '@clay/provider';
 
 import { Answer, Client, isSuccess, isUnanswered, textIn, triedOf, urlOf } from './Client';
-import { checkHeader } from './headers';
-import { after } from './redirects';
+import { checkHeader, hasAuthorization } from './headers';
+import { after, isSameServer } from './redirects';
 import type { Hop, Stop } from './redirects';
 import { retryIn } from './retrySettings';
 import { stringsOf } from './stringsOf';
@@ -31,6 +31,13 @@ function noteOf({ withheld }: Hop, why: string): string {
   if (why !== '') return `; ${why}`;
 
   return withheld.length === 0 ? '' : `; Clay no longer sent ${withheld.join(' or ')}, as the redirect led to another server`;
+}
+
+/** Credentials go in a setting only where the server asked is the one they are sent to; elsewhere Clay leaves them out. */
+function unauthorized(start: URL, { url, request, withheld }: Hop): string {
+  if (withheld.length > 0 || !isSameServer(start, url)) return '';
+
+  return hasAuthorization(request.headers) ? 'the server refuses the Authorization header in "request_headers"' : 'the server asks for credentials, which go in "request_headers"';
 }
 
 /** `what` came of the request at `hop`. The shorter reason leaves out the addresses a server chose. */
@@ -109,7 +116,10 @@ export class HttpDataSource implements DataSourceHandler {
       if (isSuccess(answer.status)) return answer;
 
       const next = after(hop, answer);
-      if ('why' in next) throw failed(this.kit, first.url, hop, `answered ${answer.status}${triedOf(answer.tries)}`, next);
+      if ('why' in next) {
+        const stop = answer.status === 401 ? { why: unauthorized(first.url, hop) } : next;
+        throw failed(this.kit, first.url, hop, `answered ${answer.status}${triedOf(answer.tries)}`, stop);
+      }
       hop = next;
     }
   }

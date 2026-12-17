@@ -1,7 +1,8 @@
 import { basicAuthorization } from '@clay/http';
+import { isRecord } from '@clay/provider';
 import type { ProviderKit } from '@clay/provider';
 
-import { checkHeader } from './headers';
+import { checkHeader, hasAuthorization } from './headers';
 import { refusing } from './refusing';
 import { stringsOf } from './stringsOf';
 
@@ -40,12 +41,23 @@ function checkQuery({ Refusal }: ProviderKit, asked: Record<string, unknown>): R
 
 const textOr = (value: unknown) => (typeof value === 'string' ? value : undefined);
 
-function basicOf(kit: ProviderKit, username: unknown, password: unknown, hasAuthorization: boolean): string | undefined {
+function basicOf(kit: ProviderKit, username: unknown, password: unknown, inHeaders: boolean): string | undefined {
   const basic = basicAuthorization(textOr(username), textOr(password), { username: '"username"', password: '"password"' }, refusing(kit, PROVIDER));
-  if (basic !== undefined && hasAuthorization)
+  if (basic !== undefined && inHeaders)
     throw new kit.Refusal(`${PROVIDER} sets "username" and an Authorization header in "headers"; give the credentials one way`, { quotes: ['headers'] });
 
   return basic;
+}
+
+const isSet = (value: unknown) => value !== null && value !== undefined;
+
+/** What a 401 from the API comes of, by the names of the settings alone; a header or a query value of another name may be no credentials. */
+export function unauthorized({ headers, username, oauth_token_url: tokenUrl }: Record<string, unknown>): string {
+  if (isSet(username)) return `The server refuses "username" and "password" of ${PROVIDER}.`;
+  if (isSet(tokenUrl)) return `The server refuses the token from "oauth_token_url" of ${PROVIDER}, which "oauth_scopes" and "oauth_params" may change.`;
+  if (isRecord(headers) && hasAuthorization(headers)) return `The server refuses the Authorization header in "headers" of ${PROVIDER}.`;
+
+  return `The server asks for credentials, which ${PROVIDER} gives in "username" and "password", "headers", "query" or the "oauth_" settings.`;
 }
 
 /** Each value known is checked; a request waits for the rest, since one sent without them would be answered as for no one. */

@@ -89,12 +89,29 @@ describe('a redirect the http data source is answered', () => {
     );
   });
 
-  it('says so at the next address too, back on the first server', async () => {
+  it('names no setting for the credentials another server asks for, as Clay would not send them there', async () => {
+    redirects(server, '/a', `${other.url}/b`);
+    other.answers('/b', { status: 401 });
+
+    await expect(read({})).rejects.toThrow(
+      reason(`GET ${server.url}/a was redirected, and ${other.url}/b answered 401`, `GET ${server.url}/a was redirected, and the address it led to answered 401`)
+    );
+  });
+
+  it('names the setting where a redirect stays on the server', async () => {
+    redirects(server, '/a', '/b');
+    server.answers('/b', { status: 401 });
+
+    await expect(read({})).rejects.toThrow(`${server.url}/b answered 401; the server asks for credentials, which go in "request_headers"`);
+  });
+
+  it.each([404, 401])('says so at the next address too, back on the first server, which answers %i', async (status) => {
     redirects(server, '/a', `${other.url}/b`);
     redirects(other, '/b', `${server.url}/c`);
+    server.answers('/c', { status });
 
     await expect(read({ request_headers: { authorization: 't' } })).rejects.toThrow(
-      `${server.url}/c answered 404; Clay no longer sent all of "request_headers", as the redirect led to another server`
+      `${server.url}/c answered ${status}; Clay no longer sent all of "request_headers", as the redirect led to another server`
     );
   });
 

@@ -28,7 +28,7 @@ const HARMLESS = new Set(['accept', 'accept-language', 'user-agent']);
 const isHttps = ({ protocol }: URL) => protocol === 'https:';
 
 /** The step to https at the ports both take by default is the same server, now encrypted; the step back is refused before. */
-const isSameServer = (from: URL, to: URL) => from.origin === to.origin || (from.hostname === to.hostname && from.port === '' && to.port === '');
+export const isSameServer = (from: URL, to: URL) => from.origin === to.origin || (from.hostname === to.hostname && from.port === '' && to.port === '');
 
 /** The request as another server may see it. */
 function forAnother({ request, tls, withheld }: Hop): Pick<Hop, 'request' | 'tls' | 'withheld'> {

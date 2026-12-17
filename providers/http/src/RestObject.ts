@@ -11,6 +11,8 @@ export interface Api {
   readonly tls: () => Tls;
   /** The settings of the provider's block a request may send, by name. */
   readonly sent: () => string[];
+  /** What a 401 comes of, and the settings to change; it quotes no value. */
+  readonly unauthorized: () => string;
   /** Sent with every request; Node sends a header once whatever its case, the last given, so one of its headers takes a default's place. */
   readonly credentials: () => Promise<{ readonly headers: Record<string, string>; readonly query: Record<string, string> }>;
 }
@@ -235,17 +237,18 @@ export class RestObject implements ResourceHandler {
   }
 
   /** `text` is the server's, which may hold whatever it was sent, in another form too, so it is left out of the shorter reason. */
-  private failedWith(message: string, text: string, cause?: Error): Refusal {
+  private failedWith(message: string, text: string, { cause, note = '' }: { cause?: Error; note?: string } = {}): Refusal {
     const quotes = { quotes: [...ADDRESS.quotes, 'data'], quotesConfig: this.api.sent() };
-    return new this.kit.Refusal(`${message}: ${text}`, { ...quotes, shorter: this.failed(message), cause });
+    return new this.kit.Refusal(`${message}: ${text}${note}`, { ...quotes, shorter: this.failed(`${message}${note}`), cause });
   }
 
   private refused(method: string, url: URL, { status, body, tries }: Answer): Refusal {
     const message = `${method} ${url.href} answered ${status}${triedOf(tries)}`;
     const text = textIn(body);
-    if (text.trim() === '') return this.failed(message);
+    const note = status === 401 ? `\n${this.api.unauthorized()}` : '';
+    if (text.trim() === '') return this.failed(`${message}${note}`);
 
-    return this.failedWith(message, text.length > REASON_LENGTH ? `${text.slice(0, REASON_LENGTH)}…` : text);
+    return this.failedWith(message, text.length > REASON_LENGTH ? `${text.slice(0, REASON_LENGTH)}…` : text, { note });
   }
 
   private collectionAt(path: string): URL {
@@ -264,7 +267,7 @@ export class RestObject implements ResourceHandler {
     try {
       plain = JSON.parse(body);
     } catch (error) {
-      if (error instanceof SyntaxError) throw this.failedWith(`${said} no JSON`, error.message, error);
+      if (error instanceof SyntaxError) throw this.failedWith(`${said} no JSON`, error.message, { cause: error });
       throw error;
     }
     if (!isRecord(plain)) throw this.failed(`${said} ${kindOf(plain)}, where Clay takes a JSON object`);
@@ -278,7 +281,7 @@ export class RestObject implements ResourceHandler {
     try {
       return ExactNumber.readJSON(body) as Record<string, unknown>;
     } catch (error) {
-      if (error instanceof NumberError) throw this.failedWith(`${said} a number Clay cannot hold`, error.message, error);
+      if (error instanceof NumberError) throw this.failedWith(`${said} a number Clay cannot hold`, error.message, { cause: error });
       throw error;
     }
   }

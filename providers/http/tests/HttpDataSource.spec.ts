@@ -60,6 +60,17 @@ describe('the http data source', () => {
     expect(server.asked[0].headers).not.toHaveProperty('authorization');
   });
 
+  it.each([
+    ['none', {}, 'the server asks for credentials, which go in "request_headers"'],
+    ['an Authorization header set to null', { request_headers: { Authorization: null } }, 'the server asks for credentials, which go in "request_headers"'],
+    ['a header that may be none', { request_headers: { 'X-Api-Version': '2' } }, 'the server asks for credentials, which go in "request_headers"'],
+    ['an Authorization header', { request_headers: { AUTHORIZATION: 's3cret' } }, 'the server refuses the Authorization header in "request_headers"'],
+  ])('says where the credentials a 401 asks for go, given %s', async (_, inputs, hint) => {
+    server.answers('/a', { status: 401 });
+
+    await expect(read(inputs)).rejects.toThrow(new kit.Refusal(`GET ${server.url}/a answered 401; ${hint}`, { quotes: ['method', 'url'] }));
+  });
+
   it('sends GET where no method is given', async () => {
     server.answers('/a', {});
 

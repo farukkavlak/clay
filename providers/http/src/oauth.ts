@@ -2,7 +2,7 @@ import type { Retry, Tls } from '@clay/http';
 import { isRecord } from '@clay/provider';
 import type { ProviderKit, Refusal } from '@clay/provider';
 
-import { Client, isSuccess, isUnanswered, jsonTextIn, textIn, triedOf, urlOf } from './Client';
+import { Answer, Client, isSuccess, isUnanswered, jsonTextIn, textIn, triedOf, urlOf } from './Client';
 
 /** What the client credentials grant of OAuth2 asks for a token with. */
 export interface OAuth {
@@ -79,16 +79,16 @@ const basicOf = ({ clientId, clientSecret }: OAuth) => `Basic ${Buffer.from(`${f
 const ERROR_CODES = new Set(['invalid_request', 'invalid_client', 'invalid_grant', 'unauthorized_client', 'unsupported_grant_type', 'invalid_scope']);
 
 /** A code of the standard alone: anything else is the server's own words, and some quote the secret back. */
-function errorIn(body: string): string {
+function errorCodeIn(body: string): string | undefined {
   let said: unknown;
   try {
     said = JSON.parse(body);
   } catch (error) {
-    if (error instanceof SyntaxError) return '';
+    if (error instanceof SyntaxError) return undefined;
     throw error;
   }
 
-  return isRecord(said) && typeof said.error === 'string' && ERROR_CODES.has(said.error) ? `: ${said.error}` : '';
+  return isRecord(said) && typeof said.error === 'string' && ERROR_CODES.has(said.error) ? said.error : undefined;
 }
 
 /** Seconds, as a number or as text, which some servers send; anything else is no end. */
@@ -147,7 +147,7 @@ export class Tokens {
       this.inBody = true;
       answer = await this.post(oauth, retry, tls);
     }
-    if (!isSuccess(answer.status)) throw this.failed(oauth, `answered ${answer.status}${triedOf(answer.tries)}${errorIn(textIn(answer.body))}`);
+    if (!isSuccess(answer.status)) throw this.refused(oauth, answer);
 
     return this.heldIn(oauth, answer.body);
   }
@@ -173,6 +173,13 @@ export class Tokens {
 
   private failed({ tokenUrl }: OAuth, what: string, cause?: Error): Refusal {
     return this.refusal(`POST ${shown(tokenUrl)} ${what}`, cause);
+  }
+
+  private refused(oauth: OAuth, { status, tries, body }: Answer): Refusal {
+    const code = errorCodeIn(textIn(body));
+    const note = status === 401 || code === 'invalid_client' ? '\nThe token server refuses "oauth_client_id" and "oauth_client_secret" of provider "http".' : '';
+
+    return this.failed(oauth, `answered ${status}${triedOf(tries)}${code === undefined ? '' : `: ${code}`}${note}`);
   }
 
   private heldIn(oauth: OAuth, bytes: Buffer): Held {

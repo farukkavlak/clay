@@ -3,7 +3,7 @@ import type { Retry, Tls } from '@clay/http';
 import type { ProviderKit, Schema } from '@clay/provider';
 
 import { Client, urlOf } from './Client';
-import { Credentials, credentialsIn } from './credentials';
+import { Credentials, credentialsIn, unauthorized } from './credentials';
 import { refusing } from './refusing';
 import { OAuth, oauthIn, Tokens } from './oauth';
 import { Api } from './RestObject';
@@ -38,6 +38,7 @@ export class HttpApi implements Api {
   private oauth: OAuth | 'later' | undefined;
   private tokens: Tokens;
   private settings: TlsSettings;
+  private refusal = unauthorized({});
 
   constructor(
     private readonly kit: ProviderKit,
@@ -87,6 +88,7 @@ export class HttpApi implements Api {
     this.oauth = oauthIn(this.kit, config);
     this.settings = tlsIn(this.kit, config, TLS_PLACE);
     this.tokens = new Tokens(this.kit, this.client);
+    this.refusal = unauthorized(config);
     this.address = undefined;
     if (this.kit.isUnknown(url)) this.address = 'unknown';
     else if (typeof url === 'string') this.address = baseOf(this.kit, url);
@@ -98,6 +100,10 @@ export class HttpApi implements Api {
     if (this.address === 'unknown') throw new Refusal('provider "http" "url" is not known until apply, so rest_object cannot reach its API yet');
 
     return this.address;
+  }
+
+  unauthorized(): string {
+    return this.refusal;
   }
 
   retry(): Retry {

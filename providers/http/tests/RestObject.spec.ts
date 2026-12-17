@@ -56,6 +56,32 @@ describe('rest_object', () => {
     await server.stop();
   });
 
+  describe('a request the server answers 401', () => {
+    const ASKS = 'The server asks for credentials, which provider "http" gives in "username" and "password", "headers", "query" or the "oauth_" settings.';
+
+    it.each([
+      ['no credentials', {}, ASKS],
+      ['each set to null', { username: null, oauth_token_url: null, headers: { Authorization: null } }, ASKS],
+      ['a header that may be no credentials', { headers: { 'X-Api-Version': '2' } }, ASKS],
+      ['a username', { username: 'ann', password: 's3cret' }, 'The server refuses "username" and "password" of provider "http".'],
+      ['an Authorization header in any case', { headers: { authorization: 'Bearer s3cret' } }, 'The server refuses the Authorization header in "headers" of provider "http".'],
+    ])('says where the credentials go, or which it refuses, given %s', async (_, settings, hint) => {
+      await provider.configure!({ url: server.url, retry_max: number('0'), ...settings });
+      server.answers('/things', { status: 401, body: '{"message":"Bad credentials"}' }, 'POST');
+      const answered = `POST ${server.url}/things answered 401`;
+
+      await expect(create()).rejects.toThrow(
+        new kit.Refusal(`${answered}: {"message":"Bad credentials"}\n${hint}`, { ...ALL_SENT, shorter: new kit.Refusal(`${answered}\n${hint}`, ADDRESS) })
+      );
+    });
+
+    it('says so where the answer is empty too', async () => {
+      server.answers('/things/7', { status: 401 }, 'GET');
+
+      await expect(provider.read('rest_object', prior)).rejects.toThrow(new kit.Refusal(`GET ${server.url}/things/7 answered 401\n${ASKS}`, ADDRESS));
+    });
+  });
+
   it('posts the data as JSON, then reads the object at the id the server gave it', async () => {
     server.answers('/things', { status: 201, body: '{"id":7}' }, 'POST');
     server.answers('/things/7', { body: '{"id":7,"name":"a","size":12345678901234567890.5,"tags":["x"],"owner":null}' }, 'GET');

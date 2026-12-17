@@ -20,3 +20,7 @@ export function checkHeader({ Refusal }: ProviderKit, name: string, value: unkno
     throw error;
   }
 }
+
+/** In any case, as a server reads it; one set to null is not sent. */
+export const hasAuthorization = (headers: Readonly<Record<string, unknown>>): boolean =>
+  Object.entries(headers).some(([name, value]) => name.toLowerCase() === 'authorization' && value !== null);

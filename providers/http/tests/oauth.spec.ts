@@ -14,6 +14,7 @@ const PLAIN = { ca: trusted(), untrusted: '' };
 const TOKEN = '{"access_token":"t1","token_type":"Bearer","expires_in":3600}';
 /** What every message about a token request quotes. */
 const TOKEN_URL = { quotesConfig: ['oauth_token_url'] };
+const REFUSED = 'The token server refuses "oauth_client_id" and "oauth_client_secret" of provider "http".';
 const prior = { path: '/things', data: {}, id: '7', response: {} };
 
 describe('rest_object with OAuth2 client credentials', () => {
@@ -91,8 +92,27 @@ describe('rest_object with OAuth2 client credentials', () => {
     server.answers('/token', { status: 401, body: '{"error":"invalid_client","error_description":"bad secret s3cret"}' }, 'POST');
     await configure();
 
-    await expect(provider.read('rest_object', prior)).rejects.toThrow(new kit.Refusal(`POST ${server.url}/token answered 401: invalid_client`, TOKEN_URL));
+    await expect(provider.read('rest_object', prior)).rejects.toThrow(new kit.Refusal(`POST ${server.url}/token answered 401: invalid_client\n${REFUSED}`, TOKEN_URL));
     expect(server.asked.filter(({ path }) => path === '/things/7')).toEqual([]);
+  });
+
+  it.each([
+    ['400 and the code for it', { status: 400, body: '{"error":"invalid_client"}' }, '400: invalid_client'],
+    ['401 and no code', { status: 401 }, '401'],
+  ])('names the settings the token server refuses with %s', async (_, answer, shown) => {
+    server.answers('/token', answer, 'POST');
+    await configure();
+
+    await expect(provider.read('rest_object', prior)).rejects.toThrow(new kit.Refusal(`POST ${server.url}/token answered ${shown}\n${REFUSED}`, TOKEN_URL));
+  });
+
+  it('names the settings a token comes from where the API refuses it', async () => {
+    server.answers('/things/7', { status: 401 }, 'GET');
+    await configure();
+
+    await expect(provider.read('rest_object', prior)).rejects.toThrow(
+      `GET ${server.url}/things/7 answered 401\nThe server refuses the token from "oauth_token_url" of provider "http", which "oauth_scopes" and "oauth_params" may change.`
+    );
   });
 
   it.each(['invalid_request', 'invalid_grant', 'unauthorized_client', 'unsupported_grant_type', 'invalid_scope'])('names the standard error code %s', async (code) => {
