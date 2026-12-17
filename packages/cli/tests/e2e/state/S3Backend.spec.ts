@@ -1,15 +1,14 @@
 import { newLockInfo } from '@clay/state';
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { S3StateServer } from '../../../../../tests/s3StateServer';
-import { clay } from '../helpers';
+import { clay, runIn } from '../helpers';
 
 const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n}\n';
 
@@ -32,15 +31,7 @@ describe('a state kept in S3', () => {
   let server: S3StateServer;
 
   /** What the CLI printed and exited with, run with `env` over the test's AWS settings. */
-  const run = async (env: Record<string, string>, ...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> => {
-    try {
-      const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir, env: { ...process.env, ...AWS_UNSET, ...env } });
-      return { code: 0, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    } catch (error) {
-      const failed = error as { code: number; stdout: string; stderr: string };
-      return { code: failed.code, stdout: stripVTControlCharacters(failed.stdout), stderr: stripVTControlCharacters(failed.stderr) };
-    }
-  };
+  const run = (env: Record<string, string>, ...args: string[]) => runIn(dir, args, { ...process.env, ...AWS_UNSET, ...env });
   const clayWith = (...args: string[]) => run(CREDENTIALS, ...args);
   const stdoutOf = async (...args: string[]) => {
     const { stdout } = await clayWith(...args);

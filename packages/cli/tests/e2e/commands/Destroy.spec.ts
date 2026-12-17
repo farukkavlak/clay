@@ -1,17 +1,11 @@
-import { exec, execFile } from 'node:child_process';
+import { exec } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
+import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay } from '../helpers';
-
-interface Ran {
-  code: number;
-  stdout: string;
-  stderr: string;
-}
+import { clay, Ran, runIn } from '../helpers';
 
 describe('clay destroy', () => {
   let dir: string;
@@ -24,17 +18,7 @@ describe('clay destroy', () => {
       () => false
     );
 
-  const run = async (...args: string[]): Promise<Ran> => {
-    try {
-      const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-      return { code: 0, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && typeof error.code === 'number')) throw error;
-
-      const { code, stdout, stderr } = error as Error & Ran;
-      return { code, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    }
-  };
+  const run = (...args: string[]) => runIn(dir, args);
 
   const ok = async (...args: string[]) => {
     const ran = await run(...args);

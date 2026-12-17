@@ -1,17 +1,9 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay } from '../helpers';
-
-interface Ran {
-  code: number;
-  stdout: string;
-  stderr: string;
-}
+import { Ran, runIn } from '../helpers';
 
 /** The output the plan shows for `o`. */
 const shown = (stdout: string) => /\+ o = (.*)/.exec(stdout)?.[1];
@@ -23,28 +15,20 @@ describe('values for root variables from --var, variables files and the environm
   const write = (file: string, text: string) => fs.writeFile(path.join(dir, file), text, 'utf8');
 
   /** Runs with only `env` added to the environment, so a CLAY_VAR_ the test runner holds is not read. */
-  const runIn = async (env: Record<string, string>, ...args: string[]): Promise<Ran> => {
+  const runWith = async (env: Record<string, string>, ...args: string[]): Promise<Ran> => {
     const outer = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('CLAY_VAR_')));
-    try {
-      const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir, env: { ...outer, ...env } });
-      return { code: 0, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && typeof error.code === 'number')) throw error;
-
-      const { code, stdout, stderr } = error as Error & Ran;
-      return { code, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    }
+    return runIn(dir, args, { ...outer, ...env });
   };
 
   const okIn = async (env: Record<string, string>, ...args: string[]) => {
-    const ran = await runIn(env, ...args);
+    const ran = await runWith(env, ...args);
     expect(ran.stderr).toBe('');
     expect(ran.code).toBe(0);
     return ran.stdout;
   };
 
   const refusedIn = async (env: Record<string, string>, ...args: string[]) => {
-    const ran = await runIn(env, ...args);
+    const ran = await runWith(env, ...args);
     expect(ran.code).toBe(1);
     return ran.stderr;
   };

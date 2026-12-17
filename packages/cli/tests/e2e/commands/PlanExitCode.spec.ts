@@ -1,35 +1,19 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay, clayOutput } from '../helpers';
+import { clayOutput, runIn } from '../helpers';
 
 const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n}\n';
 const IGNORING = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n  lifecycle {\n    ignore_changes = [content]\n  }\n}\n';
-
-interface Ran {
-  code: number;
-  stdout: string;
-  stderr: string;
-}
 
 describe('plan --detailed-exitcode', () => {
   let dir: string;
 
   const write = (config: string) => fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
 
-  const plan = async (...args: string[]): Promise<Ran> => {
-    try {
-      const { stdout, stderr } = await promisify(execFile)('node', [clay, 'plan', ...args], { cwd: dir });
-      return { code: 0, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    } catch (error) {
-      const failed = error as Ran;
-      return { code: failed.code, stdout: stripVTControlCharacters(failed.stdout), stderr: stripVTControlCharacters(failed.stderr) };
-    }
-  };
+  const plan = (...args: string[]) => runIn(dir, ['plan', ...args]);
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-plan-exit-'));

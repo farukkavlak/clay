@@ -1,16 +1,16 @@
 import { emptyState } from '@clay/core';
 import { serializeState } from '@clay/state';
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { promisify, stripVTControlCharacters } from 'node:util';
+import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { HttpStateServer } from '../../../../../tests/httpStateServer';
-import { clay, clayOutput, failureIn, refusalIn } from '../helpers';
+import { clay, clayOutput, failureIn, refusalIn, runIn } from '../helpers';
 
 const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n}\noutput "o" {\n  value = local_file.f.content\n}\n';
 
@@ -177,15 +177,7 @@ describe('a workspace selected in .clay/workspace', () => {
 describe('clay workspace', () => {
   let dir: string;
 
-  const run = async (...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> => {
-    try {
-      const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-      return { code: 0, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    } catch (error) {
-      const failed = error as { code: number; stdout: string; stderr: string };
-      return { code: failed.code, stdout: stripVTControlCharacters(failed.stdout), stderr: stripVTControlCharacters(failed.stderr) };
-    }
-  };
+  const run = (...args: string[]) => runIn(dir, args);
   const read = (name: string) => fs.readFile(path.join(dir, name), 'utf8');
   const resourcesIn = async (name: string) => Object.keys((JSON.parse(await read(name)) as { resources: Record<string, unknown> }).resources);
   const devState = path.join('clay.workspaces', 'dev', 'clay.state.json');
@@ -480,13 +472,7 @@ describe('CLAY_WORKSPACE', () => {
 
   const runWith = async (workspace: string | undefined, ...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> => {
     const env = { ...process.env, CLAY_WORKSPACE: workspace };
-    try {
-      const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir, env });
-      return { code: 0, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    } catch (error) {
-      const failed = error as { code: number; stdout: string; stderr: string };
-      return { code: failed.code, stdout: stripVTControlCharacters(failed.stdout), stderr: stripVTControlCharacters(failed.stderr) };
-    }
+    return runIn(dir, args, env);
   };
   const printedWith = async (workspace: string, ...args: string[]) => {
     const { stdout } = await runWith(workspace, ...args);

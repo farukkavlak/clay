@@ -1,34 +1,18 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { HttpStateServer } from '../../../../../tests/httpStateServer';
-import { clay, clayOutput } from '../helpers';
+import { clayOutput, Ran, runIn } from '../helpers';
 
 const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n}\n';
-
-interface Ran {
-  code: number;
-  stdout: string;
-  stderr: string;
-}
 
 describe('a command whose work is done but whose lock is not released', () => {
   let dir: string;
   let server: HttpStateServer;
 
-  const run = async (...args: string[]): Promise<Ran> => {
-    try {
-      const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-      return { code: 0, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    } catch (error) {
-      const failed = error as Ran;
-      return { code: failed.code, stdout: stripVTControlCharacters(failed.stdout), stderr: stripVTControlCharacters(failed.stderr) };
-    }
-  };
+  const run = (...args: string[]) => runIn(dir, args);
 
   const failUnlock = () => server.override('UNLOCK /lock', { status: 500 });
   const lockId = () => (JSON.parse(server.lock!) as { id: string }).id;

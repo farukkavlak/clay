@@ -1,19 +1,12 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay } from '../helpers';
+import { runIn } from '../helpers';
 
 const PLANNED = 'resource "local_file" "a" {\n  path    = "a.txt"\n  content = "one"\n}\n';
 const CHANGED = `${PLANNED.replace('one', 'two')}resource "local_file" "b" {\n  path    = "b.txt"\n  content = "x"\n}\n`;
-
-interface Ran {
-  code: number;
-  stderr: string;
-}
 
 describe('a file named on the command line', () => {
   let dir: string;
@@ -25,15 +18,7 @@ describe('a file named on the command line', () => {
       () => false
     );
 
-  const run = async (...args: string[]): Promise<Ran> => {
-    try {
-      const { stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-      return { code: 0, stderr: stripVTControlCharacters(stderr) };
-    } catch (error) {
-      const failed = error as Ran;
-      return { code: failed.code, stderr: stripVTControlCharacters(failed.stderr) };
-    }
-  };
+  const run = (...args: string[]) => runIn(dir, args);
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-file-arguments-'));

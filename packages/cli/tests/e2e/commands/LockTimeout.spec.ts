@@ -7,7 +7,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay } from '../helpers';
+import { clay, runIn } from '../helpers';
 
 interface Ended {
   code: number | null;
@@ -48,15 +48,7 @@ describe('a command that waits for the lock', () => {
     return { ended };
   };
 
-  const run = async (...args: string[]): Promise<Ended> => {
-    try {
-      const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-      return { code: 0, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    } catch (error) {
-      const failed = error as { code: number; stdout: string; stderr: string };
-      return { code: failed.code, stdout: stripVTControlCharacters(failed.stdout), stderr: stripVTControlCharacters(failed.stderr) };
-    }
-  };
+  const run = (...args: string[]) => runIn(dir, args);
 
   beforeEach(async () => {
     // The CLI names the lock under the path the directory resolves to.

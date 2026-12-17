@@ -1,14 +1,12 @@
 import { newLockInfo } from '@clay/state';
-import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { HttpStateServer } from '../../../../../tests/httpStateServer';
-import { clay, clayOutput, failureIn } from '../helpers';
+import { clayOutput, failureIn, runIn } from '../helpers';
 
 const fixture = (name: string) => readFileSync(path.join(__dirname, '../../../../../tests/tls', name), 'utf8');
 
@@ -30,13 +28,7 @@ describe('a state kept on an HTTP server', () => {
   /** What the CLI printed and exited with, run with `env` in place of any credentials the test runs with. */
   const runWith = async (env: Record<string, string>, ...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> => {
     const { CLAY_HTTP_USERNAME: _username, CLAY_HTTP_PASSWORD: _password, CLAY_HTTP_CLIENT_CERTIFICATE: _cert, CLAY_HTTP_CLIENT_KEY: _key, ...inherited } = process.env;
-    try {
-      const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir, env: { ...inherited, ...env } });
-      return { code: 0, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    } catch (error) {
-      const failed = error as { code: number; stdout: string; stderr: string };
-      return { code: failed.code, stdout: stripVTControlCharacters(failed.stdout), stderr: stripVTControlCharacters(failed.stderr) };
-    }
+    return runIn(dir, args, { ...inherited, ...env });
   };
 
   const stateOnServer = () => JSON.parse(server.state!) as { serial: number; resources: Record<string, unknown> };

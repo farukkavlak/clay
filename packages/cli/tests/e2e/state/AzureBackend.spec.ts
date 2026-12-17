@@ -1,13 +1,11 @@
 import { newLockInfo } from '@clay/state';
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { AzureStateServer } from '../../../../../tests/azureStateServer';
-import { clay } from '../helpers';
+import { runIn } from '../helpers';
 
 const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n}\n';
 
@@ -20,15 +18,7 @@ describe('a state kept in Azure Blob storage', () => {
   let server: AzureStateServer;
 
   /** What the CLI printed and exited with, run with `env` over the test's Azure settings. */
-  const run = async (env: Record<string, string>, ...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> => {
-    try {
-      const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir, env: { ...process.env, ...AZURE_UNSET, ...env } });
-      return { code: 0, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    } catch (error) {
-      const failed = error as { code: number; stdout: string; stderr: string };
-      return { code: failed.code, stdout: stripVTControlCharacters(failed.stdout), stderr: stripVTControlCharacters(failed.stderr) };
-    }
-  };
+  const run = (env: Record<string, string>, ...args: string[]) => runIn(dir, args, { ...process.env, ...AZURE_UNSET, ...env });
   const clayWith = (...args: string[]) => run(CREDENTIALS, ...args);
   const stdoutOf = async (...args: string[]) => {
     const { stdout } = await clayWith(...args);

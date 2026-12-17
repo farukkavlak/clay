@@ -89,18 +89,33 @@ export async function clayOutput(dir: string, ...args: string[]): Promise<string
   return stripVTControlCharacters(stdout);
 }
 
-/** What a run of the CLI in `dir` that fails printed, with its colours taken out, and the code it ended with. */
-export async function failureIn(dir: string, ...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> {
-  try {
-    await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-  } catch (error) {
-    if (!(error instanceof Error && 'stderr' in error)) throw error;
+/** What a run of the CLI printed, with its colours taken out, and the code it ended with. */
+export interface Ran {
+  code: number;
+  stdout: string;
+  stderr: string;
+}
 
-    const { code, stdout, stderr } = error as Error & { code: number; stdout: string; stderr: string };
+/** A run of the CLI in `dir`, with `env` as its whole environment where one is given; a code other than 0 is returned, not thrown. */
+export async function runIn(dir: string, args: string[], env?: NodeJS.ProcessEnv): Promise<Ran> {
+  try {
+    const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir, env });
+    return { code: 0, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
+  } catch (error) {
+    // A process killed by a signal has no code, and is not a run that ended.
+    if (!(error instanceof Error && 'code' in error && typeof error.code === 'number')) throw error;
+
+    const { code, stdout, stderr } = error as Error & Ran;
     return { code, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
   }
+}
 
-  throw new Error('Expected the command to fail');
+/** What a run of the CLI in `dir` that fails printed, and the code it ended with. */
+export async function failureIn(dir: string, ...args: string[]): Promise<Ran> {
+  const ran = await runIn(dir, args);
+  if (ran.code === 0) throw new Error('Expected the command to fail');
+
+  return ran;
 }
 
 /** What a run of the CLI in `dir` that fails printed to stderr, with its colours taken out. */

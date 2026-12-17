@@ -1,26 +1,16 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay } from '../helpers';
+import { runIn } from '../helpers';
 
 const NAMED = 'resource "local_file" "f" {\n  path    = "${clay.workspace}.txt"\n  content = clay.workspace\n}\noutput "name" {\n  value = clay.workspace\n}\n';
 
 describe('clay.workspace', () => {
   let dir: string;
 
-  const run = async (env: Record<string, string>, ...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> => {
-    try {
-      const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir, env: { ...process.env, CLAY_WORKSPACE: '', ...env } });
-      return { code: 0, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    } catch (error) {
-      const failed = error as { code: number; stdout: string; stderr: string };
-      return { code: failed.code, stdout: stripVTControlCharacters(failed.stdout), stderr: stripVTControlCharacters(failed.stderr) };
-    }
-  };
+  const run = (env: Record<string, string>, ...args: string[]) => runIn(dir, args, { ...process.env, CLAY_WORKSPACE: '', ...env });
   const inDir = (...args: string[]) => run({}, ...args);
   const succeeds = async (...args: string[]) => {
     const result = await inDir(...args);

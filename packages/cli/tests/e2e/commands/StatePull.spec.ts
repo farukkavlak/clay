@@ -1,19 +1,11 @@
 import { emptyState } from '@clay/core';
 import { LocalBackend, parseState } from '@clay/state';
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay } from '../helpers';
-
-interface Ran {
-  code: number;
-  stdout: string;
-  stderr: string;
-}
+import { runIn } from '../helpers';
 
 const THREE = 'resource "null_resource" "a" {\n  count = 3\n}\n';
 
@@ -25,17 +17,7 @@ describe('clay state pull', () => {
 
   const configure = (config: string) => fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
 
-  const run = async (...args: string[]): Promise<Ran> => {
-    try {
-      const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-      return { code: 0, stdout, stderr };
-    } catch (error) {
-      if (!(error instanceof Error && 'code' in error && typeof error.code === 'number')) throw error;
-
-      const { code, stdout, stderr } = error as Error & Ran;
-      return { code, stdout, stderr };
-    }
-  };
+  const run = (...args: string[]) => runIn(dir, args);
 
   beforeEach(async () => {
     // Real, as the CLI names it: the temp directory is a link on macOS.

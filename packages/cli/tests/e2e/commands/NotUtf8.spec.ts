@@ -1,34 +1,19 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay } from '../helpers';
+import { runIn } from '../helpers';
 
 const CONFIG = 'variable "v" {\n  default = "x"\n}\noutput "o" {\n  value = var.v\n}\n';
 
 /** Valid on its first line and not on its second. */
 const BAD = Buffer.concat([Buffer.from('{\n"'), Buffer.from([0xfe]), Buffer.from('"\n')]);
 
-interface Ran {
-  code: number;
-  stderr: string;
-}
-
 describe('a file that is not UTF-8 text', () => {
   let dir: string;
 
-  const run = async (...args: string[]): Promise<Ran> => {
-    try {
-      const { stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-      return { code: 0, stderr: stripVTControlCharacters(stderr) };
-    } catch (error) {
-      const failed = error as Ran;
-      return { code: failed.code, stderr: stripVTControlCharacters(failed.stderr) };
-    }
-  };
+  const run = (...args: string[]) => runIn(dir, args);
 
   const spoil = (name: string) => fs.writeFile(path.join(dir, name), BAD);
 

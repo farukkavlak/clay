@@ -1,38 +1,23 @@
-import { ChildProcess, execFile, spawn } from 'node:child_process';
+import { ChildProcess, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { HttpStateServer } from '../../../../../tests/httpStateServer';
-import { clay, clayOutput } from '../helpers';
+import { clay, clayOutput, Ran, runIn } from '../helpers';
 
 const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n}\n';
 const local = (file: string) => `clay {\n  backend "local" {\n    path = "${file}"\n  }\n}\n`;
 const http = (url: string) => `clay {\n  backend "http" {\n    address      = "${url}/state"\n    lock_address = "${url}/lock"\n    retry_max    = 0\n  }\n}\n`;
 const gone = { id: 'left-by-a-dead-run', operation: 'apply', who: 'someone', host: 'elsewhere', pid: 4242, created: '2026-11-13T10:00:00.000Z' };
 
-interface Ran {
-  code: number;
-  stdout: string;
-  stderr: string;
-}
-
 describe('clay force-unlock', () => {
   let dir: string;
 
   const lockPath = () => path.join(dir, 'clay.state.json.lock');
-  const runWith = async (env: NodeJS.ProcessEnv, ...args: string[]): Promise<Ran> => {
-    try {
-      const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir, env: { ...process.env, ...env } });
-      return { code: 0, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    } catch (error) {
-      const failed = error as Ran;
-      return { code: failed.code, stdout: stripVTControlCharacters(failed.stdout), stderr: stripVTControlCharacters(failed.stderr) };
-    }
-  };
+  const runWith = (env: NodeJS.ProcessEnv, ...args: string[]) => runIn(dir, args, { ...process.env, ...env });
 
   const run = (...args: string[]) => runWith({}, ...args);
   /** Runs the command the refusal names, as it names it. */

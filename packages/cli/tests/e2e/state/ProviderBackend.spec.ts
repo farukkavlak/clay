@@ -1,13 +1,11 @@
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { newLockInfo } from '@clay/state';
 
-import { clay, placeOf } from '../helpers';
+import { placeOf, runIn } from '../helpers';
 
 /** A package in plain JavaScript that imports nothing of Clay, and keeps each text as a file under `cloud`. `over` replaces some of its calls. */
 const stores = (over = '') => `(kit) => {
@@ -80,15 +78,7 @@ describe('a state kept in a store of a package', () => {
   const installWith = (over?: string) => install(`exports.stores = ${stores(over)};`);
   const uninstall = () => fs.rm(path.join(dir, 'node_modules'), { recursive: true });
 
-  const run = async (...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> => {
-    try {
-      const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir });
-      return { code: 0, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    } catch (error) {
-      const failed = error as { code: number; stdout: string; stderr: string };
-      return { code: failed.code, stdout: stripVTControlCharacters(failed.stdout), stderr: stripVTControlCharacters(failed.stderr) };
-    }
-  };
+  const run = (...args: string[]) => runIn(dir, args);
   const codeOf = async (...args: string[]) => {
     const { code } = await run(...args);
     return code;

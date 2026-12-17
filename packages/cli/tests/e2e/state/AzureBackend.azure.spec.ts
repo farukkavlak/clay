@@ -1,13 +1,11 @@
 import { newLockInfo } from '@clay/state';
-import { execFile } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify, stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { RealAzure } from '../../../../../tests/realAzure';
-import { clay } from '../helpers';
+import { runIn } from '../helpers';
 
 const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n}\n';
 const KEY = 'env/state.json';
@@ -21,13 +19,7 @@ describe('a state kept on a real Azure Blob server', () => {
   /** What the CLI printed and exited with; only the test's account key reaches it. */
   const clayWith = async (...args: string[]): Promise<{ code: number; stdout: string; stderr: string }> => {
     const env = { ...process.env, AZURE_STORAGE_KEY: azure.accountKey, AZURE_STORAGE_SAS_TOKEN: '' };
-    try {
-      const { stdout, stderr } = await promisify(execFile)('node', [clay, ...args], { cwd: dir, env });
-      return { code: 0, stdout: stripVTControlCharacters(stdout), stderr: stripVTControlCharacters(stderr) };
-    } catch (error) {
-      const failed = error as { code: number; stdout: string; stderr: string };
-      return { code: failed.code, stdout: stripVTControlCharacters(failed.stdout), stderr: stripVTControlCharacters(failed.stderr) };
-    }
+    return runIn(dir, args, env);
   };
 
   const stdoutOf = async (...args: string[]) => {
