@@ -59,7 +59,7 @@ function stateWith(name: string, attributes: Record<string, unknown>): State {
 }
 
 describe('Planner', () => {
-  it('should plan CREATE for new resources', () => {
+  it('plans CREATE for new resources', () => {
     const actions = plan([desiredResource('test_resource_a', { path: 'x' })], { version: STATE_VERSION, serial: 0, resources: {} });
 
     expect(actions).toHaveLength(1);
@@ -254,7 +254,7 @@ describe('Planner', () => {
     expect(action).toMatchObject({ type: 'UPDATE', changes: { made: { old: 'before', new: UNKNOWN } } });
   });
 
-  it('should plan CREATE for nested module resources', () => {
+  it('plans CREATE for nested module resources', () => {
     const actions = plan([desiredResource('nested_resource', { size: 'large' }, ['app', 'db'])], { version: STATE_VERSION, serial: 0, resources: {} });
 
     expect(actions).toHaveLength(1);
@@ -262,7 +262,7 @@ describe('Planner', () => {
     expect(actions[0].modulePath).toEqual([{ name: 'app' }, { name: 'db' }]);
   });
 
-  it('should carry the dependencies of a resource on every action but a delete', () => {
+  it('carries the dependencies of a resource on every action but a delete', () => {
     const desired = { ...desiredResource('r', { path: 'x' }), dependencies: ['mock_resource.dep'] };
 
     expect(plan([desired], { version: STATE_VERSION, serial: 0, resources: {} })[0]).toMatchObject({ type: 'CREATE', dependencies: ['mock_resource.dep'] });
@@ -272,14 +272,14 @@ describe('Planner', () => {
     expect(plan([], stateWith('r', { path: 'x' }))[0]).not.toHaveProperty('dependencies');
   });
 
-  it('should plan DELETE for removed resources', () => {
+  it('plans DELETE for removed resources', () => {
     const actions = plan([], stateWith('test_resource_b', {}));
 
     expect(actions).toHaveLength(1);
     expect(actions[0]).toEqual({ type: 'DELETE', resourceType: 'mock_resource', name: 'test_resource_b', modulePath: [] });
   });
 
-  it('should plan UPDATE when attributes change', () => {
+  it('plans UPDATE when attributes change', () => {
     const actions = plan([desiredResource('test_resource_c', { path: 'new_path' })], stateWith('test_resource_c', { path: 'old_path' }));
 
     expect(actions).toHaveLength(1);
@@ -287,7 +287,7 @@ describe('Planner', () => {
     expect(actions[0].changes!.path).toEqual({ old: 'old_path', new: 'new_path' });
   });
 
-  it('should plan NO_OP when the resolved values match the state', () => {
+  it('plans NO_OP when the resolved values match the state', () => {
     const actions = plan([desiredResource('test_resource_d', { path: 'path' })], stateWith('test_resource_d', { path: 'path' }));
 
     expect(actions).toHaveLength(1);
@@ -295,7 +295,7 @@ describe('Planner', () => {
     expect(actions[0].changes).toBeUndefined();
   });
 
-  it('should plan NO_OP when a map holds the same values in another order', () => {
+  it('plans NO_OP when a map holds the same values in another order', () => {
     const desired = desiredResource('test_resource_g', { path: 'path' });
 
     const attributes = { triggers: { b: '2', a: '1' } };
@@ -311,23 +311,23 @@ describe('Planner', () => {
     expect(outputChanges({}, { constructor: text('hello') })).toEqual({ constructor: { old: undefined, new: text('hello') } });
   });
 
-  it('should report an output whose type alone changes, since the same members as a set and as a list are two values', () => {
+  it('reports an output whose type alone changes, since the same members as a set and as a list are two values', () => {
     const list = { value: ['a'], type: types.list(types.string) };
     const set = { value: ['a'], type: types.set(types.string) };
 
     expect(outputChanges({ o: list }, { o: set })).toEqual({ o: { old: list, new: set } });
   });
 
-  it('should report an output named that way as a removal when it goes away', () => {
+  it('reports an output named that way as a removal when it goes away', () => {
     expect(outputChanges({ toString: text('bye') }, {})).toEqual({ toString: { old: text('bye'), new: undefined } });
   });
 
   // A state file can hold `__proto__` as a key, which a plain object would treat as its prototype.
-  it('should see a change to an attribute named __proto__, which a state file can carry', () => {
+  it('sees a change to an attribute named __proto__, which a state file can carry', () => {
     expect(hasChanges(JSON.parse('{"__proto__":"old"}'), { __proto__: 'new' })).toBe(true);
   });
 
-  it('should treat an unknown value as a change', () => {
+  it('treats an unknown value as a change', () => {
     const desired = desiredResource('test_resource_e', { path: 'path' });
     const actions = plan([{ ...desired, attributes: { path: UNKNOWN }, after: { path: UNKNOWN } }], stateWith('test_resource_e', { path: 'path' }));
 
@@ -344,7 +344,7 @@ describe('Planner', () => {
     expect(hasChanges({ triggers: lookalike }, { triggers: { ...lookalike } })).toBe(false);
   });
 
-  it('should plan one REPLACE when the provider plans to replace the resource', () => {
+  it('plans one REPLACE when the provider plans to replace the resource', () => {
     const actions = plan([{ ...desiredResource('test_resource_f', { path: 'new_path' }), replace: true }], stateWith('test_resource_f', { path: 'old_path' }));
 
     expect(actions).toHaveLength(1);
@@ -359,7 +359,7 @@ describe('Planner', () => {
     expect(action).toMatchObject({ type: 'REPLACE', changes: {} });
   });
 
-  it('should tell a replaced resource in a module apart from a removed one', () => {
+  it('tells a replaced resource in a module apart from a removed one', () => {
     const state: State = {
       version: STATE_VERSION,
       serial: 0,
@@ -382,7 +382,7 @@ describe('Planner', () => {
       vi.useRealTimers();
     });
 
-    it('should serialize plan correctly', () => {
+    it('serializes plan correctly', () => {
       const actions: PlanAction[] = [];
       const files = { 'main.clay': 'resource "test" {}', 'm/main.clay': 'output "x" { value = "y" }' };
       vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-01-02T03:04:05.006Z') });
@@ -396,7 +396,7 @@ describe('Planner', () => {
       expect(serialized.timestamp).toBe('2026-01-02T03:04:05.006Z');
     });
 
-    it('should validate correct plan file', () => {
+    it('validates correct plan file', () => {
       const planFile = {
         version: PLAN_FILE_VERSION,
         timestamp: new Date().toISOString(),
@@ -493,19 +493,19 @@ describe('Planner', () => {
       expect(JSON.parse(serializePlan(plan, { 'main.clay': '' }, 'default')).variables).toEqual(variables);
     });
 
-    it('should reject a plan file without the state serial it was made from', () => {
+    it('rejects a plan file without the state serial it was made from', () => {
       const planFile = { version: PLAN_FILE_VERSION, timestamp: new Date().toISOString(), files: { 'main.clay': '' }, workspace: 'default', actions: [] };
 
       expect(read(planFile)).toThrow('tfplan.json is not a plan file: the field serial of the file is not what Clay writes');
     });
 
-    it('should reject invalid plan file', () => {
+    it('rejects invalid plan file', () => {
       expect(read(null)).toThrow('tfplan.json is not a plan file: the file is not a record');
       expect(read({})).toThrow('tfplan.json is not a plan file: the field version of the file is not what Clay writes');
       expect(read({ version: 1 })).toThrow('tfplan.json is not a plan file: the field version of the file is not what Clay writes');
     });
 
-    it('should reject a plan file from an older version', () => {
+    it('rejects a plan file from an older version', () => {
       const v1 = { version: '1.0', timestamp: new Date().toISOString(), configHash: 'hash', actions: [] };
       const v2 = { version: '2.0', timestamp: new Date().toISOString(), config: '', actions: [] };
       const v3 = { version: '3.0', timestamp: new Date().toISOString(), config: '', modules: {}, actions: [] };
