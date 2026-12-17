@@ -8,8 +8,10 @@ export function placed(message: string, position?: Position): Error {
   return position ? new ConfigError(message, position) : new Error(message);
 }
 
+export const placeOf = (block: string, address: Context) => ({ block, module: scopeOf(address) || undefined });
+
 export function withPlace(error: unknown, position: Position, block: string, address: Context): ConfigError {
-  const place = { block, module: scopeOf(address) || undefined };
+  const place = placeOf(block, address);
 
   // An existing position is more precise; only the block is added.
   if (error instanceof ConfigError) return error.block ? error : new ConfigError(error.message, error.position, place, { cause: error });

@@ -1,6 +1,6 @@
 import { Address, Resource, State } from '@clay/core';
 import { Graph } from '@clay/graph';
-import { ResourceBlock, spell } from '@clay/parser';
+import { ConfigError, ResourceBlock, spell } from '@clay/parser';
 import { changesState, PlanAction } from '@clay/planner';
 import { moveResources, StateManager } from '@clay/state';
 
@@ -18,10 +18,11 @@ import { LoadedConfig } from './ConfigLoader';
 import { Pace } from './parallelism';
 import { ProvisionerPrint } from './ProvisionerRunner';
 import { RunEvent } from './RunEvent';
-import { Approved, Checked, checkActionsMatch, checkOutputsMatch, dataNamed, plannedOutputs } from './savedPlanChecks';
+import { Approved, Checked, checkActionsMatch, checkOutputsMatch, dataNamed, plannedOutputs, PlanMismatch } from './savedPlanChecks';
 import { streamed } from './streamed';
 import { Step, walkTogether } from './walkTogether';
 import { isProvider } from '../graph/providerNodes';
+import { ProviderRefusal } from '../providers/ProviderInstances';
 
 /** In declared order, so the state does not depend on which resolved first; one not reached keeps its old value. */
 function holdOutputs(state: State, { resolved, declared }: Applying): void {
@@ -36,6 +37,9 @@ function holdOutputs(state: State, { resolved, declared }: Applying): void {
 
 /** Held until nothing else runs, so a reader that stops at a failure cannot cut an action short. */
 const isFailure = (event: RunEvent) => event.type === 'failed';
+
+/** The fault of one block, which stops only what depends on it. A plan that does not match stops the run. */
+const isOfBlock = (error: unknown): error is Error => (error instanceof ConfigError && !(error instanceof PlanMismatch)) || error instanceof ProviderRefusal;
 
 /** Shown at the action's block, unless it has a place of its own; an object whose block is gone has none. */
 function placedAt(block: ResourceBlock | undefined, action: PlanAction, error: unknown): Error {
@@ -147,7 +151,8 @@ export class PlanRunner {
     if (node.kind === 'destroy') return [() => this.destroyApart(node, state, signal, destroyed)];
     if (signal?.aborted && node.kind === 'data') return false;
 
-    const actions = yield* this.visitor.visit(key, node, applying, state);
+    const actions = yield* this.visit(key, node, applying, state);
+    if (actions === false) return false;
     if (node.kind !== 'resource') return [];
 
     const resource = node.block;
@@ -155,6 +160,17 @@ export class PlanRunner {
       const running = { destroyed: destroyed.get(Address.of(action).toString()), resource };
       return () => this.step(action, state, signal, running);
     });
+  }
+
+  private async *visit(key: string, node: GraphNode, applying: Applying, state: State): AsyncGenerator<RunEvent, PlanAction[] | false> {
+    try {
+      return yield* this.visitor.visit(key, node, applying, state);
+    } catch (error) {
+      if (!isOfBlock(error)) throw error;
+
+      yield { type: 'failed', error };
+      return false;
+    }
   }
 
   /** A delete, reported as any action, or a replace's object, which the replace's block makes again. */

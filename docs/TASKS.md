@@ -1450,13 +1450,10 @@ and one with an `alias` a second instance.
       module's name should be. The resolver says the same for an output that is declared
       but has no value yet, so the two need telling apart; once data sources are graph
       nodes, the graph refuses the undeclared one
-- [ ] An output that fails to resolve reports a failure. `resolveOutput` runs outside the
-      step's `try`, so a throw there ends the run with no `failed` event and nothing said.
-      So do `readData`, which reads a data source at apply, `readKeys`, which reads a
-      `count` or a `for_each` again at apply, `expandCall`, which reads a module's `count`
-      or `for_each` again, the refusal of a saved plan's action in an instance of a module
-      the configuration does not make, the refusal of an output that is not what the plan
-      showed, and a local worked out again at apply
+- [x] An output, a local or a variable that failed at apply, a data source that could not be
+      read and a provider that could not be configured stopped the whole run. Each is a
+      `failed` event now: what reads it does not start, and the rest goes on. A plan that
+      does not match the configuration still stops the run
 - [x] An output may be named `__proto__`. The plan and the apply collected root outputs
       into a plain object, where that name sets a prototype instead of a key, so the plan
       never held it and the apply refused it. Both collect them in a map now, as a module's
@@ -1505,6 +1502,9 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [x] `ActionExecutor.executeUpdate` says "the plan resolved these against an older
       state", but `action.attributes` is the parsed block and was never resolved;
       `executeCreate` does the same resolve with no comment
+- [ ] Ordering an apply takes time that grows with the square of a block's instances where
+      each instance of another block reads its own, as `rec.a[count.index]`: every dependency
+      is held against every instance. 2000 replaces of each of two blocks take about 2.5 seconds
 - [ ] `LoadedResource.uniqueId` is `address.toString()` under a second name
 - [ ] The type of an object type is spelled out three times in the orchestrator, in
       `withLeftOut.ts`, `declared.ts` and `unify.ts`

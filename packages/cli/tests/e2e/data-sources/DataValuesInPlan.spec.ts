@@ -148,8 +148,14 @@ describe('data source values in the plan', () => {
     await fs.writeFile(size, 'ab');
     const saved = await newOrchestrator().plan(counted());
 
-    const error = await run({ ...saved, dataSources: {} }, counted()).catch((error_: unknown) => error_);
+    const events: RunEvent[] = [];
+    const reading = async () => {
+      for await (const event of newOrchestrator().runPlan({ ...saved, dataSources: {} }, counted())) events.push(event);
+    };
+    const error = await reading().catch((error_: unknown) => error_);
 
+    // The run itself stops: a failure it reports would let the rest go on.
+    expect(events.filter((event) => event.type === 'failed')).toEqual([]);
     expect(error).toBeInstanceOf(ConfigError);
     expect(error).toMatchObject({
       message: 'The plan has no value for data.local_file.size, which the configuration declares',

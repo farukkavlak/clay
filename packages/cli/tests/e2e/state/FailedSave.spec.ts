@@ -76,14 +76,11 @@ describe('a state that cannot be written whole at the end of a run', () => {
     }
   `;
   const failing = () => breaking('exit 1');
-  // The command succeeds; the output then reads a key the map does not have, which is known only at apply.
-  const throwing = () => `
-    variable "m" {
-      default = { a = "1" }
-    }
+  // The command succeeds; the output is planned as a string, so a number stops the run.
+  const giving = (value: string) => `
     ${breaking('printf b')}
     output "x" {
-      value = var.m[command_exec.breaks.stdout]
+      value = ${value}
     }
   `;
 
@@ -138,7 +135,13 @@ describe('a state that cannot be written whole at the end of a run', () => {
   it('is reported before the error the run stopped with, which stays as it was', async () => {
     const events: RunEvent[] = [];
 
-    await expect(run(throwing(), events)).rejects.toMatchObject({ message: 'var.m has no key "b"', position: { line: 13 } });
+    const engine = orchestratorIn(dir);
+    const planned = await engine.plan(giving('command_exec.breaks.stdout'));
+    const changed = async () => {
+      for await (const event of engine.runPlan(planned, giving('length(command_exec.breaks.stdout)'))) events.push(event);
+    };
+
+    await expect(changed()).rejects.toMatchObject({ message: expect.stringContaining('but it now comes to 1 of another type. Plan again.') as string, position: { line: 10 } });
 
     expect(events.at(-1)).toMatchObject({ type: 'unsaved', error: { code: 'EISDIR' } });
   });

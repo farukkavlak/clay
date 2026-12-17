@@ -90,6 +90,16 @@ class Unused extends Strict {
   override readonly dataSources: string[] = [];
 }
 
+/** Cannot be configured once it is down. */
+class Failing extends Unused {
+  static down = false;
+
+  override async configure(): Promise<void> {
+    if (Failing.down) throw new Error('no answer');
+    await super.configure();
+  }
+}
+
 const THING = 'resource "strict_thing" "a" { label = data.strict_data.d.label }\ndata "strict_data" "d" { label = "x" }';
 
 describe('the instances of a provider', () => {
@@ -117,6 +127,25 @@ describe('the instances of a provider', () => {
     await apply(THING);
 
     expect(log).toEqual(['2 configure', '2 readDataSource', '2 plan', '3 configure', '3 plan', '3 create']);
+  });
+
+  it.each([
+    ['no block', ''],
+    ['a block', 'provider "unused" {}\n'],
+  ])('goes on with the other providers where one with %s cannot be configured at apply', async (_, block) => {
+    const config = block + 'resource "strict_thing" "a" { label = "x" }\nresource "unused_thing" "b" { label = "y" }';
+    const both = engine(() => new Failing(log));
+    Failing.down = false;
+    const planned = await both.plan(config);
+    Failing.down = true;
+
+    const seen: string[] = [];
+    for await (const event of both.runPlan(planned, config)) {
+      if (event.type === 'applied') seen.push(`applied ${event.action.name}`);
+      if (event.type === 'failed') seen.push(`failed: ${event.error.message}`);
+    }
+
+    expect(seen).toEqual(['applied a', expect.stringMatching(/^failed: .*no answer$/)]);
   });
 
   it('configures one for an object the configuration dropped, to read it back and destroy it', async () => {

@@ -45,14 +45,16 @@ function forgotten(plan: Plan): number {
   return changedOutside(plan).filter((drift) => !Object.hasOwn(plan.prior, drift.address) && !acted.has(drift.address)).length;
 }
 
-/** An action that failed, and why. */
+/** What failed, and why. */
 interface Failure {
-  address: string;
-  error: unknown;
+  /** Of the action; a block that could not be worked out has none. */
+  address?: string;
+  error: Error;
 }
 
-/** Named by the action's address; one about its configuration keeps where that is written, so it is shown with its line. */
+/** Named by the action's address, if it has one; one about its configuration keeps where that is written, so it is shown with its line. */
 function named({ address, error }: Failure): Error {
+  if (address === undefined) return error;
   if (error instanceof ConfigError) return new ConfigError(`${address}: ${error.message}`, error.position, error, { cause: error });
 
   return new Error(`${address}: ${reasonOf(error)}`, { cause: error });
@@ -67,7 +69,7 @@ function failuresError(failures: Failure[], files: ConfigFiles): Error | undefin
   if (failures.length <= 1) return failures.length === 1 ? named(failures[0]) : undefined;
 
   printFailures(failures, files);
-  return new Error(`${failures.length} actions failed`);
+  return new Error(`${failures.length} errors`);
 }
 
 function reportEvent(event: RunEvent, failures: Failure[]): void {
@@ -77,8 +79,8 @@ function reportEvent(event: RunEvent, failures: Failure[]): void {
   if (event.type === 'printed') console.log(`  ${Address.of(event.action).toString()} (${event.provisioner}): ${printable(event.line)}`);
   if (event.type === 'unsaved') console.error(styleText('red', 'The state could not be saved:'), messageOf(event.error));
   if (event.type === 'failed') {
-    if (event.stateError) console.error(styleText('red', 'The state could not be saved:'), messageOf(event.stateError));
-    failures.push({ address: Address.of(event.action).toString(), error: event.error });
+    if ('stateError' in event && event.stateError) console.error(styleText('red', 'The state could not be saved:'), messageOf(event.stateError));
+    failures.push({ address: 'action' in event ? Address.of(event.action).toString() : undefined, error: event.error });
   }
 }
 

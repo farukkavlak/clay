@@ -1,6 +1,6 @@
 import { Address, DataAddress, ModuleAddress, Output, State } from '@clay/core';
 import { Graph } from '@clay/graph';
-import { OutputBlock, spell, Statement } from '@clay/parser';
+import { ConfigError, OutputBlock, spell, Statement } from '@clay/parser';
 import { Plan, PlanAction } from '@clay/planner';
 
 import { GraphNode } from '../graph/nodes';
@@ -25,6 +25,9 @@ export interface Checked {
   named: Map<string, Set<string>>;
   outputs: PlannedOutputs;
 }
+
+/** Found as the run goes: the plan is not what the configuration comes to, so nothing more of it may run. */
+export class PlanMismatch extends ConfigError {}
 
 export function undeclared(address: Address | string): Error {
   return new Error(`The plan has "${address}", which the configuration does not declare`);

@@ -89,7 +89,7 @@ describe('an action that fails at apply on what its block gives', () => {
 
     const stderr = await failedApply(dir);
 
-    expect(stderr).toContain('2 actions failed');
+    expect(stderr).toContain('Apply failed: 2 errors');
     expect(stderr).toContain('on main.clay line 6, in resource "local_file" "a":');
     expect(stderr).toContain('on main.clay line 10, in resource "local_file" "b":');
   });

@@ -47,7 +47,7 @@ describe('apply when several actions fail together', () => {
     expect(output).toContain('one is broken');
     expect(output).toContain('command_exec.two:');
     expect(output).toContain('two is broken');
-    expect(errors.at(-1)).toContain('Apply failed: 2 actions failed');
+    expect(errors.at(-1)).toContain('Apply failed: 2 errors');
     expect(exitCode).toBe(1);
   });
 

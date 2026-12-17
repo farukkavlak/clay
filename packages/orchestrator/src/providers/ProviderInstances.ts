@@ -26,6 +26,9 @@ export interface Written {
  */
 export type Handled = (Resource | PlanAction | { resourceType: string; alias: string | undefined }) & { position?: never };
 
+/** A provider no block configures said no, so there is no place to show it at. */
+export class ProviderRefusal extends Error {}
+
 /** What `configure` is given, and the paths of it that are sensitive. */
 interface Configuration {
   config: Record<string, unknown>;
@@ -84,7 +87,7 @@ export class ProviderInstances {
     } catch (error) {
       if (written) throw withPlace(error, written.block.position, spell(written.block), ModuleAddress.root);
 
-      throw new Error(`${type}: ${reasonOf(error)}`, { cause: error });
+      throw new ProviderRefusal(`${type}: ${reasonOf(error)}`, { cause: error });
     }
   }
 

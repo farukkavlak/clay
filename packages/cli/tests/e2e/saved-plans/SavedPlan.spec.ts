@@ -22,6 +22,13 @@ const drain = async (events: AsyncGenerator<{ type: string; error?: Error }>) =>
   for await (const event of events) if (event.type === 'failed') throw event.error;
 };
 
+/** Reads past a failure the run reports, so it rejects only where the run itself stops. */
+const readAll = async (events: AsyncGenerator<{ type: string }>) => {
+  const types: string[] = [];
+  for await (const event of events) types.push(event.type);
+  return types;
+};
+
 describe('a plan saved to a file', () => {
   let dir: string;
 
@@ -314,7 +321,7 @@ describe('a plan saved to a file', () => {
   it('stops at a resource the configuration declares and the plan has no action for', async () => {
     const saved = await save(fileConfig('hello'));
 
-    await expect(drain(newOrchestrator().runPlan(saved, chained()))).rejects.toMatchObject({
+    await expect(readAll(newOrchestrator().runPlan(saved, chained()))).rejects.toMatchObject({
       message: 'The plan has no action for local_file.b, which the configuration declares',
       block: 'resource "local_file" "b"',
       position: { line: 6, column: 5 },

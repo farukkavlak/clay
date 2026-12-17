@@ -23,6 +23,8 @@ function used(config: Record<string, unknown>): string | undefined {
   return typeof uses === 'string' ? uses : undefined;
 }
 
+const addressOf = (event: RunEvent) => ('action' in event ? Address.of(event.action).toString() : '');
+
 /** As a cloud does: an object another one uses cannot be destroyed, and one cannot use an object that does not exist. */
 class Using implements Provider {
   readonly name: string = 'using';
@@ -88,7 +90,21 @@ class Using implements Provider {
   }
 }
 
+/** Another provider, which cannot be configured once it is down. */
+class Failing extends Using {
+  static down = false;
+  override readonly name = 'failing';
+  override readonly resources = ['other'];
+
+  async configure(): Promise<void> {
+    if (Failing.down) throw new Error('no answer');
+  }
+}
+
 const rec = (name: string, label: string, ...body: string[]) => `resource "rec" "${name}" {\n  name = "${label}"\n${body.map((line) => `  ${line}\n`).join('')}}\n`;
+
+/** Replaced whole for another name: `b` and `z` read `a`, and `b` is of the failing provider. */
+const readByBoth = (name: string) => `${rec('a', name)}${rec('z', '${rec.a.name}-z')}resource "other" "b" {\n  name = "\${rec.a.name}-b"\n}\n`;
 
 describe('replacing a resource that something reads', () => {
   let dir: string;
@@ -190,7 +206,7 @@ describe('replacing a resource that something reads', () => {
 
     const reported: string[][] = [];
     for await (const event of start(engine, rec('a', 'a2', 'uses = "gone"') + rec('b', 'b2', 'uses = rec.a.name')))
-      if (event.type === 'destroyed' || event.type === 'failed') reported.push([event.type, Address.of(event.action).toString()]);
+      if (event.type === 'destroyed' || event.type === 'failed') reported.push([event.type, addressOf(event)]);
 
     expect(reported).toEqual([
       ['destroyed', 'rec.b'],
@@ -204,7 +220,7 @@ describe('replacing a resource that something reads', () => {
 
     const reported: string[][] = [];
     for await (const event of start(engine, rec('a', 'a2', 'uses = "gone"')))
-      if (event.type === 'destroyed' || event.type === 'failed') reported.push([event.type, Address.of(event.action).toString()]);
+      if (event.type === 'destroyed' || event.type === 'failed') reported.push([event.type, addressOf(event)]);
 
     expect(reported).toEqual([
       ['destroyed', 'rec.a'],
@@ -220,8 +236,7 @@ describe('replacing a resource that something reads', () => {
     provider.failingDelete.add('b1');
 
     const reported: string[][] = [];
-    for await (const event of engine.runPlan(plan, config))
-      if (event.type === 'destroyed' || event.type === 'failed') reported.push([event.type, Address.of(event.action).toString()]);
+    for await (const event of engine.runPlan(plan, config)) if (event.type === 'destroyed' || event.type === 'failed') reported.push([event.type, addressOf(event)]);
 
     expect(reported).toEqual([['failed', 'rec.b']]);
   });
@@ -235,7 +250,7 @@ describe('replacing a resource that something reads', () => {
     const reported: RunEvent[] = [];
     for await (const event of engine.runPlan(await engine.plan(config), config, { signal: interrupt.signal })) if (event.type !== 'planned') reported.push(event);
 
-    expect(reported.map((event) => [event.type, 'action' in event ? Address.of(event.action).toString() : ''])).toEqual([['destroyed', 'rec.b']]);
+    expect(reported.map((event) => [event.type, addressOf(event)])).toEqual([['destroyed', 'rec.b']]);
   });
 
   it('takes a deposed reader for no read of the current object at its address', async () => {
@@ -258,15 +273,34 @@ describe('replacing a resource that something reads', () => {
     expect(provider.seen).toEqual(['delete c1', 'delete b-old', 'delete a1', 'create a2']);
   });
 
+  it('destroys nothing where the provider of one reader cannot be configured at apply', async () => {
+    Failing.down = false;
+    const both = orchestratorIn(
+      dir,
+      () => provider,
+      () => new Failing()
+    );
+    for await (const event of start(both, readByBoth('a1'))) if (event.type === 'failed') throw event.error;
+    const planned = await both.plan(readByBoth('a2'));
+    provider.seen.length = 0;
+    Failing.down = true;
+
+    const seen: string[] = [];
+    for await (const event of both.runPlan(planned, readByBoth('a2'))) seen.push(event.type);
+
+    expect(seen).toEqual(['planned', 'failed']);
+    expect(provider.seen).toEqual([]);
+  });
+
   it('stops where a reader cannot be destroyed, and names the replace', async () => {
     await applied(rec('a', 'a1') + rec('b', 'b1', 'uses = rec.a.name'));
     provider.seen.length = 0;
     provider.failingDelete.add('b1');
 
-    const failures = [];
+    const failures: Extract<RunEvent, { type: 'failed' }>[] = [];
     for await (const event of start(engine, rec('a', 'a2') + rec('b', 'b2', 'uses = rec.a.name'))) if (event.type === 'failed') failures.push(event);
 
-    expect(failures.map((event) => [Address.of(event.action).toString(), event.action.type, event.error.message])).toEqual([['rec.b', 'REPLACE', 'b1 cannot be destroyed']]);
+    expect(failures.map((event) => [addressOf(event), 'action' in event && event.action.type, event.error.message])).toEqual([['rec.b', 'REPLACE', 'b1 cannot be destroyed']]);
     expect(provider.seen).toEqual([]);
     expect(await heldAddresses()).toEqual(['rec.a', 'rec.b']);
   });
@@ -352,7 +386,7 @@ describe('replacing a resource that something reads', () => {
     for await (const event of start(engine, after + rec('k', 'k1', 'note = rec.x.name') + rec('j', 'j1', 'note = rec.y.name', 'holds = rec.b.name')))
       if (event.type === 'failed') failures.push(event);
 
-    expect(failures.map((event) => [Address.of(event.action).toString(), event.error.message])).toEqual([['rec.y', 'y1 cannot be destroyed while k1 uses it']]);
+    expect(failures.map((event) => [addressOf(event), event.error.message])).toEqual([['rec.y', 'y1 cannot be destroyed while k1 uses it']]);
     expect(provider.seen).toEqual(['create b2']);
   });
 
@@ -363,7 +397,7 @@ describe('replacing a resource that something reads', () => {
     const failures = [];
     for await (const event of start(engine, rec('a', 'a2') + rec('k', 'k1', 'note = rec.a.name'))) if (event.type === 'failed') failures.push(event);
 
-    expect(failures.map((event) => [Address.of(event.action).toString(), event.error.message])).toEqual([['rec.d', 'd1 cannot be destroyed while k1 uses it']]);
+    expect(failures.map((event) => [addressOf(event), event.error.message])).toEqual([['rec.d', 'd1 cannot be destroyed while k1 uses it']]);
     expect(provider.seen).toEqual([]);
   });
 

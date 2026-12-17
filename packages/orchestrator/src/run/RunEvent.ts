@@ -15,5 +15,7 @@ export type RunEvent =
   /** A line a provisioner printed as the action ran. */
   | { type: 'printed'; action: PlanAction; provisioner: string; line: string }
   | { type: 'failed'; action: PlanAction; error: Error; stateError?: Error }
+  /** No action: a block that could not be worked out again, or a data source that could not be read. */
+  | { type: 'failed'; error: Error }
   | { type: 'unsaved'; error: Error }
   | { type: 'done'; outputs: Record<string, Output> };

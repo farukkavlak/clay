@@ -11,7 +11,7 @@ import { eachFrom } from '../instances/forEach';
 import { Instances } from '../instances/Instances';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { Context, contextIn, dataBlockIn, dataInstancesOf, moduleOf, scopeOf } from '../keys';
-import { tryAt, withPlace } from '../place';
+import { placeOf, tryAt } from '../place';
 import { DataSourceReader } from '../plan/DataSourceReader';
 import { shown } from '../shown';
 import { outputAs } from '../values/declared';
@@ -19,7 +19,7 @@ import { typeFits } from '../values/typeFits';
 import { outputOf, Value } from '../values/Value';
 import { RunEvent } from './RunEvent';
 import { ProviderInstances } from '../providers/ProviderInstances';
-import { Approved, Checked, PlannedOutput, undeclared } from './savedPlanChecks';
+import { Approved, Checked, PlannedOutput, PlanMismatch, undeclared } from './savedPlanChecks';
 
 /** What a run applies each block with. */
 export interface Applying extends Checked {
@@ -93,7 +93,7 @@ export class ApplyVisitor {
       if (planned.has(key)) continue;
 
       const instance = new Address(address.module, address.resourceType, address.name, key);
-      throw withPlace(new Error(`The plan has no action for ${instance}, which the configuration declares`), block.position, spell(block), instance);
+      throw new PlanMismatch(`The plan has no action for ${instance}, which the configuration declares`, block.position, placeOf(spell(block), instance));
     }
   }
 
@@ -119,7 +119,7 @@ export class ApplyVisitor {
       }
 
       // `named` holds a read at apply for each instance with no value.
-      if (!named.has(address)) throw withPlace(new Error(`The plan has no value for ${address}, which the configuration declares`), block.position, spell(block), at);
+      if (!named.has(address)) throw new PlanMismatch(`The plan has no value for ${address}, which the configuration declares`, block.position, placeOf(spell(block), at));
 
       await this.reader.read(node, this.resolveInputs(block, state, at), at);
       yield { type: 'read', address };
@@ -207,7 +207,7 @@ export class ApplyVisitor {
     const shownNow = `${shown(value.data)}${sameType ? '' : ' of another type'}`;
     // A value the plan hid is not printed here either.
     const now = hidden ? (off ? 'another value' : 'another type') : shownNow;
-    throw withPlace(new Error(`${was}, but it now comes to ${now}. Plan again.`), node.position, node.declaration, ModuleAddress.root);
+    throw new PlanMismatch(`${was}, but it now comes to ${now}. Plan again.`, node.position, placeOf(node.declaration, ModuleAddress.root));
   }
 
   private resolveOutput(node: OutputNode, instance: ModuleAddress, state: State): Value {
