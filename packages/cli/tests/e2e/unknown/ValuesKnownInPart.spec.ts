@@ -7,9 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createApplyCommand } from '../../../src/commands/apply';
-import { createPlanCommand } from '../../../src/commands/plan';
-import { orchestratorIn } from '../helpers';
+import { clayOutput, orchestratorIn } from '../helpers';
 import { start } from '../start';
 
 /** A map with one unknown value and one known, passed to a module and read whole and in parts. */
@@ -37,23 +35,6 @@ describe('a value known in part', () => {
 
   const newOrchestrator = () => orchestratorIn(dir);
 
-  const cli = async (run: () => Promise<unknown>): Promise<string> => {
-    const printed: string[] = [];
-    const cwd = process.cwd();
-    process.chdir(dir);
-    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void printed.push(args.join(' ')));
-    vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
-
-    try {
-      await run();
-    } finally {
-      vi.restoreAllMocks();
-      process.chdir(cwd);
-    }
-
-    return printed.join('\n');
-  };
-
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-known-in-part-'));
     await fs.mkdir(path.join(dir, 'k'));
@@ -75,7 +56,7 @@ describe('a value known in part', () => {
   it('shows what is known of it, and where the rest goes', async () => {
     await fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
 
-    const printed = await cli(() => createPlanCommand().parseAsync(['node', 'clay']));
+    const printed = await clayOutput(dir, 'plan');
 
     expect(printed).toContain('whole = {"a":(known after apply),"b":"fixed"}');
   });
@@ -84,7 +65,7 @@ describe('a value known in part', () => {
   it('shows a value that holds what looks like a mark as the value it is', async () => {
     await fs.writeFile(path.join(dir, 'main.clay'), String.raw`output "x" { value = { a = "\u0000unknown", "\u0000unknown" = "k" } }`, 'utf8');
 
-    const printed = await cli(() => createPlanCommand().parseAsync(['node', 'clay']));
+    const printed = await clayOutput(dir, 'plan');
 
     expect(printed).toContain(String.raw`x = {"a":"\u0000unknown","\u0000unknown":"k"}`);
   });
@@ -92,9 +73,9 @@ describe('a value known in part', () => {
   // UNKNOWN has no JSON form, so this checks the saved plan's own encoding.
   it('shows it the same from a saved plan, and applies it in full', async () => {
     await fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
-    await cli(() => createPlanCommand().parseAsync(['node', 'clay', '--out', 'plan.json']));
+    await clayOutput(dir, 'plan', '--out', 'plan.json');
 
-    const printed = await cli(() => createApplyCommand().parseAsync(['node', 'clay', 'plan.json']));
+    const printed = await clayOutput(dir, 'apply', 'plan.json');
 
     expect(printed).toContain('Applying from saved plan');
     expect(printed).toContain('whole = {"a":(known after apply),"b":"fixed"}');
