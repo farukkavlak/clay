@@ -26,15 +26,17 @@ export function destroyedLine(action: PlanAction): string {
   return `  ${styleText('red', '-')} ${Address.of(action).toString()} ${styleText('red', 'destroyed')}, to be made again`;
 }
 
-function actionSymbol(actionType: PlanAction['type']): string {
+/** A no-op is shown as the move or import it stands for. */
+type Changing = Exclude<PlanAction['type'], 'NO_OP'>;
+
+function actionSymbol(actionType: Changing): string {
   if (actionType === 'CREATE') return styleText('green', '+');
   if (actionType === 'UPDATE') return styleText('yellow', '~');
   if (actionType === 'REPLACE') return styleText('red', '-') + styleText('green', '+');
-  if (actionType === 'DELETE') return styleText('red', '-');
-  return ' ';
+  return styleText('red', '-');
 }
 
-function pastTense(actionType: PlanAction['type']): string {
+function pastTense(actionType: Changing): string {
   if (actionType === 'CREATE') return styleText('green', 'created');
   if (actionType === 'UPDATE') return styleText('yellow', 'updated');
   if (actionType === 'REPLACE') return styleText('red', 'replaced');

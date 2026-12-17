@@ -293,28 +293,6 @@ describe('CLI: plan command', () => {
     consoleSpy.mockRestore();
   });
 
-  it('should handle unknown action types', async () => {
-    const actions = [{ type: 'UNKNOWN', resourceType: 'test', name: 't' }];
-    const planMock = vi.fn().mockResolvedValue({ serial: 0, actions, outputs: {}, prevRun: {}, prior: {}, schemas: { test: {} }, dataSources: {}, readAtApply: [] });
-
-    vi.mocked(Orchestrator.create).mockImplementation(function () {
-      return {
-        registerProvider: vi.fn(),
-        registerProvisioner: vi.fn(),
-        plan: planMock,
-      } as Partial<Orchestrator> as Orchestrator;
-    });
-
-    const consoleSpy = vi.spyOn(console, 'log').mockImplementation(() => {});
-
-    await createPlanCommand().parseAsync(['node', 'clay', 'plan']);
-
-    // An unknown action type gets no symbol and the fallback tense.
-    expect(consoleSpy.mock.calls.flat().join('\n')).toMatch(/ {2}test\.t will be .*destroyed/);
-
-    consoleSpy.mockRestore();
-  });
-
   it('should handle non-Error exceptions gracefully', async () => {
     vi.mocked(Orchestrator.create).mockImplementation(function () {
       return {
