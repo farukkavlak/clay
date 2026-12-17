@@ -124,11 +124,15 @@ export async function refusalIn(dir: string, ...args: string[]): Promise<string>
   return stderr;
 }
 
-/** Puts the package `name`, whose only file is `code`, where a command run in `dir` finds it. */
-export async function installPackage(dir: string, name: string, code: string): Promise<void> {
+/** What package.json says, beside the name, of a package written in CommonJS, and of one written in ES modules. */
+export const CJS = { main: 'index.js' };
+export const ESM = { type: 'module', exports: './index.js' };
+
+/** Puts the package `name`, whose only code is `code`, where a command run in `dir` finds it. */
+export async function installPackage(dir: string, name: string, code: string, manifest: object = CJS): Promise<void> {
   const at = path.join(dir, 'node_modules', name);
   await fs.mkdir(at, { recursive: true });
-  await fs.writeFile(path.join(at, 'package.json'), JSON.stringify({ name, main: 'index.js' }));
+  await fs.writeFile(path.join(at, 'package.json'), JSON.stringify({ name, ...manifest }));
   await fs.writeFile(path.join(at, 'index.js'), code);
 }
 

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clay, clayOutput } from '../helpers';
+import { clay, clayOutput, installPackage } from '../helpers';
 
 /** More than a pipe and the buffer of its reader hold. */
 const LONG = 600_000;
@@ -103,8 +103,7 @@ describe('a command whose output is read slowly', () => {
 
   it('exits 1 where a package took over what writes the output', async () => {
     await configure('clay {\n  providers = { cloud = "clay-cloud" }\n}\n');
-    await fs.mkdir(path.join(dir, 'node_modules/clay-cloud'), { recursive: true });
-    await fs.writeFile(path.join(dir, 'node_modules/clay-cloud/index.js'), "console.error('loaded'); process.stderr.write = () => true; throw new Error('broken');");
+    await installPackage(dir, 'clay-cloud', "console.error('loaded'); process.stderr.write = () => true; throw new Error('broken');");
 
     await expect(clayOutput(dir, 'validate')).rejects.toMatchObject({ code: 1, stderr: 'loaded\n' });
   });

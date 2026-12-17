@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { clayOutput, placeOf, refusalIn } from '../helpers';
+import { CJS, clayOutput, ESM, installPackage, placeOf, refusalIn } from '../helpers';
 
 /** A provider in plain JavaScript that imports nothing of Clay: it works only with the kit it is given. */
 const PROVIDER = `(kit) => {
@@ -29,9 +29,6 @@ const PROVIDER = `(kit) => {
 const USE = 'clay {\n  providers = { cloud = "clay-cloud" }\n}\n';
 const DISK = 'resource "cloud_disk" "d" {\n  size = 5\n}\noutput "id" {\n  value = cloud_disk.d.id\n}\n';
 
-const CJS = { main: 'index.js' };
-const ESM = { type: 'module', exports: './index.js' };
-
 const PACKAGE = '"clay-cloud"';
 const NAME = 'cloud =';
 
@@ -49,13 +46,6 @@ describe('a provider from a package', () => {
 
   const write = (file: string, content: string) => fs.writeFile(path.join(dir, file), content);
 
-  const install = async (manifest: object, code: string) => {
-    const at = path.join('node_modules', 'clay-cloud');
-    await fs.mkdir(path.join(dir, at), { recursive: true });
-    await write(path.join(at, 'package.json'), JSON.stringify({ name: 'clay-cloud', ...manifest }));
-    await write(path.join(at, 'index.js'), code);
-  };
-
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-package-'));
     await write('main.clay', USE + DISK);
@@ -71,7 +61,7 @@ describe('a provider from a package', () => {
     ['ESM', ESM, `export default ${PROVIDER};`],
     ['ESM with an await at its top', ESM, `await null;\nexport default ${PROVIDER};`],
   ])('is applied and destroyed from a package in %s', async (_title, manifest, code) => {
-    await install(manifest, code);
+    await installPackage(dir, 'clay-cloud', code, manifest);
     await clayOutput(dir, 'init');
 
     expect(await clayOutput(dir, 'validate')).toContain('Configuration is valid.');
@@ -82,7 +72,7 @@ describe('a provider from a package', () => {
   });
 
   it('is applied from a saved plan, by the packages the plan was made with', async () => {
-    await install(CJS, `module.exports = ${PROVIDER};`);
+    await installPackage(dir, 'clay-cloud', `module.exports = ${PROVIDER};`);
     await clayOutput(dir, 'init');
     await clayOutput(dir, 'plan', '--out', 'saved.json');
     await write('main.clay', '');
@@ -91,14 +81,14 @@ describe('a provider from a package', () => {
   });
 
   it('is told the directory of the root module', async () => {
-    await install(CJS, `module.exports = ${PROVIDER.replace('(kit) =>', '(kit, place) =>').replace("id: 'disk-1'", 'id: place.root')};`);
+    await installPackage(dir, 'clay-cloud', `module.exports = ${PROVIDER.replace('(kit) =>', '(kit, place) =>').replace("id: 'disk-1'", 'id: place.root')};`);
     await clayOutput(dir, 'init');
 
     expect(await clayOutput(dir, 'apply', '--yes')).toContain(`id = ${JSON.stringify(await fs.realpath(dir))}`);
   });
 
   it('is found in a directory above, as npm installs for a workspace', async () => {
-    await install(CJS, `module.exports = ${PROVIDER};`);
+    await installPackage(dir, 'clay-cloud', `module.exports = ${PROVIDER};`);
     const inner = path.join(dir, 'inner');
     await fs.mkdir(inner);
     await write('inner/main.clay', USE + DISK);
@@ -113,7 +103,7 @@ describe('a provider from a package', () => {
   });
 
   it('is named by a destroy that finds no configuration, which destroys nothing', async () => {
-    await install(CJS, `module.exports = ${PROVIDER};`);
+    await installPackage(dir, 'clay-cloud', `module.exports = ${PROVIDER};`);
     await clayOutput(dir, 'init');
     await clayOutput(dir, 'apply', '--yes');
     await fs.rm(path.join(dir, 'main.clay'));
@@ -130,7 +120,7 @@ describe('a provider from a package', () => {
     ['destroy', ['destroy', '--yes']],
     ['apply of a saved plan', ['apply', 'saved.json']],
   ])('is loaded and first made before %s takes the lock', async (_title, args) => {
-    await install(CJS, `${note('load')}\nmodule.exports = (kit) => { ${note('make')} return (${PROVIDER})(kit); };`);
+    await installPackage(dir, 'clay-cloud', `${note('load')}\nmodule.exports = (kit) => { ${note('make')} return (${PROVIDER})(kit); };`);
     await clayOutput(dir, 'init');
     await clayOutput(dir, 'plan', '--out', 'saved.json');
     await fs.rm(path.join(dir, 'calls'));
@@ -145,7 +135,7 @@ describe('a provider from a package', () => {
     ['plan', ['plan'], 'plan:', 'Planning failed'],
     ['create', ['apply', '--yes'], 'create:', 'Apply failed'],
   ])('fails a run whose %s never ends, and leaves no lock', async (_title, args, method, failed) => {
-    await install(CJS, `module.exports = (kit) => ({ ...(${PROVIDER})(kit), ${method} () => new Promise(() => {}) });`);
+    await installPackage(dir, 'clay-cloud', `module.exports = (kit) => ({ ...(${PROVIDER})(kit), ${method} () => new Promise(() => {}) });`);
     await clayOutput(dir, 'init');
 
     expect(await refusalIn(dir, ...args)).toContain(`${failed}: a call never ended, and nothing is left to run`);
@@ -153,7 +143,7 @@ describe('a provider from a package', () => {
   });
 
   it('fails a validate that never ends', async () => {
-    await install(CJS, `module.exports = (kit) => ({ ...(${PROVIDER})(kit), validate: () => new Promise(() => {}) });`);
+    await installPackage(dir, 'clay-cloud', `module.exports = (kit) => ({ ...(${PROVIDER})(kit), validate: () => new Promise(() => {}) });`);
 
     expect(await refusalIn(dir, 'validate')).toContain('Validation failed: a call never ended, and nothing is left to run');
   });
@@ -197,7 +187,7 @@ describe('a provider from a package', () => {
       NAME,
     ],
   ])('is refused when its package %s', async (_title, manifest, code, message, needle) => {
-    await install(manifest, code);
+    await installPackage(dir, 'clay-cloud', code, manifest);
 
     const printed = await refusalIn(dir, 'validate');
 
@@ -207,7 +197,7 @@ describe('a provider from a package', () => {
 
   it('is refused when it makes a provider for a run that is not the one registered', async () => {
     const other = PROVIDER.replace("resources: ['cloud_disk']", "resources: ['cloud_net']");
-    await install(CJS, `let made = 0;\nmodule.exports = (kit) => (++made === 1 ? (${PROVIDER})(kit) : (${other})(kit));`);
+    await installPackage(dir, 'clay-cloud', `let made = 0;\nmodule.exports = (kit) => (++made === 1 ? (${PROVIDER})(kit) : (${other})(kit));`);
 
     const printed = await refusalIn(dir, 'plan');
 

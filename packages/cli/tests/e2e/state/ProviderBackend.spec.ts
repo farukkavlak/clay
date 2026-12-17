@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { newLockInfo } from '@clay/state';
 
-import { placeOf, runIn } from '../helpers';
+import { CJS, ESM, installPackage, placeOf, runIn } from '../helpers';
 
 /** A package in plain JavaScript that imports nothing of Clay, and keeps each text as a file under `cloud`. `over` replaces some of its calls. */
 const stores = (over = '') => `(kit) => {
@@ -43,9 +43,6 @@ const stores = (over = '') => `(kit) => {
   };
 }`;
 
-const CJS = { main: 'index.js' };
-const ESM = { type: 'module', exports: './index.js' };
-
 const PROVIDERS = '  providers = { cloud = "clay-cloud" }\n';
 const BACKEND = '  backend "cloud" "bucket" {\n    bucket = "b"\n    key    = "s.json"\n  }\n';
 const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\n}\noutput "o" {\n  value = local_file.f.content\n}\n';
@@ -68,14 +65,7 @@ describe('a state kept in a store of a package', () => {
       () => false
     );
 
-  const install = async (code: string, manifest: object = CJS, name = 'clay-cloud') => {
-    const at = path.join('node_modules', name);
-    await fs.mkdir(path.join(dir, at), { recursive: true });
-    await write(path.join(at, 'package.json'), JSON.stringify({ name, ...manifest }));
-    await write(path.join(at, 'index.js'), code);
-  };
-
-  const installWith = (over?: string) => install(`exports.stores = ${stores(over)};`);
+  const installWith = (over?: string) => installPackage(dir, 'clay-cloud', `exports.stores = ${stores(over)};`);
   const uninstall = () => fs.rm(path.join(dir, 'node_modules'), { recursive: true });
 
   const codeOf = async (...args: string[]) => {
@@ -106,7 +96,7 @@ describe('a state kept in a store of a package', () => {
     ['CommonJS compiled from TypeScript', CJS, `Object.defineProperty(exports, '__esModule', { value: true });\nexports.stores = ${stores()};`],
     ['ESM', ESM, `import { createRequire } from 'node:module';\nconst require = createRequire(import.meta.url);\nexport const stores = ${stores()};`],
   ])('is used by every command, from a package in %s that gives no provider', async (_title, manifest, code) => {
-    await install(code, manifest);
+    await installPackage(dir, 'clay-cloud', code, manifest);
 
     expect(await codeOf('init')).toBe(0);
     expect(await codeOf('validate')).toBe(0);
@@ -126,7 +116,7 @@ describe('a state kept in a store of a package', () => {
 
   it('loads no package but the one that keeps the state, where nothing is planned', async () => {
     await installWith();
-    await install('throw new Error("loaded");', CJS, 'clay-other');
+    await installPackage(dir, 'clay-other', 'throw new Error("loaded");');
     await write('main.clay', CONFIG.replace('{ cloud =', '{ other = "clay-other", cloud ='));
 
     for (const args of [['init'], ['output'], ['state', 'list'], ['state', 'pull'], ['workspace', 'list']]) expect(await codeOf(...args)).toBe(0);
@@ -135,7 +125,7 @@ describe('a state kept in a store of a package', () => {
   });
 
   it('loads the package of no store where the state is kept by Clay', async () => {
-    await install('throw new Error("loaded");');
+    await installPackage(dir, 'clay-cloud', 'throw new Error("loaded");');
     await write('main.clay', `clay {\n${PROVIDERS}}\n${FILE}`);
 
     expect(await codeOf('init')).toBe(0);
@@ -143,7 +133,7 @@ describe('a state kept in a store of a package', () => {
   });
 
   it('takes the same place from a package that no longer knows a setting init recorded', async () => {
-    await install(`exports.stores = ${stores().replace('settings: {', "settings: { old: { type: 'text', default: 'x' },")};`);
+    await installPackage(dir, 'clay-cloud', `exports.stores = ${stores().replace('settings: {', "settings: { old: { type: 'text', default: 'x' },")};`);
     await codeOf('init');
     await installWith();
 
@@ -212,7 +202,7 @@ describe('a state kept in a store of a package', () => {
     const info = newLockInfo('init');
     await write('clay.state.json.lock', JSON.stringify(info));
     await write('main.clay', CONFIG);
-    await install('throw new Error("broken");');
+    await installPackage(dir, 'clay-cloud', 'throw new Error("broken");');
 
     const { code, stdout, stderr } = await runIn(dir, ['force-unlock', info.id]);
 
@@ -273,7 +263,7 @@ describe('a state kept in a store of a package', () => {
       ],
     ])('for %s', async (_title, config, code, message, needle) => {
       await write('main.clay', config);
-      if (code !== '') await install(code);
+      if (code !== '') await installPackage(dir, 'clay-cloud', code);
 
       const stderr = await errorOf('init');
 

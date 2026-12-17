@@ -8,7 +8,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { APART_MS, clay, clayOutput } from '../helpers';
+import { APART_MS, clay, clayOutput, installPackage } from '../helpers';
 
 /** A package that runs `load` as it loads, has `more` beside its calls, and whose calls run the rest, with `later` to run code outside any of them. */
 const providerPackage = ({ load = '', create = '', plan = '', validate = '', read = '', more = '' }) => `
@@ -52,9 +52,7 @@ describe('a package', () => {
 
   const install = async (config: string, calls: Parameters<typeof providerPackage>[0]) => {
     await fs.writeFile(file('main.clay'), config);
-    await fs.mkdir(file('node_modules/clay-cloud'), { recursive: true });
-    await fs.writeFile(file('node_modules/clay-cloud/package.json'), '{ "name": "clay-cloud", "main": "index.js" }');
-    await fs.writeFile(file('node_modules/clay-cloud/index.js'), providerPackage(calls));
+    await installPackage(dir, 'clay-cloud', providerPackage(calls));
     await clayOutput(dir, 'init');
   };
 
@@ -354,9 +352,7 @@ describe('a package', () => {
 
     it('beside another package fails the call, and the command exits as any that failed', async () => {
       await install(ONE, { create: 'process.exit(0);' });
-      await fs.cp(file('node_modules/clay-cloud'), file('node_modules/clay-other'), { recursive: true });
-      const other = providerPackage({}).replaceAll('cloud', 'other');
-      await fs.writeFile(file('node_modules/clay-other/index.js'), other);
+      await installPackage(dir, 'clay-other', providerPackage({}).replaceAll('cloud', 'other'));
       await fs.writeFile(file('main.clay'), ONE.replace('cloud = "clay-cloud"', 'cloud = "clay-cloud", other = "clay-other"'));
 
       expect(await start('apply', '--yes')).toBe(1);
