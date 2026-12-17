@@ -1579,7 +1579,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       orchestrator, while ten other e2e specs run the CLI
 - [x] `Graph.spec.ts` asserts the flattened list of a simple sort, `sorted.flat()`, where
       the layers are deterministic and should be asserted
-- [ ] Regression tests explain what used to happen; a comment says what the test pins
+- [x] Regression tests explain what used to happen; a comment says what the test pins
 - [x] Test comments of the `// Setup`, `// Verify`, `// Mock X` kind restate the line
       below them, across `Orchestrator.spec.ts`, `StateManager.spec.ts`, `Graph.spec.ts`
       and others

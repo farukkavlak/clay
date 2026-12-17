@@ -25,7 +25,7 @@ describe('a map attribute whose keys are written in another order', () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
-  // State keeps the first written key order, so a reordered config used to plan an update every time.
+  // State keeps the key order first written, so a map cannot be compared in order.
   it('plans nothing, having gone through a real apply and a state file', async () => {
     await apply(withTriggers('{ a = "1" b = "2" }'));
 

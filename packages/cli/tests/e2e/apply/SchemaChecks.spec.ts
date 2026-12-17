@@ -163,7 +163,6 @@ describe('a configuration held to the schema', () => {
     await expect(newOrchestrator().plan('resource "tally" "t" {\n  labels = { a = [1] }\n}')).rejects.toThrow('labels["a"] is a tuple, where tally takes a string');
   });
 
-  // An unknown value used to leave the whole resource unchecked.
   it('checks a known value beside one the apply makes', async () => {
     const config = `resource "random_string" "r" { length = 4 }\nresource "local_file" "a" {\n  path    = random_string.r.result\n  content = [5]\n}`;
 

@@ -134,7 +134,7 @@ describe('a set attribute', () => {
     expect(actions.map((action) => action.type)).toEqual(['NO_OP']);
   });
 
-  // The provider returns the members reversed; comparing them in order used to fail the apply and plan an update on every read.
+  // The provider returns the members reversed, so they are taken as a set, not compared in order.
   it('takes members a provider returns in another order, and plans nothing after', async () => {
     await apply(pool('["a", "b", "c"]'));
 

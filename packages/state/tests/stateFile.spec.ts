@@ -145,11 +145,11 @@ describe('reading a state file', () => {
     expect(read('{oops')).toThrow('clay.state.json is not valid state: it is not JSON');
   });
 
-  // These used to be accepted, and a string `resources` planned a delete per character.
   it.each([
     ['nothing at all', {}],
     ['a version that is not a number', { version: '1', serial: 0, resources: {} }],
     ['no serial', { version: STATE_VERSION, resources: {} }],
+    // Read as a record, a string would plan a delete per character.
     ['resources that are not a record', { version: STATE_VERSION, serial: 0, lineage: 'lineage', resources: 'oops' }],
     ['a resource that is not an object', { version: STATE_VERSION, serial: 0, lineage: 'lineage', resources: { 'local_file.a': 'oops' } }],
     ['a resource with no type', { version: STATE_VERSION, serial: 0, lineage: 'lineage', resources: { 'local_file.a': { name: 'a', attributes: {} } } }],

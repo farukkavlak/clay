@@ -306,8 +306,8 @@ describe('Planner', () => {
     expect(actions[0].changes).toBeUndefined();
   });
 
-  // An inherited name like `constructor` used to read as a change from the inherited function.
-  it('should report an output named after something every object has as an addition', () => {
+  // Every object inherits `constructor`, so a plain lookup would find one there already.
+  it('reports an output named after something every object has as an addition', () => {
     expect(outputChanges({}, { constructor: text('hello') })).toEqual({ constructor: { old: undefined, new: text('hello') } });
   });
 
