@@ -2,8 +2,8 @@ import type { CreateRequest, Identity, PlannedChange, PlanRequest, ProviderKit, 
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { quoting } from '../failing';
 import { missing } from '../missing';
+import { onFile } from '../onFile';
 import { textOf } from '../textOf';
 import { idOf } from './idOf';
 
@@ -158,7 +158,12 @@ export class LocalFileResource implements ResourceHandler {
     return path.resolve(this.root, file);
   }
 
-  private readonly keyOf: KeyOf = async (file) => await quoting(this.kit, QUOTES, async () => await inOneCase(await onDisk(this.at(file)), this.caseOf));
+  private readonly keyOf: KeyOf = async (file) => await this.doing('reach', file, async () => await inOneCase(await onDisk(this.at(file)), this.caseOf));
+
+  /** `doing` is the verb a failure is told with, as `read`. */
+  private async doing<T>(doing: string, file: string, work: () => Promise<T>, quotes = QUOTES): Promise<T> {
+    return await onFile(this.kit, { failed: `local_file cannot ${doing}`, written: file, absolute: this.at(file), quotes }, work);
+  }
 
   async getSchema(): Promise<Schema> {
     const { types } = this.kit;
@@ -187,8 +192,8 @@ export class LocalFileResource implements ResourceHandler {
   }
 
   async read(prior: Record<string, unknown>): Promise<Record<string, unknown> | null> {
-    const file = this.at(idOf(this.kit, prior));
-    const bytes = await quoting(this.kit, QUOTES, () => orNull(fs.readFile(file)));
+    const file = idOf(this.kit, prior);
+    const bytes = await this.doing('read', file, () => orNull(fs.readFile(this.at(file))));
 
     if (bytes === null) return null;
 
@@ -199,7 +204,7 @@ export class LocalFileResource implements ResourceHandler {
     const filePath = planned.path as string;
     const file = this.at(filePath);
 
-    await quoting(this.kit, QUOTES, async () => {
+    await this.doing('write', filePath, async () => {
       await fs.mkdir(path.dirname(file), { recursive: true });
       await fs.writeFile(file, bytesOf(planned));
     });
@@ -208,22 +213,22 @@ export class LocalFileResource implements ResourceHandler {
   }
 
   async update({ prior, planned }: UpdateRequest): Promise<Record<string, unknown>> {
-    const file = this.at(idOf(this.kit, prior));
-    await quoting(this.kit, QUOTES, () => fs.writeFile(file, bytesOf(planned)));
+    const file = idOf(this.kit, prior);
+    await this.doing('write', file, () => fs.writeFile(this.at(file), bytesOf(planned)));
 
     return planned;
   }
 
   async delete(prior: Record<string, unknown>): Promise<void> {
-    const file = this.at(idOf(this.kit, prior));
+    const file = idOf(this.kit, prior);
     // A file already removed by hand counts as deleted.
-    await quoting(this.kit, QUOTES, () => orNull(fs.unlink(file)));
+    await this.doing('remove', file, () => orNull(fs.unlink(this.at(file))));
   }
 
   async importResource(id: string, config: Record<string, unknown>): Promise<Record<string, unknown> | null> {
     const file = this.at(id);
     // The id is the import block's, which is never sensitive, and no setting of the resource.
-    const entry = await quoting(this.kit, [], () => orNull(fs.stat(file)));
+    const entry = await this.doing('reach', id, () => orNull(fs.stat(file)), []);
     if (entry === null) return null;
     if (!entry.isFile()) throw new this.kit.Refusal(`${file} is not a file`);
 
@@ -235,7 +240,7 @@ export class LocalFileResource implements ResourceHandler {
     const file = typeof values.id === 'string' ? values.id : values.path;
     if (typeof file !== 'string') return undefined;
 
-    return await quoting(this.kit, QUOTES, async () => {
+    return await this.doing('reach', file, async () => {
       const name = await onDisk(this.at(file));
       return { key: `file ${await inOneCase(name, this.caseOf)}`, name: `the file ${name}` };
     });

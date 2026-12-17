@@ -2,8 +2,8 @@ import type { ProviderKit } from '@clay/provider';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { quoting } from './failing';
 import { missing } from './missing';
+import { onFile } from './onFile';
 
 async function isDirectory(full: string): Promise<boolean> {
   try {
@@ -22,7 +22,8 @@ export async function directoryOf(kit: Pick<ProviderKit, 'Refusal'>, attribute: 
 
   const full = path.resolve(root, dir);
   const quotes = [attribute];
-  if (!(await quoting(kit, quotes, () => isDirectory(full)))) throw new kit.Refusal(`${attribute} ${JSON.stringify(dir)} is not a directory`, { quotes });
+  const found = await onFile(kit, { failed: `Clay cannot reach ${attribute}`, written: dir, absolute: full, quotes }, () => isDirectory(full));
+  if (!found) throw new kit.Refusal(`${attribute} ${JSON.stringify(dir)} is not a directory`, { quotes });
 
   return full;
 }

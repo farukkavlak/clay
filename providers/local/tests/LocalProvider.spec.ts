@@ -46,6 +46,7 @@ describe('LocalProvider', () => {
 
   /** As the engine calls it, with the plan equal to the configuration. */
   const create = (type: string, config: Record<string, unknown>) => provider.create(type, { config, planned: config, made });
+  const creatingAt = (file: string) => create('local_file', { path: file, content: 'x' });
 
   const identity = (values: Record<string, unknown>) => provider.identify('local_file', values);
   const named = async (values: Record<string, unknown>) => {
@@ -200,8 +201,61 @@ describe('LocalProvider', () => {
     });
 
     it('still fails when the file cannot be removed for another reason', async () => {
-      // A directory is not a file, so unlink refuses it with something other than ENOENT.
-      await expect(provider.delete('local_file', { id: tmpDir })).rejects.toMatchObject(refusalOf(/^E\w+: .*, unlink '.*'$/));
+      // macOS refuses to unlink a directory with EPERM, and Linux with EISDIR.
+      await expect(provider.delete('local_file', { id: tmpDir })).rejects.toMatchObject(
+        refusalOf(new RegExp(String.raw`^local_file cannot remove "${tmpDir}": it is a directory, not a file \((EPERM|EISDIR)\)$`))
+      );
+    });
+  });
+
+  describe('a local_file that cannot be written', () => {
+    it('says the path is a directory', async () => {
+      await expect(creatingAt(tmpDir)).rejects.toThrow(new kit.Refusal(`local_file cannot write "${tmpDir}": it is a directory, not a file (EISDIR)`, FILE));
+    });
+
+    // The system says of the first that the file exists, and of the second that it is no directory.
+    it.each([
+      ['right under it', 'f.txt/a.txt', 'EEXIST'],
+      ['deeper', 'f.txt/sub/a.txt', 'ENOTDIR'],
+    ])('names the file its path runs through, %s', async (_, name, code) => {
+      const file = path.join(tmpDir, 'f.txt');
+      await fs.writeFile(file, '');
+      const written = path.join(tmpDir, name);
+
+      await expect(creatingAt(written)).rejects.toThrow(new kit.Refusal(`local_file cannot write "${written}": "${file}" is a file, not a directory (${code})`, FILE));
+    });
+
+    it('says so on an update too, where the directory has become a file', async () => {
+      const file = path.join(tmpDir, 'f.txt');
+      await fs.writeFile(file, '');
+      const held = { id: path.join(file, 'a.txt'), path: path.join(file, 'a.txt'), content: 'a' };
+
+      await expect(provider.update('local_file', { prior: held, config: held, planned: held })).rejects.toThrow(
+        new kit.Refusal(`local_file cannot write "${held.id}": "${file}" is a file, not a directory (ENOTDIR)`, FILE)
+      );
+    });
+
+    it('says who has no permission', async () => {
+      const shut = path.join(tmpDir, 'shut');
+      await fs.mkdir(shut, { mode: 0o500 });
+
+      await expect(creatingAt(path.join(shut, 'a.txt'))).rejects.toThrow(
+        new kit.Refusal(`local_file cannot write "${path.join(shut, 'a.txt')}": the user Clay runs as has no permission (EACCES)`, FILE)
+      );
+    });
+
+    it('gives any other reason as the system does', async () => {
+      const name = path.join(tmpDir, 'n'.repeat(300));
+
+      await expect(creatingAt(name)).rejects.toThrow(new kit.Refusal(`local_file cannot write "${name}": ENAMETOOLONG: name too long, open '${name}'`, FILE));
+    });
+
+    // The name is there, but what it points to is not, so no file is in the way.
+    it('names no file where a link on its path points nowhere', async () => {
+      const link = path.join(tmpDir, 'link');
+      await fs.symlink(path.join(tmpDir, 'gone'), link);
+
+      await expect(creatingAt(path.join(link, 'sub', 'a.txt'))).rejects.toMatchObject(refusalOf(/": E[A-Z]+: .*, mkdir '/));
     });
   });
 
@@ -409,8 +463,10 @@ describe('LocalProvider', () => {
     });
 
     // A directory exists but is not a file, so the read fails with something other than ENOENT.
-    it('still fails as the system says when the file cannot be read for another reason', async () => {
-      await expect(provider.read('local_file', { id: tmpDir, path: tmpDir, content: '' })).rejects.toThrow(new kit.Refusal('EISDIR: illegal operation on a directory, read', FILE));
+    it('still fails when the file cannot be read for another reason', async () => {
+      await expect(provider.read('local_file', { id: tmpDir, path: tmpDir, content: '' })).rejects.toThrow(
+        new kit.Refusal(`local_file cannot read "${tmpDir}": it is a directory, not a file (EISDIR)`, FILE)
+      );
     });
 
     // These exist only in state, so a read returns them as applied.
@@ -463,12 +519,12 @@ describe('LocalProvider', () => {
       expect(await provider.importResource('local_file', path.join(tmpDir, name), {})).toBeNull();
     });
 
-    it('still fails as the system says when the path cannot be looked at', async () => {
+    it('still fails when the path cannot be looked at', async () => {
       const shut = path.join(tmpDir, 'shut');
       await fs.mkdir(shut, { mode: 0o000 });
       try {
         await expect(provider.importResource('local_file', path.join(shut, 'a.txt'), {})).rejects.toThrow(
-          new kit.Refusal(`EACCES: permission denied, stat '${path.join(shut, 'a.txt')}'`)
+          new kit.Refusal(`local_file cannot reach "${path.join(shut, 'a.txt')}": the user Clay runs as has no permission (EACCES)`)
         );
       } finally {
         await fs.chmod(shut, 0o700);
@@ -553,9 +609,9 @@ describe('LocalProvider', () => {
     });
 
     // A directory exists but is not a file, so the read fails with something other than ENOENT.
-    it('still fails as the system says when the file cannot be read for another reason', async () => {
+    it('still fails when the file cannot be read for another reason', async () => {
       await expect(provider.readDataSource('local_file', { path: tmpDir })).rejects.toThrow(
-        new kit.Refusal('EISDIR: illegal operation on a directory, read', { quotes: ['path'] })
+        new kit.Refusal(`local_file cannot read "${tmpDir}": it is a directory, not a file (EISDIR)`, { quotes: ['path'] })
       );
     });
 
@@ -696,6 +752,19 @@ describe('LocalProvider', () => {
         new kit.Refusal(`cwd ${JSON.stringify(cwd)} is not a directory`, { quotes: ['cwd'] })
       );
       await expect(fs.access(ran)).rejects.toMatchObject({ code: 'ENOENT' });
+    });
+
+    it('says who may not reach its cwd', async () => {
+      const shut = path.join(tmpDir, 'shut');
+      const cwd = path.join(shut, 'sub');
+      await fs.mkdir(shut, { mode: 0o000 });
+      try {
+        await expect(create('command_exec', { command: 'true', cwd })).rejects.toThrow(
+          new kit.Refusal(`Clay cannot reach cwd "${cwd}": the user Clay runs as has no permission (EACCES)`, { quotes: ['cwd'] })
+        );
+      } finally {
+        await fs.chmod(shut, 0o700);
+      }
     });
 
     it.each([
@@ -876,7 +945,7 @@ describe('LocalProvider', () => {
       it('fails on a path the disk cannot follow', async () => {
         await fs.symlink('loop', path.join(real, 'loop'));
 
-        await expect(provider.identify('local_file', { path: path.join(real, 'loop', 'f.txt') })).rejects.toMatchObject(refusalOf(/^ELOOP: /));
+        await expect(provider.identify('local_file', { path: path.join(real, 'loop', 'f.txt') })).rejects.toMatchObject(refusalOf(/^local_file cannot reach ".*": ELOOP: /));
       });
 
       it('plans a path in another case to a file removed by hand as an update, where the file system ignores case', async (context) => {

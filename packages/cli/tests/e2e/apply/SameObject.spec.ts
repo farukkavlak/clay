@@ -278,7 +278,7 @@ describe('two objects that are one file', () => {
       await fs.symlink('loop', file('loop'));
       await write('resource "command_exec" "e" {\n  command = "printf loop/f.txt"\n}\n', lateFile('a'));
 
-      expect(await refusal('apply', '--yes')).toContain('Apply failed: local_file.a: ELOOP');
+      expect(await refusal('apply', '--yes')).toContain('Apply failed: local_file.a: local_file cannot reach "loop/f.txt": ELOOP');
     });
 
     it('refuses a new block that writes a file that exists in another case', async (context) => {
