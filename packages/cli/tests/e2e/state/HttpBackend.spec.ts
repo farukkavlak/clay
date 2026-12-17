@@ -16,8 +16,6 @@ describe('a state kept on an HTTP server', () => {
   let dir: string;
   let server: HttpStateServer;
 
-  const refusal = (...args: string[]) => failureIn(dir, ...args);
-
   const configure = (url: string, ...more: string[]) =>
     fs.writeFile(
       path.join(dir, 'main.clay'),
@@ -88,7 +86,7 @@ describe('a state kept on an HTTP server', () => {
     await clayOutput(dir, 'init');
     server.override('GET /state', { hang: true });
 
-    const { code, stderr } = await refusal('plan');
+    const { code, stderr } = await failureIn(dir, 'plan');
 
     expect(code).toBe(1);
     expect(stderr).toContain(`GET ${server.url}/state got no answer (timed out after 1s)`);
@@ -117,7 +115,7 @@ describe('a state kept on an HTTP server', () => {
     const written = await fs.readFile(config, 'utf8');
     await fs.writeFile(config, written.replace(`${server.url}/lock`, `${server.url}/lock?team=a`), 'utf8');
 
-    const refused = await refusal('plan');
+    const refused = await failureIn(dir, 'plan');
     expect(refused.code).toBe(1);
     expect(refused.stderr).toContain(
       `lock_address of backend "http" is "${server.url}/lock?team=a" in the configuration, and "${server.url}/lock" where \`clay init\` took it; run \`clay init\``
@@ -146,7 +144,7 @@ describe('a state kept on an HTTP server', () => {
     await clayOutput(dir, 'init');
     server.override('GET /state', { status: 200, body: Buffer.from([0x7b, 0x0a, 0xff, 0x0a, 0x7d]) });
 
-    const { code, stderr } = await refusal('plan');
+    const { code, stderr } = await failureIn(dir, 'plan');
 
     expect(code).toBe(1);
     expect(stderr).toContain(`${server.url}/state line 2 is not UTF-8 text`);
@@ -157,7 +155,7 @@ describe('a state kept on an HTTP server', () => {
     const holder = { ...newLockInfo('apply'), host: 'elsewhere' };
     server.lock = JSON.stringify(holder);
 
-    const { code, stderr } = await refusal('apply', '--yes');
+    const { code, stderr } = await failureIn(dir, 'apply', '--yes');
 
     expect(code).toBe(1);
     expect(stderr).toContain(`State is locked by apply of ${holder.who} on elsewhere, pid ${holder.pid}`);
@@ -173,7 +171,7 @@ describe('a state kept on an HTTP server', () => {
     await configure(url);
     await gone.stop();
 
-    const { code, stderr } = await refusal('init');
+    const { code, stderr } = await failureIn(dir, 'init');
 
     expect(code).toBe(1);
     expect(stderr).toContain(`GET ${url}/state got no answer (ECONNREFUSED)`);
@@ -203,7 +201,7 @@ describe('a state kept on an HTTP server', () => {
     await fs.writeFile(path.join(dir, 'main.clay'), FILE, 'utf8');
     server.override('UNLOCK /lock', { status: 500 });
 
-    const { code, stdout, stderr } = await refusal('init', '--yes');
+    const { code, stdout, stderr } = await failureIn(dir, 'init', '--yes');
 
     expect(code).toBe(1);
     expect(stdout).toContain(`Moved the state in "${server.url}/state" to "clay.state.json"`);

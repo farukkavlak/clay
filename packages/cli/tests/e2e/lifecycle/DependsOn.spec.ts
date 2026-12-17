@@ -7,10 +7,6 @@ import { clayOutput, failureIn } from '../helpers';
 describe('depends_on', () => {
   let dir: string;
 
-  const clayIn = (...args: string[]) => clayOutput(dir, ...args);
-
-  const failedIn = (...args: string[]) => failureIn(dir, ...args);
-
   const file = (name: string) => path.join(dir, name);
   const write = (config: string) => fs.writeFile(file('main.clay'), config, 'utf8');
   const writeModule = async (config: string, name = 'm') => {
@@ -23,7 +19,7 @@ describe('depends_on', () => {
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-depends-on-'));
-    await clayIn('init');
+    await clayOutput(dir, 'init');
   });
 
   afterEach(async () => {
@@ -35,11 +31,11 @@ describe('depends_on', () => {
       `${fileA()}data "local_file" "d" {\n  path       = "${file('a.txt')}"\n  depends_on = [local_file.a]\n}\nresource "local_file" "b" {\n  path    = "${file('b.txt')}"\n  content = data.local_file.d.content\n}\n`
     );
 
-    expect(await clayIn('plan')).toContain('  <= data.local_file.d will be read during apply\n');
-    await clayIn('apply', '--yes');
+    expect(await clayOutput(dir, 'plan')).toContain('  <= data.local_file.d will be read during apply\n');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await fs.readFile(file('b.txt'), 'utf8')).toBe('from a');
-    const again = await clayIn('plan');
+    const again = await clayOutput(dir, 'plan');
     expect(again).not.toContain('data.local_file.d');
     expect(again).toContain('No changes.');
   });
@@ -48,20 +44,20 @@ describe('depends_on', () => {
     await write(
       `${fileA()}locals {\n  l = local_file.a.path\n}\nresource "local_file" "b" {\n  path       = "${file('b.txt')}"\n  content    = "from b"\n  depends_on = [local.l]\n}\n`
     );
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     const { resources } = await state();
     expect(resources['local_file.b'].dependencies).toEqual(['local_file.a']);
 
     await write('');
-    expect(await clayIn('apply', '--yes')).toContain('  - local_file.b destroyed\n  - local_file.a destroyed\n');
+    expect(await clayOutput(dir, 'apply', '--yes')).toContain('  - local_file.b destroyed\n  - local_file.a destroyed\n');
   });
 
   it('waits for every instance of a resource with count', async () => {
     await write(
       `resource "local_file" "a" {\n  count   = 2\n  path    = "${dir}/a\${count.index}.txt"\n  content = "a"\n}\nresource "local_file" "b" {\n  path       = "${file('b.txt')}"\n  content    = "b"\n  depends_on = [local_file.a]\n}\n`
     );
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     const { resources } = await state();
     expect(resources['local_file.b'].dependencies).toEqual(['local_file.a']);
@@ -70,7 +66,7 @@ describe('depends_on', () => {
   it('refuses one instance, where it is written', async () => {
     await write(`${fileA()}resource "local_file" "b" {\n  path       = "${file('b.txt')}"\n  content    = "b"\n  depends_on = [local_file.a[0]]\n}\n`);
 
-    const { code, stderr } = await failedIn('plan');
+    const { code, stderr } = await failureIn(dir, 'plan');
 
     expect(code).toBe(1);
     expect(stderr).toContain(
@@ -81,7 +77,7 @@ describe('depends_on', () => {
   it('refuses what the configuration does not declare, where it is written', async () => {
     await write(`data "local_file" "d" {\n  path       = "${file('a.txt')}"\n  depends_on = [local_file.typo]\n}\n`);
 
-    const { code, stderr } = await failedIn('plan');
+    const { code, stderr } = await failureIn(dir, 'plan');
 
     expect(code).toBe(1);
     expect(stderr).toContain('"local_file.typo" is not declared in the configuration\n\n  on main.clay line 3, in data "local_file" "d":\n');
@@ -92,7 +88,7 @@ describe('depends_on', () => {
       `resource "local_file" "a" {\n  path       = "${file('a.txt')}"\n  content    = "a"\n  depends_on = [local_file.b]\n}\nresource "local_file" "b" {\n  path       = "${file('b.txt')}"\n  content    = "b"\n  depends_on = [local_file.a]\n}\n`
     );
 
-    const { code, stderr } = await failedIn('plan');
+    const { code, stderr } = await failureIn(dir, 'plan');
 
     expect(code).toBe(1);
     expect(stderr).toContain('Dependency cycle detected: local_file.a -> local_file.b -> local_file.a\n\n  on main.clay line 4, in resource "local_file" "a":\n');
@@ -104,38 +100,38 @@ describe('depends_on', () => {
     );
     await write(`${fileA()}module "m" {\n  source     = "./m"\n  depends_on = [local_file.a]\n}\n`);
 
-    expect(await clayIn('plan')).toContain('  <= module.m.data.local_file.d will be read during apply\n');
-    await clayIn('apply', '--yes');
+    expect(await clayOutput(dir, 'plan')).toContain('  <= module.m.data.local_file.d will be read during apply\n');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await fs.readFile(file('inner.txt'), 'utf8')).toBe('from a');
     const { resources } = await state();
     expect(resources['module.m.local_file.inner'].dependencies).toEqual(['local_file.a']);
-    expect(await clayIn('plan')).toContain('No changes.');
+    expect(await clayOutput(dir, 'plan')).toContain('No changes.');
   });
 
   it('waits for every block of a whole module, one no output reads among them, and destroys the waiting one first', async () => {
     await writeModule(`resource "local_file" "inner" {\n  path    = "${file('inner.txt')}"\n  content = "inner"\n}\n`);
     await write(`module "m" {\n  source = "./m"\n}\nresource "local_file" "b" {\n  path       = "${file('b.txt')}"\n  content    = "b"\n  depends_on = [module.m]\n}\n`);
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     const { resources } = await state();
     expect(resources['local_file.b'].dependencies).toEqual(['module.m.local_file.inner']);
 
     await write('');
-    expect(await clayIn('apply', '--yes')).toContain('  - local_file.b destroyed\n  - module.m.local_file.inner destroyed\n');
+    expect(await clayOutput(dir, 'apply', '--yes')).toContain('  - local_file.b destroyed\n  - module.m.local_file.inner destroyed\n');
   });
 
   it('waits for every block of the modules a whole module calls', async () => {
     await writeModule(`resource "local_file" "x" {\n  path    = "${file('x.txt')}"\n  content = "x"\n}\n`, 'n');
     await writeModule('module "n" {\n  source = "../n"\n}\n');
     await write(`module "m" {\n  source = "./m"\n}\nresource "local_file" "b" {\n  path       = "${file('b.txt')}"\n  content    = "b"\n  depends_on = [module.m]\n}\n`);
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     const { resources } = await state();
     expect(resources['local_file.b'].dependencies).toEqual(['module.m.module.n.local_file.x']);
 
     await write('');
-    expect(await clayIn('apply', '--yes')).toContain('  - local_file.b destroyed\n  - module.m.module.n.local_file.x destroyed\n');
+    expect(await clayOutput(dir, 'apply', '--yes')).toContain('  - local_file.b destroyed\n  - module.m.module.n.local_file.x destroyed\n');
   });
 
   it.each([
@@ -148,7 +144,7 @@ describe('depends_on', () => {
     await write(
       `module "m" {\n  source = "./m"\n  ${repetition}\n}\nresource "local_file" "c" {\n  path       = "${file('c.txt')}"\n  content    = "c"\n  depends_on = [module.m.o]\n}\n`
     );
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     const { resources } = await state();
     expect(resources['local_file.c'].dependencies).toEqual(['module.m.local_file.inner']);
@@ -159,7 +155,7 @@ describe('depends_on', () => {
       `resource "local_file" "inner" {\n  path    = "${file('inner.txt')}"\n  content = "inner"\n}\noutput "o" {\n  value      = "o"\n  depends_on = [local_file.inner]\n}\n`
     );
     await write(`module "m" {\n  source = "./m"\n}\nresource "local_file" "c" {\n  path    = "${file('c.txt')}"\n  content = module.m.o\n}\n`);
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     const { resources } = await state();
     expect(resources['local_file.c'].dependencies).toEqual(['module.m.local_file.inner']);
@@ -169,7 +165,7 @@ describe('depends_on', () => {
     await writeModule('output "o" {\n  value = "o"\n}\n');
     await write(`module "m" {\n  source     = "./m"\n  depends_on = [module.m]\n}\n`);
 
-    const { code, stderr } = await failedIn('plan');
+    const { code, stderr } = await failureIn(dir, 'plan');
 
     expect(code).toBe(1);
     expect(stderr).toContain('Dependency cycle detected: module.m -> module.m\n\n  on main.clay line 3, in module "m":\n');
@@ -179,7 +175,7 @@ describe('depends_on', () => {
     await writeModule('output "o" {\n  value = "o"\n}\n');
     await write(`module "m" {\n  source = "./m"\n}\noutput "x" {\n  value      = 1\n  depends_on = [module.m.typo]\n}\n`);
 
-    const { code, stderr } = await failedIn('plan');
+    const { code, stderr } = await failureIn(dir, 'plan');
 
     expect(code).toBe(1);
     expect(stderr).toContain('module "m" has no output "typo"\n\n  on main.clay line 6, in output "x":\n');

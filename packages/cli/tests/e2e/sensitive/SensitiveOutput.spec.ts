@@ -18,18 +18,16 @@ const FIT = 'password does not fit what output "password" takes; it is sensitive
 describe('a sensitive output', () => {
   let dir: string;
 
-  const clayIn = (...args: string[]) => clayOutput(dir, ...args);
-
   const written = async (config: string, ...args: string[]) => {
     await fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
-    return clayIn(...args);
+    return clayOutput(dir, ...args);
   };
 
   const newOrchestrator = () => orchestratorIn(dir);
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-sensitive-'));
-    await clayIn('init');
+    await clayOutput(dir, 'init');
   });
 
   afterEach(async () => {
@@ -38,7 +36,7 @@ describe('a sensitive output', () => {
 
   it('is hidden in what plan and apply print, beside one that is not', async () => {
     const planned = await written(secret('s3cret'), 'plan');
-    const applied = await clayIn('apply', '--yes');
+    const applied = await clayOutput(dir, 'apply', '--yes');
 
     expect(planned).toContain('+ password = (sensitive value)\n  + plain = "seen"');
     expect(applied).toContain('Outputs:\n  password = (sensitive value)\n  plain = "seen"');
@@ -48,8 +46,8 @@ describe('a sensitive output', () => {
   it('is hidden by clay output, which reads only the state, and given with its flag as JSON', async () => {
     await written(`${secret('s3cret')}\noutput "n" { value = 42 }`, 'apply', '--yes');
 
-    const read = await clayIn('output');
-    const json = JSON.parse(await clayIn('output', '--json')) as Record<string, unknown>;
+    const read = await clayOutput(dir, 'output');
+    const json = JSON.parse(await clayOutput(dir, 'output', '--json')) as Record<string, unknown>;
 
     expect(read).toContain('Outputs:\n\npassword = (sensitive value)\nplain = "seen"\nn = 42');
     expect(read).not.toContain('s3cret');
@@ -63,7 +61,7 @@ describe('a sensitive output', () => {
   it('is hidden when a saved plan is shown before it runs', async () => {
     await written(secret('s3cret'), 'plan', '--out', 'p.plan');
 
-    const applied = await clayIn('apply', 'p.plan');
+    const applied = await clayOutput(dir, 'apply', 'p.plan');
 
     expect(applied).toContain('+ password = (sensitive value)');
     expect(applied).not.toContain('s3cret');
@@ -82,7 +80,7 @@ describe('a sensitive output', () => {
     await written(secret('s3cret'), 'apply', '--yes');
 
     const planned = await written(secret('s3cret', ''), 'plan');
-    const applied = await clayIn('apply', '--yes');
+    const applied = await clayOutput(dir, 'apply', '--yes');
 
     expect(planned).toContain('~ password = (sensitive value)');
     expect(planned).not.toContain('s3cret');
@@ -125,7 +123,7 @@ describe('a sensitive output', () => {
     };
 
     await expect(run()).rejects.toThrow(message);
-    await expect(clayIn('state', 'list')).resolves.not.toContain('random_string.s');
+    await expect(clayOutput(dir, 'state', 'list')).resolves.not.toContain('random_string.s');
   });
 
   it('is named without its value where the plan that takes the flag off, which hid it, is run on another value', async () => {

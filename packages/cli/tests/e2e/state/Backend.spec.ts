@@ -15,8 +15,6 @@ const FILE = 'resource "local_file" "f" {\n  path    = "f.txt"\n  content = "x"\
 describe('a state kept where a backend block says', () => {
   let dir: string;
 
-  const refusal = (...args: string[]) => refusalIn(dir, ...args);
-
   const shell = async (command: string): Promise<{ code: number; stdout: string; stderr: string }> => {
     try {
       const { stdout, stderr } = await promisify(execFile)('sh', ['-c', command], { cwd: dir });
@@ -55,7 +53,7 @@ describe('a state kept where a backend block says', () => {
   ])('is not started by init at %s of another configuration', async (_title, place, problem) => {
     await write('main.clay', BLOCK.replace('kept/here.json', place) + FILE);
 
-    expect(await refusal('init')).toContain(`path of backend "local" is "${place}", ${problem}`);
+    expect(await refusalIn(dir, 'init')).toContain(`path of backend "local" is "${place}", ${problem}`);
     await expect(fs.access(path.join(dir, 'shared'))).rejects.toThrow('ENOENT');
   });
 
@@ -118,7 +116,7 @@ describe('a state kept where a backend block says', () => {
   ])('refuses a backend Clay does not have in %s, quoting its line', async (_title, args, start) => {
     await write('main.clay', 'clay {\n  backend "gcs" {}\n}\n');
 
-    const printed = await refusal(...args);
+    const printed = await refusalIn(dir, ...args);
 
     expect(printed).toContain(`${start} Clay has no backend "gcs"; it has "local", "http", and a provider's store has two labels, as backend "aws" "s3"`);
     expect(printed).toContain('on main.clay line 2');
@@ -130,7 +128,7 @@ describe('a state kept where a backend block says', () => {
     await clayOutput(dir, 'apply', '--yes');
     await write('other.clay', 'resource {}\n');
 
-    expect(await refusal('state', 'list')).toContain('on other.clay line 1');
+    expect(await refusalIn(dir, 'state', 'list')).toContain('on other.clay line 1');
   });
 
   it('refuses a backend in a module, where it is written', async () => {
@@ -138,7 +136,7 @@ describe('a state kept where a backend block says', () => {
     await write('m/main.clay', 'clay {\n  backend "local" {}\n}\n');
     await write('main.clay', 'module "m" {\n  source = "./m"\n}\n');
 
-    const printed = await refusal('validate');
+    const printed = await refusalIn(dir, 'validate');
 
     expect(printed).toContain(`module "m" names a backend, which only the root configuration can: a module keeps its state with its caller's`);
     expect(printed).toContain('on m/main.clay line 2');
@@ -164,7 +162,7 @@ describe('a state kept where a backend block says', () => {
       ['state mv', ['state', 'mv', 'local_file.f', 'local_file.g']],
       ['state rm', ['state', 'rm', 'local_file.f']],
     ])('refuses %s where init never took the block, at its line', async (_title, args) => {
-      const printed = await refusal(...args);
+      const printed = await refusalIn(dir, ...args);
 
       expect(printed).toContain(`${CHANGED} "clay.state.json" (local), and the configuration names "${path.join('kept', 'here.json')}" (local); run \`clay init\``);
       expect(printed).toContain('on main.clay line 2');
@@ -194,7 +192,7 @@ describe('a state kept where a backend block says', () => {
       await clayOutput(dir, 'init');
       await write('main.clay', FILE);
 
-      const printed = await refusal('plan');
+      const printed = await refusalIn(dir, 'plan');
 
       expect(printed).toContain(`${CHANGED} "${path.join('kept', 'here.json')}" (local), and the configuration names "clay.state.json" (local)`);
       expect(printed).not.toContain('on main.clay');
@@ -207,7 +205,7 @@ describe('a state kept where a backend block says', () => {
       saved.files['main.clay'] = BLOCK.replace('kept/here.json', 'other.json') + FILE;
       await write('saved.json', JSON.stringify(saved));
 
-      const printed = await refusal('apply', 'saved.json');
+      const printed = await refusalIn(dir, 'apply', 'saved.json');
 
       expect(printed).toContain(`${CHANGED} "${path.join('kept', 'here.json')}" (local), and the configuration names "other.json" (local)`);
       expect(printed).toContain('on main.clay line 2');
@@ -247,7 +245,7 @@ describe('a state kept where a backend block says', () => {
         expect(code).toBe(1);
         expect(stderr).toContain('The state was not moved, and nothing changed');
         expect(await filesKept()).toEqual(['here.json', 'here.json.bak']);
-        expect(await refusal('plan')).toContain(CHANGED);
+        expect(await refusalIn(dir, 'plan')).toContain(CHANGED);
       });
 
       it('releases both locks and changes nothing on Ctrl-C at the question', async () => {
@@ -263,7 +261,7 @@ describe('a state kept where a backend block says', () => {
         const [code] = await ended;
         expect(code).toBe(130);
         expect(await filesKept()).toEqual(['here.json', 'here.json.bak']);
-        expect(await refusal('plan')).toContain(CHANGED);
+        expect(await refusalIn(dir, 'plan')).toContain(CHANGED);
       });
 
       it('takes the new place as it is, without asking, where an init stopped after the copy', async () => {
@@ -311,7 +309,7 @@ describe('a state kept where a backend block says', () => {
     it('refuses a directory that does not exist and makes none', async () => {
       await write('main.clay', BLOCK.replace('kept/here.json', 'nowhere/here.json') + FILE);
 
-      expect(await refusal('init')).toContain(`${path.sep}nowhere is not a directory`);
+      expect(await refusalIn(dir, 'init')).toContain(`${path.sep}nowhere is not a directory`);
       await expect(fs.access(path.join(dir, 'nowhere'))).rejects.toThrow('ENOENT');
       await expect(fs.access(path.join(dir, '.clay'))).rejects.toThrow('ENOENT');
     });
@@ -319,7 +317,7 @@ describe('a state kept where a backend block says', () => {
     it('refuses a path that is a directory', async () => {
       await write('main.clay', BLOCK.replace('kept/here.json', 'kept') + FILE);
 
-      expect(await refusal('init')).toContain('kept is a directory, and the state is a file');
+      expect(await refusalIn(dir, 'init')).toContain('kept is a directory, and the state is a file');
       await expect(fs.access(path.join(dir, '.clay'))).rejects.toThrow('ENOENT');
     });
 
@@ -327,7 +325,7 @@ describe('a state kept where a backend block says', () => {
       await write('plain', 'x');
       await write('main.clay', BLOCK.replace('kept/here.json', 'plain/here.json') + FILE);
 
-      expect(await refusal('init')).toContain('plain is not a directory');
+      expect(await refusalIn(dir, 'init')).toContain('plain is not a directory');
     });
 
     it.each([
@@ -340,7 +338,7 @@ describe('a state kept where a backend block says', () => {
       await fs.mkdir(path.join(dir, '.clay'));
       await write('.clay/backend.json', record);
 
-      for (const command of ['plan', 'init']) expect(await refusal(command)).toContain(`backend.json is not what \`clay init\` writes; remove it and run \`clay init\``);
+      for (const command of ['plan', 'init']) expect(await refusalIn(dir, command)).toContain(`backend.json is not what \`clay init\` writes; remove it and run \`clay init\``);
     });
 
     it('stays with the directory when it moves', async () => {

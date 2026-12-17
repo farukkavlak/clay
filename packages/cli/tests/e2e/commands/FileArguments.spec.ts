@@ -18,12 +18,10 @@ describe('a file named on the command line', () => {
       () => false
     );
 
-  const run = (...args: string[]) => runIn(dir, args);
-
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-file-arguments-'));
     await write(PLANNED);
-    await run('init');
+    await runIn(dir, ['init']);
   });
 
   afterEach(async () => {
@@ -31,10 +29,10 @@ describe('a file named on the command line', () => {
   });
 
   it('applies a saved plan whose name starts with a dash, not the configuration changed since', async () => {
-    await run('plan', '--out', './-saved.json');
+    await runIn(dir, ['plan', '--out', './-saved.json']);
     await write(CHANGED);
 
-    const ran = await run('apply', '--yes', '--', '-saved.json');
+    const ran = await runIn(dir, ['apply', '--yes', '--', '-saved.json']);
 
     expect(ran.code).toBe(0);
     expect(await fs.readFile(path.join(dir, 'a.txt'), 'utf8')).toBe('one');
@@ -46,7 +44,7 @@ describe('a file named on the command line', () => {
     ['--out of plan', ['plan', '--out', ''], '--out is a file name, not empty'],
     ['--var-file', ['plan', '--var-file', ''], '--var-file is a file name, not empty'],
   ])('refuses an empty name for %s before anything runs', async (_, args, message) => {
-    const ran = await run(...args);
+    const ran = await runIn(dir, args);
 
     expect(ran.code).toBe(1);
     expect(ran.stderr).toContain(message);

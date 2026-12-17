@@ -35,24 +35,21 @@ const createsFirst = (name: string, body: string) =>
 describe('a provisioner with when = destroy', () => {
   let dir: string;
 
-  const clayIn = (...args: string[]) => clayOutput(dir, ...args);
   const file = (name: string) => path.join(dir, name);
   const read = (name: string) => fs.readFile(file(name), 'utf8');
   const write = (config: string) => fs.writeFile(file('main.clay'), config, 'utf8');
   const stateOf = async () => JSON.parse(await read('clay.state.json')) as State;
 
-  const failure = (...args: string[]) => failureIn(dir, ...args);
-
   /** Applies `config`, then a configuration with no block left, so the object is destroyed. */
   const madeThenRemoved = async (config: string) => {
     await write(config);
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await write('');
   };
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-destroy-time-'));
-    await clayIn('init');
+    await clayOutput(dir, 'init');
   });
 
   afterEach(async () => {
@@ -62,7 +59,7 @@ describe('a provisioner with when = destroy', () => {
   it('does not run when the object is made, and is kept in state as resolved through self', async () => {
     await write(fileWith('a.txt', 'one', onDestroy(command('echo ${self.content} >> log.txt'))));
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     const state = await stateOf();
     expect(state.resources['local_file.f'].destroyProvisioners).toEqual([{ type: 'local-exec', config: { command: 'echo one >> log.txt' } }]);
@@ -72,7 +69,7 @@ describe('a provisioner with when = destroy', () => {
   it('runs once the block is gone, before the object is destroyed, and prints as it runs', async () => {
     await madeThenRemoved(fileWith('a.txt', 'one', onDestroy(command('cat ${self.path} > seen.txt; echo said'))));
 
-    const stdout = await clayIn('apply', '--yes');
+    const stdout = await clayOutput(dir, 'apply', '--yes');
 
     expect(await read('seen.txt')).toBe('one');
     await expect(read('a.txt')).rejects.toThrow('ENOENT');
@@ -83,7 +80,7 @@ describe('a provisioner with when = destroy', () => {
   it('runs each in the order written', async () => {
     await madeThenRemoved(fileWith('a.txt', 'one', onDestroy(command('echo 1 >> log.txt')) + onDestroy(command('echo 2 >> log.txt'))));
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await read('log.txt')).toBe('1\n2\n');
   });
@@ -91,10 +88,10 @@ describe('a provisioner with when = destroy', () => {
   it('runs on the old object of a replace, reading it through self', async () => {
     const body = onDestroy(command('echo ${self.path} >> log.txt'));
     await write(fileWith('a.txt', 'one', body));
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await write(fileWith('b.txt', 'one', body));
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     const state = await stateOf();
     expect(await read('log.txt')).toBe('a.txt\n');
@@ -103,10 +100,10 @@ describe('a provisioner with when = destroy', () => {
 
   it('runs on the old object of a replace destroyed before its turn', async () => {
     await write(readerReplaced('1'));
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await write(readerReplaced('2'));
 
-    const stdout = await clayIn('apply', '--yes');
+    const stdout = await clayOutput(dir, 'apply', '--yes');
 
     expect(await read('log.txt')).toBe('b1.txt\n');
     expect(stdout).toContain('  local_file.b (local-exec): Executing: "echo b1.txt >> log.txt"\n');
@@ -115,10 +112,10 @@ describe('a provisioner with when = destroy', () => {
   it('runs on the old object a create_before_destroy replace leaves, reading it through self, once the new one is made', async () => {
     const body = `  provisioner "local-exec" {\n${command('echo made ${self.path} >> log.txt')}  }\n` + onDestroy(command('echo gone ${self.path} >> log.txt'));
     await write(createsFirst('a.txt', body));
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await write(createsFirst('b.txt', body));
 
-    const stdout = await clayIn('apply', '--yes');
+    const stdout = await clayOutput(dir, 'apply', '--yes');
 
     expect(await read('log.txt')).toBe('made a.txt\nmade b.txt\ngone a.txt\n');
     expect(stdout).toContain('  local_file.f (local-exec): Executing: "echo gone a.txt >> log.txt"\n');
@@ -128,10 +125,10 @@ describe('a provisioner with when = destroy', () => {
   it('keeps the old object deposed when it fails, and the next apply runs it again', async () => {
     const body = onDestroy(command('echo tried >> log.txt; test -f go.txt'));
     await write(createsFirst('a.txt', body));
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await write(createsFirst('b.txt', body));
 
-    const { stderr } = await failure('apply', '--yes');
+    const { stderr } = await failureIn(dir, 'apply', '--yes');
 
     const state = await stateOf();
     expect(stderr).toContain('local_file.f: local-exec failed: the command exited with 1');
@@ -141,7 +138,7 @@ describe('a provisioner with when = destroy', () => {
     expect(await read('b.txt')).toBe('x');
 
     await fs.writeFile(file('go.txt'), '');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     const after = await stateOf();
     expect(await read('log.txt')).toBe('tried\ntried\n');
@@ -156,10 +153,10 @@ describe('a provisioner with when = destroy', () => {
         onDestroy(command('echo gone >> log.txt')) +
         '}\n'
     );
-    await failure('apply', '--yes');
+    await failureIn(dir, 'apply', '--yes');
     await fs.writeFile(file('ok.txt'), '');
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     const state = await stateOf();
     expect(state.resources['null_resource.n'].tainted).toBeUndefined();
@@ -170,22 +167,22 @@ describe('a provisioner with when = destroy', () => {
   it('runs as the last update left it', async () => {
     const body = onDestroy(command('echo ${self.content} >> log.txt'));
     await write(fileWith('a.txt', 'one', body));
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await madeThenRemoved(fileWith('a.txt', 'two', body));
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await read('log.txt')).toBe('two\n');
   });
 
   it('runs as the last apply left it, though that apply changed nothing else, which it reports as a change', async () => {
     await write(fileWith('a.txt', 'one', onDestroy(command('echo old >> log.txt'))));
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await write(fileWith('a.txt', 'one', onDestroy(command('echo new >> log.txt'))));
-    const applied = await clayIn('apply', '--yes');
+    const applied = await clayOutput(dir, 'apply', '--yes');
     await write('');
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(applied).toContain('Apply complete! Resources: 0 added, 1 changed, 0 destroyed.');
     expect(await read('log.txt')).toBe('new\n');
@@ -193,20 +190,20 @@ describe('a provisioner with when = destroy', () => {
 
   it('shows a plan that changes nothing but it as an update that says so', async () => {
     await write(fileWith('a.txt', 'one', onDestroy(command('echo old'))));
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await write(fileWith('a.txt', 'one', onDestroy(command('echo new'))));
 
-    const stdout = stripVTControlCharacters(await clayIn('plan'));
+    const stdout = stripVTControlCharacters(await clayOutput(dir, 'plan'));
 
     expect(stdout).toContain('  ~ local_file.f will be updated\n      the provisioners run before it is destroyed will change\n\nPlan: 0 to add, 1 to change, 0 to destroy.');
   });
 
   it('is no longer kept once the block drops it', async () => {
     await write(fileWith('a.txt', 'one', onDestroy(command('echo gone >> log.txt'))));
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await madeThenRemoved(fileWith('a.txt', 'one', ''));
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     await expect(read('log.txt')).rejects.toThrow('ENOENT');
   });
@@ -214,7 +211,7 @@ describe('a provisioner with when = destroy', () => {
   it('keeps the object when it fails, and the next apply runs it again', async () => {
     await madeThenRemoved(fileWith('a.txt', 'one', onDestroy(command('echo tried >> log.txt; test -f go.txt'))));
 
-    const { stderr, code } = await failure('apply', '--yes');
+    const { stderr, code } = await failureIn(dir, 'apply', '--yes');
 
     expect(code).toBe(1);
     expect(stderr).toContain('local_file.f: local-exec failed: the command exited with 1');
@@ -223,7 +220,7 @@ describe('a provisioner with when = destroy', () => {
     expect(state.resources['local_file.f'].tainted).toBeUndefined();
 
     await fs.writeFile(file('go.txt'), '');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await read('log.txt')).toBe('tried\ntried\n');
     await expect(read('a.txt')).rejects.toThrow('ENOENT');
@@ -232,7 +229,7 @@ describe('a provisioner with when = destroy', () => {
   it('goes on past one that fails with on_failure = continue, says so, and destroys the object', async () => {
     await madeThenRemoved(fileWith('a.txt', 'one', onDestroy(`${command('exit 3')}    on_failure = continue\n`) + onDestroy(command('echo 2 >> log.txt'))));
 
-    const stdout = await clayIn('apply', '--yes');
+    const stdout = await clayOutput(dir, 'apply', '--yes');
 
     expect(stdout).toContain('  local_file.f (local-exec): local-exec failed: the command exited with 3, and the apply goes on as on_failure = continue says\n');
     expect(await read('log.txt')).toBe('2\n');
@@ -242,7 +239,7 @@ describe('a provisioner with when = destroy', () => {
   it('leaves a new object tainted when a value only the apply knows is refused, and the next apply makes it again', async () => {
     await write(madeThen('self.id != "" ? "" : "x"'));
 
-    const { stderr } = await failure('apply', '--yes');
+    const { stderr } = await failureIn(dir, 'apply', '--yes');
 
     const state = await stateOf();
     expect(stderr).toContain('local-exec "command" must not be empty');
@@ -250,17 +247,17 @@ describe('a provisioner with when = destroy', () => {
     await expect(read('log.txt')).rejects.toThrow('ENOENT');
 
     await write(madeThen('"echo gone"'));
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await read('log.txt')).toBe('made\n');
   });
 
   it('keeps none read from the old values when an update meets a value only the apply knows that is refused', async () => {
     await write(readingStdout('one'));
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await write(readingStdout(String.raw`\"\"`));
 
-    const { stderr } = await failure('apply', '--yes');
+    const { stderr } = await failureIn(dir, 'apply', '--yes');
 
     const state = await stateOf();
     expect(stderr).toContain('local-exec "command" must not be empty');
@@ -269,10 +266,10 @@ describe('a provisioner with when = destroy', () => {
 
   it('does not run on a tainted object', async () => {
     await write(fileWith('a.txt', 'one', `  provisioner "local-exec" {\n${command('exit 3')}  }\n` + onDestroy(command('echo ran >> log.txt'))));
-    await failure('apply', '--yes');
+    await failureIn(dir, 'apply', '--yes');
     await write('');
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     await expect(read('log.txt')).rejects.toThrow('ENOENT');
     await expect(read('a.txt')).rejects.toThrow('ENOENT');
@@ -281,10 +278,10 @@ describe('a provisioner with when = destroy', () => {
   it('prints none of what it prints when a value it reads through self is sensitive', async () => {
     const token = 'variable "token" {\n  default   = "s3cr3t-token"\n  sensitive = true\n}\n';
     await write(token + fileWith('a.txt', '${var.token}', onDestroy(command('echo ${self.content}'))));
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await write(token);
 
-    const stdout = await clayIn('apply', '--yes');
+    const stdout = await clayOutput(dir, 'apply', '--yes');
 
     expect(stdout).toContain('  local_file.f (local-exec): a value given to it is sensitive, so what it prints is not shown\n');
     expect(stdout).not.toContain('s3cr3t-token');
@@ -300,7 +297,7 @@ describe('a provisioner with when = destroy', () => {
         '}\n'
     );
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     const log = await read('log.txt');
     expect(log.split('\n').sort()).toEqual(['', '0', '1', 'k']);
@@ -308,10 +305,10 @@ describe('a provisioner with when = destroy', () => {
 
   it('is checked by a plan that changes nothing, which would keep it as written', async () => {
     await write(fileWith('a.txt', '', ''));
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await write(fileWith('a.txt', '', onDestroy('    command = self.content\n')));
 
-    const { stderr } = await failure('plan');
+    const { stderr } = await failureIn(dir, 'plan');
 
     expect(stderr).toContain('local-exec "command" must not be empty');
   });
@@ -323,7 +320,7 @@ describe('a provisioner with when = destroy', () => {
   ])('refuses %s, where it is written', async (_, before, text, source) => {
     await write(`${before}resource "null_resource" "n" {\n  for_each = { k = "v" }\n${onDestroy(command(text))}}\n`);
 
-    const { stderr } = await failure('validate');
+    const { stderr } = await failureIn(dir, 'validate');
 
     expect(stderr).toContain('a provisioner with when = destroy reads only self, count.index and each.key, as it runs on the object alone');
     expect(stderr).toContain('in resource "null_resource" "n"');

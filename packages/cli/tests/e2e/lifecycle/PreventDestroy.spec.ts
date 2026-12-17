@@ -11,10 +11,6 @@ const call = (count: number) => `module "m" {\n  source = "./m"\n  count  = ${co
 describe('prevent_destroy', () => {
   let dir: string;
 
-  const clayIn = (...args: string[]) => clayOutput(dir, ...args);
-
-  const refusal = (...args: string[]) => refusalIn(dir, ...args);
-
   const file = (name: string) => path.join(dir, name);
 
   /** `protect` is what the block says: left out, true or false. */
@@ -38,7 +34,7 @@ describe('prevent_destroy', () => {
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-protect-'));
-    await clayIn('init');
+    await clayOutput(dir, 'init');
   });
 
   afterEach(async () => {
@@ -48,7 +44,7 @@ describe('prevent_destroy', () => {
   it('is remembered in state by the apply', async () => {
     await written('a.txt', true);
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await held()).toEqual({ 'local_file.db': true });
   });
@@ -56,17 +52,17 @@ describe('prevent_destroy', () => {
   it.each([undefined, false])('is not held for a block that says %s', async (protect) => {
     await written('a.txt', protect);
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await held()).toEqual({ 'local_file.db': undefined });
   });
 
   it('refuses a plan that replaces the resource, at the block', async () => {
     await written('a.txt', true);
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await written('b.txt', true);
 
-    const error = await refusal('plan');
+    const error = await refusalIn(dir, 'plan');
 
     expect(error).toContain('local_file.db cannot be replaced: it has prevent_destroy = true');
     expect(error).toContain('on main.clay line 1');
@@ -75,10 +71,10 @@ describe('prevent_destroy', () => {
 
   it('refuses an apply that would replace it, before anything changes', async () => {
     await written('a.txt', true);
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await written('b.txt', true);
 
-    await refusal('apply', '--yes');
+    await refusalIn(dir, 'apply', '--yes');
 
     expect(await exists('a.txt')).toBe(true);
     expect(await exists('b.txt')).toBe(false);
@@ -86,10 +82,10 @@ describe('prevent_destroy', () => {
 
   it('refuses a plan that deletes it with its block gone, naming the state as the reason', async () => {
     await written('a.txt', true);
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await fs.writeFile(file('main.clay'), '', 'utf8');
 
-    const error = await refusal('plan');
+    const error = await refusalIn(dir, 'plan');
 
     expect(error).toContain('local_file.db cannot be deleted: it was applied with prevent_destroy = true');
     expect(error).toContain('set prevent_destroy = false, apply, then delete it');
@@ -98,22 +94,22 @@ describe('prevent_destroy', () => {
 
   it('refuses a plan that deletes an instance count drops', async () => {
     await written('db-${count.index}.txt', true, 2);
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await written('db-${count.index}.txt', true, 1);
 
-    const error = await refusal('plan');
+    const error = await refusalIn(dir, 'plan');
 
     expect(error).toContain('local_file.db[1] cannot be deleted');
   });
 
   it('lets a resource without it be replaced and deleted', async () => {
     await written('a.txt');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await written('b.txt');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await fs.writeFile(file('main.clay'), '', 'utf8');
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await exists('a.txt')).toBe(false);
     expect(await exists('b.txt')).toBe(false);
@@ -121,10 +117,10 @@ describe('prevent_destroy', () => {
 
   it('goes by the block where it is still written, so false allows a replace', async () => {
     await written('a.txt', true);
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await written('b.txt', false);
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await exists('a.txt')).toBe(false);
     expect(await exists('b.txt')).toBe(true);
@@ -133,9 +129,9 @@ describe('prevent_destroy', () => {
 
   it('reaches state through a saved plan', async () => {
     await written('a.txt', true);
-    await clayIn('plan', '--out', 'plan.json');
+    await clayOutput(dir, 'plan', '--out', 'plan.json');
 
-    await clayIn('apply', 'plan.json', '--yes');
+    await clayOutput(dir, 'apply', 'plan.json', '--yes');
 
     expect(await held()).toEqual({ 'local_file.db': true });
   });
@@ -144,46 +140,46 @@ describe('prevent_destroy', () => {
     await fs.mkdir(file('m'));
     await fs.writeFile(file('m/main.clay'), `resource "null_resource" "n" {\n  lifecycle {\n    prevent_destroy = true\n  }\n}\n`, 'utf8');
     await fs.writeFile(file('main.clay'), call(2), 'utf8');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await fs.writeFile(file('main.clay'), call(1), 'utf8');
 
-    expect(await refusal('plan')).toContain('module.m[1].null_resource.n cannot be deleted');
+    expect(await refusalIn(dir, 'plan')).toContain('module.m[1].null_resource.n cannot be deleted');
   });
 
   describe('taking it off, then deleting', () => {
     it('shows the change of the flag alone as an update, and an apply writes it', async () => {
       await written('a.txt', true);
-      await clayIn('apply', '--yes');
+      await clayOutput(dir, 'apply', '--yes');
       await written('a.txt', false);
 
-      const planned = await clayIn('plan');
-      const applied = await clayIn('apply', '--yes');
+      const planned = await clayOutput(dir, 'plan');
+      const applied = await clayOutput(dir, 'apply', '--yes');
 
       expect(planned).toContain('  ~ local_file.db will be updated\n      prevent_destroy: will no longer be set\n\nPlan: 0 to add, 1 to change, 0 to destroy.');
       expect(applied).toContain('Apply complete! Resources: 0 added, 1 changed, 0 destroyed.');
       expect(await held()).toEqual({ 'local_file.db': undefined });
-      expect(await clayIn('plan')).toContain('No changes.');
+      expect(await clayOutput(dir, 'plan')).toContain('No changes.');
     });
 
     it('then lets the block go', async () => {
       await written('a.txt', true);
-      await clayIn('apply', '--yes');
+      await clayOutput(dir, 'apply', '--yes');
       await written('a.txt', false);
-      await clayIn('apply', '--yes');
+      await clayOutput(dir, 'apply', '--yes');
       await fs.writeFile(file('main.clay'), '', 'utf8');
 
-      await clayIn('apply', '--yes');
+      await clayOutput(dir, 'apply', '--yes');
 
       expect(await exists('a.txt')).toBe(false);
     });
 
     it('shows a flag put on as an update too', async () => {
       await written('a.txt');
-      await clayIn('apply', '--yes');
+      await clayOutput(dir, 'apply', '--yes');
       await written('a.txt', true);
 
-      const planned = await clayIn('plan');
-      await clayIn('apply', '--yes');
+      const planned = await clayOutput(dir, 'plan');
+      await clayOutput(dir, 'apply', '--yes');
 
       expect(planned).toContain('prevent_destroy: will be set');
       expect(await held()).toEqual({ 'local_file.db': true });

@@ -9,8 +9,6 @@ import { clayOutput, failureIn } from '../helpers';
 describe('deposed objects', () => {
   let dir: string;
 
-  const clayIn = (...args: string[]) => clayOutput(dir, ...args);
-
   const refusal = async (...args: string[]) => {
     const { stdout, stderr } = await failureIn(dir, ...args);
     return stdout + stderr;
@@ -50,9 +48,9 @@ describe('deposed objects', () => {
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-deposed-'));
-    await clayIn('init');
+    await clayOutput(dir, 'init');
     await fs.writeFile(file('main.clay'), config(), 'utf8');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
   });
 
   afterEach(async () => {
@@ -62,7 +60,7 @@ describe('deposed objects', () => {
   it('plans to destroy it, beside a resource that stays', async () => {
     await depose('local_file.db', await oldFile());
 
-    const planned = await clayIn('plan');
+    const planned = await clayOutput(dir, 'plan');
 
     expect(planned).toContain('  - local_file.db (deposed object) will be destroyed');
     expect(planned).toContain('Plan: 0 to add, 0 to change, 1 to destroy.');
@@ -71,21 +69,21 @@ describe('deposed objects', () => {
   it('destroys it in the apply and leaves the current object alone', async () => {
     await depose('local_file.db', await oldFile());
 
-    const applied = await clayIn('apply', '--yes');
+    const applied = await clayOutput(dir, 'apply', '--yes');
 
     expect(applied).toContain('  - local_file.db (deposed object) destroyed');
     expect(applied).toContain('Apply complete! Resources: 0 added, 0 changed, 1 destroyed.');
     expect(await exists('old.txt')).toBe(false);
     expect(await exists('db.txt')).toBe(true);
     expect(await deposedInState()).toBeUndefined();
-    expect(await clayIn('plan')).toContain('No changes.');
+    expect(await clayOutput(dir, 'plan')).toContain('No changes.');
   });
 
   it('destroys every one it holds for the address', async () => {
     await depose('local_file.db', await oldFile('one.txt'));
     await depose('local_file.db', await oldFile('two.txt'));
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await exists('one.txt')).toBe(false);
     expect(await exists('two.txt')).toBe(false);
@@ -95,8 +93,8 @@ describe('deposed objects', () => {
     await depose('local_file.db', await oldFile());
     await fs.writeFile(file('main.clay'), '', 'utf8');
 
-    const planned = await clayIn('plan');
-    await clayIn('apply', '--yes');
+    const planned = await clayOutput(dir, 'plan');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(planned).toContain('Plan: 0 to add, 0 to change, 2 to destroy.');
     expect(await exists('db.txt')).toBe(false);
@@ -106,19 +104,19 @@ describe('deposed objects', () => {
 
   it('is not held back by prevent_destroy on the resource', async () => {
     await fs.writeFile(file('main.clay'), config(true), 'utf8');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await depose('local_file.db', await oldFile());
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await exists('old.txt')).toBe(false);
   });
 
   it('applies from a saved plan', async () => {
     await depose('local_file.db', await oldFile());
-    await clayIn('plan', '--out', 'plan.json');
+    await clayOutput(dir, 'plan', '--out', 'plan.json');
 
-    await clayIn('apply', 'plan.json', '--yes');
+    await clayOutput(dir, 'apply', 'plan.json', '--yes');
 
     expect(await exists('old.txt')).toBe(false);
   });
@@ -131,7 +129,7 @@ describe('deposed objects', () => {
 
     expect(error).toContain('local_file.db');
     expect(await deposedAt('local_file.db')).toHaveLength(1);
-    expect(await clayIn('plan')).toContain('local_file.db (deposed object) will be destroyed');
+    expect(await clayOutput(dir, 'plan')).toContain('local_file.db (deposed object) will be destroyed');
   });
 
   it('keeps the ones it did not reach when a later one fails', async () => {
@@ -151,7 +149,7 @@ describe('deposed objects', () => {
     await fs.writeFile(file('main.clay'), '', 'utf8');
     await fs.rm(file('db.txt'));
 
-    const applied = await clayIn('apply', '--yes');
+    const applied = await clayOutput(dir, 'apply', '--yes');
 
     expect(applied).toContain('Apply complete! Resources: 0 added, 0 changed, 1 destroyed, 1 forgotten.');
     expect(await exists('old.txt')).toBe(false);
@@ -159,7 +157,7 @@ describe('deposed objects', () => {
 
   it('refuses a saved plan when the state no longer holds the object it destroys', async () => {
     await depose('local_file.db', await oldFile());
-    await clayIn('plan', '--out', 'plan.json');
+    await clayOutput(dir, 'plan', '--out', 'plan.json');
     const state = await readState();
     delete state.deposed;
     await fs.writeFile(file('clay.state.json'), JSON.stringify(state, null, 2), 'utf8');
@@ -174,7 +172,7 @@ describe('deposed objects', () => {
     it('shows a resource beside deposed objects held under another address', async () => {
       await depose('local_file.other', await oldFile());
 
-      const shown = await clayIn('state', 'show', 'local_file.db');
+      const shown = await clayOutput(dir, 'state', 'show', 'local_file.db');
 
       expect(shown).toContain('# local_file.db:');
       expect(shown).not.toContain(' deposed:');
@@ -183,32 +181,32 @@ describe('deposed objects', () => {
     it('lists, shows and removes an address that holds only deposed objects', async () => {
       await depose('local_file.gone', await oldFile());
 
-      expect(await clayIn('state', 'list')).toContain('local_file.gone (deposed)');
-      expect(await clayIn('state', 'show', 'local_file.gone')).toContain('# local_file.gone deposed:');
+      expect(await clayOutput(dir, 'state', 'list')).toContain('local_file.gone (deposed)');
+      expect(await clayOutput(dir, 'state', 'show', 'local_file.gone')).toContain('# local_file.gone deposed:');
 
-      await clayIn('state', 'rm', 'local_file.gone');
+      await clayOutput(dir, 'state', 'rm', 'local_file.gone');
 
       expect((await deposedInState()) ?? {}).not.toHaveProperty('local_file.gone');
     });
 
     it('lists a state that holds only deposed objects', async () => {
       await depose('local_file.gone', await oldFile());
-      await clayIn('state', 'rm', 'local_file.db');
+      await clayOutput(dir, 'state', 'rm', 'local_file.db');
 
-      expect(await clayIn('state', 'list')).toBe('local_file.gone (deposed)\n');
+      expect(await clayOutput(dir, 'state', 'list')).toBe('local_file.gone (deposed)\n');
     });
 
     it('lists and shows it', async () => {
       await depose('local_file.db', await oldFile());
 
-      expect(await clayIn('state', 'list')).toContain('local_file.db (deposed)');
-      expect(await clayIn('state', 'show', 'local_file.db')).toContain('# local_file.db deposed:');
+      expect(await clayOutput(dir, 'state', 'list')).toContain('local_file.db (deposed)');
+      expect(await clayOutput(dir, 'state', 'show', 'local_file.db')).toContain('# local_file.db deposed:');
     });
 
     it('moves it with the resource', async () => {
       await depose('local_file.db', await oldFile());
 
-      await clayIn('state', 'mv', 'local_file.db', 'local_file.moved');
+      await clayOutput(dir, 'state', 'mv', 'local_file.db', 'local_file.moved');
 
       expect(Object.keys((await deposedInState()) ?? {})).toEqual(['local_file.moved']);
     });
@@ -216,7 +214,7 @@ describe('deposed objects', () => {
     it('removes it with the resource', async () => {
       await depose('local_file.db', await oldFile());
 
-      await clayIn('state', 'rm', 'local_file.db');
+      await clayOutput(dir, 'state', 'rm', 'local_file.db');
 
       expect(await deposedInState()).toBeUndefined();
     });

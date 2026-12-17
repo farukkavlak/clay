@@ -56,8 +56,6 @@ describe('a provider from a package', () => {
     await write(path.join(at, 'index.js'), code);
   };
 
-  const refusal = (...args: string[]) => refusalIn(dir, ...args);
-
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-package-'));
     await write('main.clay', USE + DISK);
@@ -120,7 +118,7 @@ describe('a provider from a package', () => {
     await clayOutput(dir, 'apply', '--yes');
     await fs.rm(path.join(dir, 'main.clay'));
 
-    expect(await refusal('destroy', '--yes')).toContain(
+    expect(await refusalIn(dir, 'destroy', '--yes')).toContain(
       'cloud_disk.d: No provider handles "cloud_disk". If its provider comes from a package, name the package in clay { providers = { ... } }'
     );
     expect(await clayOutput(dir, 'state', 'list')).toBe('cloud_disk.d\n');
@@ -150,20 +148,20 @@ describe('a provider from a package', () => {
     await install(CJS, `module.exports = (kit) => ({ ...(${PROVIDER})(kit), ${method} () => new Promise(() => {}) });`);
     await clayOutput(dir, 'init');
 
-    expect(await refusal(...args)).toContain(`${failed}: a call never ended, and nothing is left to run`);
+    expect(await refusalIn(dir, ...args)).toContain(`${failed}: a call never ended, and nothing is left to run`);
     await expect(fs.access(path.join(dir, 'clay.state.json.lock'))).rejects.toThrow('ENOENT');
   });
 
   it('fails a validate that never ends', async () => {
     await install(CJS, `module.exports = (kit) => ({ ...(${PROVIDER})(kit), validate: () => new Promise(() => {}) });`);
 
-    expect(await refusal('validate')).toContain('Validation failed: a call never ended, and nothing is left to run');
+    expect(await refusalIn(dir, 'validate')).toContain('Validation failed: a call never ended, and nothing is left to run');
   });
 
   it.each([['plan'], ['apply'], ['destroy'], ['validate']])('stops %s when it is not installed, and leaves no lock', async (command) => {
     await clayOutput(dir, 'init');
 
-    const printed = await refusal(command);
+    const printed = await refusalIn(dir, command);
 
     expect(printed).toContain('package "clay-cloud" is not installed: run npm install clay-cloud');
     expect(printed).toContain(caretAt(PACKAGE));
@@ -201,7 +199,7 @@ describe('a provider from a package', () => {
   ])('is refused when its package %s', async (_title, manifest, code, message, needle) => {
     await install(manifest, code);
 
-    const printed = await refusal('validate');
+    const printed = await refusalIn(dir, 'validate');
 
     expect(printed).toContain(message);
     expect(printed).toContain(caretAt(needle));
@@ -211,7 +209,7 @@ describe('a provider from a package', () => {
     const other = PROVIDER.replace("resources: ['cloud_disk']", "resources: ['cloud_net']");
     await install(CJS, `let made = 0;\nmodule.exports = (kit) => (++made === 1 ? (${PROVIDER})(kit) : (${other})(kit));`);
 
-    const printed = await refusal('plan');
+    const printed = await refusalIn(dir, 'plan');
 
     expect(printed).toContain(
       'Planning failed: The provider "cloud" made for a run has other type names in "resources" than when it was registered, which is a bug in the provider'
@@ -221,7 +219,7 @@ describe('a provider from a package', () => {
   it('is not taken for the provider that is part of Clay', async () => {
     await write('main.clay', 'clay {\n  providers = { local = "clay-cloud" }\n}\n');
 
-    const printed = await refusal('validate');
+    const printed = await refusalIn(dir, 'validate');
 
     expect(printed).toContain('provider "local" is part of Clay, so it comes from no package');
     expect(printed).toContain('on main.clay line 2');
@@ -232,7 +230,7 @@ describe('a provider from a package', () => {
     await write('m/main.clay', USE);
     await write('main.clay', 'module "m" {\n  source = "./m"\n}\n');
 
-    const printed = await refusal('validate');
+    const printed = await refusalIn(dir, 'validate');
 
     expect(printed).toContain(`module "m" names provider packages, which only the root configuration can: a module uses its caller's providers`);
     expect(printed).toContain('on m/main.clay line 2');

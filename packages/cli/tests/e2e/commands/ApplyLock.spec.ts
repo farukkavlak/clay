@@ -55,8 +55,6 @@ describe('an apply and the state lock while it asks', () => {
     return { child, ended, stderr: () => stderr };
   };
 
-  const run = (...args: string[]) => runIn(dir, args);
-
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-apply-lock-'));
     await promisify(execFile)('node', [clay, 'init'], { cwd: dir });
@@ -80,7 +78,7 @@ describe('an apply and the state lock while it asks', () => {
   it.each([['plan'], ['apply']])('refuses %s before it asks anything', async (...args) => {
     const { child } = await atTheQuestion();
 
-    const second = await run(...args);
+    const second = await runIn(dir, args);
 
     expect(second.code).toBe(1);
     expect(second.stdout).not.toContain(question);
@@ -103,7 +101,7 @@ describe('an apply and the state lock while it asks', () => {
   it('releases the lock and exits 1 when the run fails', async () => {
     await fs.writeFile(file('main.clay'), 'resource "command_exec" "made" {\n  command = "exit 3"\n}\n', 'utf8');
 
-    const { code, stderr } = await run('apply', '--yes');
+    const { code, stderr } = await runIn(dir, ['apply', '--yes']);
 
     expect(code).toBe(1);
     expect(stderr).toContain('Apply failed: command_exec.made: Command failed: exit 3');

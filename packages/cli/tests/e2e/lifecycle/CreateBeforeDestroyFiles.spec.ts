@@ -8,8 +8,6 @@ import { clayOutput } from '../helpers';
 describe('create_before_destroy on files', () => {
   let dir: string;
 
-  const clayIn = (...args: string[]) => clayOutput(dir, ...args);
-
   const file = (name: string) => path.join(dir, name);
   const exists = (name: string) =>
     fs.access(file(name)).then(
@@ -26,9 +24,9 @@ describe('create_before_destroy on files', () => {
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-first-files-'));
-    await clayIn('init');
+    await clayOutput(dir, 'init');
     await written('a.txt');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await written('b.txt');
   });
 
@@ -37,8 +35,8 @@ describe('create_before_destroy on files', () => {
   });
 
   it('says the new object is made first, and counts one add and one destroy', async () => {
-    const planned = await clayIn('plan');
-    const applied = await clayIn('apply', '--yes');
+    const planned = await clayOutput(dir, 'plan');
+    const applied = await clayOutput(dir, 'apply', '--yes');
 
     expect(planned).toContain('-+ local_file.f will be replaced, the new one created first');
     expect(planned).toContain('Plan: 1 to add, 0 to change, 1 to destroy.');
@@ -55,8 +53,8 @@ describe('create_before_destroy on files', () => {
     state.deposed = { 'local_file.f': [{ attributes: { path: file('old.txt'), content: 'old', id: file('old.txt') } }] };
     await fs.writeFile(file('clay.state.json'), JSON.stringify(state, null, 2), 'utf8');
 
-    const planned = await clayIn('plan');
-    const applied = await clayIn('apply', '--yes');
+    const planned = await clayOutput(dir, 'plan');
+    const applied = await clayOutput(dir, 'apply', '--yes');
 
     expect(planned).toContain('Plan: 1 to add, 0 to change, 1 to destroy.');
     expect(applied).toContain('Apply complete! Resources: 1 added, 0 changed, 1 destroyed.');
@@ -65,9 +63,9 @@ describe('create_before_destroy on files', () => {
   });
 
   it('applies from a saved plan the same way', async () => {
-    await clayIn('plan', '--out', 'plan.json');
+    await clayOutput(dir, 'plan', '--out', 'plan.json');
 
-    await clayIn('apply', 'plan.json', '--yes');
+    await clayOutput(dir, 'apply', 'plan.json', '--yes');
 
     expect(await exists('a.txt')).toBe(false);
     expect(await exists('b.txt')).toBe(true);
@@ -75,9 +73,9 @@ describe('create_before_destroy on files', () => {
 
   it('is still refused by prevent_destroy', async () => {
     await written('a.txt', true);
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await written('b.txt', true);
 
-    await expect(clayIn('plan')).rejects.toThrow(/cannot be replaced/);
+    await expect(clayOutput(dir, 'plan')).rejects.toThrow(/cannot be replaced/);
   });
 });

@@ -72,8 +72,6 @@ describe('a plan and the state lock', () => {
     while (child.exitCode === null && child.signalCode === null && !(await gateOpened())) await sleep(20);
   };
 
-  const run = (...args: string[]) => runIn(dir, args);
-
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-plan-lock-'));
     await promisify(execFile)('node', [clay, 'init'], { cwd: dir });
@@ -98,7 +96,7 @@ describe('a plan and the state lock', () => {
   it.each([['plan'], ['apply', '--yes']])('refuses %s while it holds the lock', async (...args) => {
     await atTheGate('plan');
 
-    const second = await run(...args);
+    const second = await runIn(dir, args);
 
     expect(second.code).toBe(1);
     expect(second.stderr).toContain(`State is locked by plan of ${os.userInfo().username} on ${os.hostname()}, pid ${waiting!.pid}`);

@@ -50,8 +50,6 @@ describe('a command that waits for the lock', () => {
     return { ended };
   };
 
-  const run = (...args: string[]) => runIn(dir, args);
-
   beforeEach(async () => {
     // The CLI names the lock under the path the directory resolves to.
     dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'clay-lock-timeout-')));
@@ -72,7 +70,7 @@ describe('a command that waits for the lock', () => {
     ['plan', ['plan'], noSetup],
     ['plan with --lock-timeout 0', ['plan', '--lock-timeout', '0'], noSetup],
     ['apply', ['apply', '--yes'], noSetup],
-    ['apply of a saved plan', ['apply', 'saved.plan'], () => run('plan', '--out', 'saved.plan')],
+    ['apply of a saved plan', ['apply', 'saved.plan'], () => runIn(dir, ['plan', '--out', 'saved.plan'])],
     ['init', ['init'], noSetup],
     ['destroy', ['destroy', '--yes'], noSetup],
     ['state mv', ['state', 'mv', 'a.b', 'a.c'], noSetup],
@@ -82,8 +80,8 @@ describe('a command that waits for the lock', () => {
       'workspace delete',
       ['workspace', 'delete', 'dev'],
       async () => {
-        await run('workspace', 'new', 'dev');
-        await run('workspace', 'select', 'default');
+        await runIn(dir, ['workspace', 'new', 'dev']);
+        await runIn(dir, ['workspace', 'select', 'default']);
       },
       path.join(DEV, 'clay.state.json.lock'),
     ],
@@ -93,7 +91,7 @@ describe('a command that waits for the lock', () => {
     await before();
     await leaveLock(lock);
 
-    const { code, stderr } = await run(...args);
+    const { code, stderr } = await runIn(dir, args);
 
     expect(code).toBe(1);
     expect(stderr).toContain(HELD);
@@ -120,7 +118,7 @@ describe('a command that waits for the lock', () => {
   });
 
   it('applies a saved plan once the lock is let go', async () => {
-    await run('plan', '--out', 'saved.plan');
+    await runIn(dir, ['plan', '--out', 'saved.plan']);
     await leaveLock();
 
     const { ended } = await waitingFor('apply', 'saved.plan', '--lock-timeout', '30');
@@ -133,7 +131,7 @@ describe('a command that waits for the lock', () => {
   it('gives up when the time is gone, saying how long it waited', async () => {
     await leaveLock();
 
-    const { code, stderr } = await run('plan', '--lock-timeout', '1');
+    const { code, stderr } = await runIn(dir, ['plan', '--lock-timeout', '1']);
 
     expect(code).toBe(1);
     expect(stderr).toContain(`Waited 1s for the lock. ${HELD}`);
@@ -167,7 +165,7 @@ describe('a command that waits for the lock', () => {
   });
 
   it('init waits for the lock of a named workspace, and Ctrl-C there releases every lock it took', async () => {
-    await run('workspace', 'new', 'dev');
+    await runIn(dir, ['workspace', 'new', 'dev']);
     await fs.writeFile(file('main.clay'), 'clay {\n  backend "local" {\n    path = "new.json"\n  }\n}\n', 'utf8');
     const devLock = path.join('clay.workspaces', 'dev', 'clay.state.json.lock');
     await leaveLock(devLock);
@@ -187,7 +185,7 @@ describe('a command that waits for the lock', () => {
     ['its state', ['clay.state.json']],
     ['its folder', []],
   ])('refuses a workspace that loses %s while the run waits, and leaves noSetup of it', async (_, kept) => {
-    await run('workspace', 'new', 'dev');
+    await runIn(dir, ['workspace', 'new', 'dev']);
     const devFolder = path.join('clay.workspaces', 'dev');
     await leaveLock(path.join(devFolder, 'clay.state.json.lock'));
     const { ended } = await waitingFor('apply', '--yes', '--lock-timeout', '10');
@@ -203,7 +201,7 @@ describe('a command that waits for the lock', () => {
   });
 
   it('init clears the folders of workspaces it moves on Ctrl-C while it waits', async () => {
-    for (const name of ['dev', 'pr-12']) await run('workspace', 'new', name);
+    for (const name of ['dev', 'pr-12']) await runIn(dir, ['workspace', 'new', name]);
     await fs.mkdir(file('there'));
     await fs.writeFile(file('main.clay'), 'clay {\n  backend "local" {\n    path = "there/state.json"\n  }\n}\n', 'utf8');
     await leaveLock(path.join('clay.workspaces', 'pr-12', 'clay.state.json.lock'));
@@ -233,8 +231,8 @@ describe('a command that waits for the lock', () => {
   });
 
   it('refuses to delete a workspace another run deleted while this one waited', async () => {
-    await run('workspace', 'new', 'dev');
-    await run('workspace', 'select', 'default');
+    await runIn(dir, ['workspace', 'new', 'dev']);
+    await runIn(dir, ['workspace', 'select', 'default']);
     const devFolder = path.join('clay.workspaces', 'dev');
     await leaveLock(path.join(devFolder, 'clay.state.json.lock'));
     const { ended } = await waitingFor('workspace', 'delete', 'dev', '--lock-timeout', '10');
@@ -246,7 +244,7 @@ describe('a command that waits for the lock', () => {
   });
 
   it.each([['-1'], ['1.5'], ['3601'], ['01'], ['ten']])('refuses --lock-timeout %s', async (value) => {
-    const { code, stderr } = await run('plan', '--lock-timeout', value);
+    const { code, stderr } = await runIn(dir, ['plan', '--lock-timeout', value]);
 
     expect(code).toBe(1);
     expect(stderr).toContain(`option '--lock-timeout <seconds>' argument '${value}' is invalid. --lock-timeout is a whole number of seconds from 0 to 3600`);

@@ -9,8 +9,6 @@ describe('a command_exec cwd', () => {
 
   const write = (cwd: string) => fs.writeFile(path.join(dir, 'main.clay'), `resource "command_exec" "c" {\n  command = "touch ran"\n  cwd     = "${cwd}"\n}\n`, 'utf8');
 
-  const failure = (...args: string[]) => refusalIn(dir, ...args);
-
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-command-exec-'));
     await clayOutput(dir, 'init');
@@ -23,7 +21,7 @@ describe('a command_exec cwd', () => {
   it('is refused by plan when empty, where it is written', async () => {
     await write('');
 
-    const stderr = await failure('plan');
+    const stderr = await refusalIn(dir, 'plan');
 
     expect(stderr).toContain('command_exec "cwd" must not be empty');
     expect(stderr).toContain('line 1, in resource "command_exec" "c"');
@@ -32,7 +30,7 @@ describe('a command_exec cwd', () => {
   it('fails the apply before the command runs when it is not a directory', async () => {
     await write('nope');
 
-    const stderr = await failure('apply', '--yes');
+    const stderr = await refusalIn(dir, 'apply', '--yes');
 
     expect(stderr).toContain('command_exec.c: cwd "nope" is not a directory');
     await expect(fs.access(path.join(dir, 'ran'))).rejects.toMatchObject({ code: 'ENOENT' });

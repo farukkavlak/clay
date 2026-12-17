@@ -13,8 +13,6 @@ const BAD = Buffer.concat([Buffer.from('{\n"'), Buffer.from([0xfe]), Buffer.from
 describe('a file that is not UTF-8 text', () => {
   let dir: string;
 
-  const run = (...args: string[]) => runIn(dir, args);
-
   const spoil = (name: string) => fs.writeFile(path.join(dir, name), BAD);
 
   beforeEach(async () => {
@@ -41,7 +39,7 @@ describe('a file that is not UTF-8 text', () => {
     if (name.startsWith('m/')) await fs.appendFile(path.join(dir, 'main.clay'), 'module "m" {\n  source = "./m"\n}\n', 'utf8');
     await spoil(name);
 
-    const { code, stderr } = await run(...args);
+    const { code, stderr } = await runIn(dir, args);
 
     expect(code).toBe(1);
     expect(stderr).toContain(`${refused} is not UTF-8 text`);
@@ -52,17 +50,17 @@ describe('a file that is not UTF-8 text', () => {
     const [before, after] = JSON.stringify(lock).split('ann');
     await fs.writeFile(path.join(dir, 'clay.state.json.lock'), Buffer.concat([Buffer.from(before), Buffer.from([0xfe]), Buffer.from(after)]));
 
-    const { code, stderr } = await run('plan');
+    const { code, stderr } = await runIn(dir, ['plan']);
 
     expect(code).toBe(1);
     expect(stderr).toContain(`State is locked by a run that left no word of who it is. If that run is gone, remove ${path.join(await fs.realpath(dir), 'clay.state.json.lock')}`);
   });
 
   it('is refused where it is the journal of a stopped run, read beside the state', async () => {
-    await run('apply', '--yes');
+    await runIn(dir, ['apply', '--yes']);
     await spoil('clay.state.json.journal');
 
-    const { code, stderr } = await run('plan');
+    const { code, stderr } = await runIn(dir, ['plan']);
 
     expect(code).toBe(1);
     expect(stderr).toContain('clay.state.json.journal line 2 is not UTF-8 text');

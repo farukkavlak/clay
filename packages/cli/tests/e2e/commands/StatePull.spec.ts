@@ -17,8 +17,6 @@ describe('clay state pull', () => {
 
   const configure = (config: string) => fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
 
-  const run = (...args: string[]) => runIn(dir, args);
-
   beforeEach(async () => {
     // Real, as the CLI names it: the temp directory is a link on macOS.
     dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'clay-state-pull-')));
@@ -30,10 +28,10 @@ describe('clay state pull', () => {
 
   it('prints the state an apply wrote, as the state file holds it', async () => {
     await configure(THREE);
-    const applied = await run('apply', '-y');
+    const applied = await runIn(dir, ['apply', '-y']);
     expect(applied.code).toBe(0);
 
-    const pulled = await run('state', 'pull');
+    const pulled = await runIn(dir, ['state', 'pull']);
 
     expect(pulled.code).toBe(0);
     expect(pulled.stdout).toBe(`${await fs.readFile(path.join(dir, 'clay.state.json'), 'utf8')}\n`);
@@ -43,11 +41,11 @@ describe('clay state pull', () => {
   // A `cat` of the file would miss them.
   it('prints what the journal holds beside the state file', async () => {
     await configure(KILLED);
-    await expect(run('apply', '-y')).rejects.toMatchObject({ signal: 'SIGKILL' });
+    await expect(runIn(dir, ['apply', '-y'])).rejects.toMatchObject({ signal: 'SIGKILL' });
     const file = JSON.parse(await fs.readFile(path.join(dir, 'clay.state.json'), 'utf8')) as { resources: object };
     expect(Object.keys(file.resources)).toEqual([]);
 
-    const pulled = await run('state', 'pull');
+    const pulled = await runIn(dir, ['state', 'pull']);
 
     expect(pulled.code).toBe(0);
     expect(Object.keys(parseState(pulled.stdout, 'pulled').resources)).toEqual(['null_resource.a[0]', 'null_resource.a[1]', 'null_resource.a[2]']);
@@ -55,7 +53,7 @@ describe('clay state pull', () => {
 
   // A script can tell no state yet from a failure.
   it('prints nothing and exits 0 when there is no state, and says so on stderr', async () => {
-    const pulled = await run('state', 'pull');
+    const pulled = await runIn(dir, ['state', 'pull']);
 
     expect(pulled).toEqual({ code: 0, stdout: '', stderr: `No state found at ${path.join(dir, 'clay.state.json')}\n` });
   });
@@ -63,7 +61,7 @@ describe('clay state pull', () => {
   it('exits 1 with nothing on stdout when the state cannot be read', async () => {
     await fs.writeFile(path.join(dir, 'clay.state.json'), '{', 'utf8');
 
-    const pulled = await run('state', 'pull');
+    const pulled = await runIn(dir, ['state', 'pull']);
 
     expect(pulled.code).toBe(1);
     expect(pulled.stdout).toBe('');
@@ -76,7 +74,7 @@ describe('clay state pull', () => {
     const resource = { resourceType: 'null_resource', name: 'a', attributes: { content }, sensitive: [['content']] };
     await new LocalBackend(dir).write({ ...emptyState(), lineage: 'lineage', resources: { 'null_resource.a': resource } });
 
-    const pulled = await run('state', 'pull');
+    const pulled = await runIn(dir, ['state', 'pull']);
 
     expect(pulled.code).toBe(0);
     expect(pulled.stdout).toContain(String.raw`"content": "secret\u009b2J"`);

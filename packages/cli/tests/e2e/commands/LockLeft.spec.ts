@@ -12,8 +12,6 @@ describe('a command whose work is done but whose lock is not released', () => {
   let dir: string;
   let server: HttpStateServer;
 
-  const run = (...args: string[]) => runIn(dir, args);
-
   const failUnlock = () => server.override('UNLOCK /lock', { status: 500 });
   const lockId = () => (JSON.parse(server.lock!) as { id: string }).id;
   const lockLeft = () => `The lock could not be released: UNLOCK ${server.url}/lock answered 500. If it is still held, run clay force-unlock ${lockId()}`;
@@ -41,7 +39,7 @@ describe('a command whose work is done but whose lock is not released', () => {
   it('init says the state was made', async () => {
     failUnlock();
 
-    expectLockLeftAfter(await run('init'), 'Clay initialized successfully');
+    expectLockLeftAfter(await runIn(dir, ['init']), 'Clay initialized successfully');
     expect(resourcesOnServer()).toEqual([]);
   });
 
@@ -49,7 +47,7 @@ describe('a command whose work is done but whose lock is not released', () => {
     await clayOutput(dir, 'init');
     failUnlock();
 
-    expectLockLeftAfter(await run('plan', '--out', 'saved.json'), 'Plan: 1 to add, 0 to change, 0 to destroy.');
+    expectLockLeftAfter(await runIn(dir, ['plan', '--out', 'saved.json']), 'Plan: 1 to add, 0 to change, 0 to destroy.');
     await expect(fs.access(path.join(dir, 'saved.json'))).resolves.toBeUndefined();
   });
 
@@ -57,14 +55,14 @@ describe('a command whose work is done but whose lock is not released', () => {
     await clayOutput(dir, 'init');
     failUnlock();
 
-    expectLockLeftAfter(await run('plan', '--detailed-exitcode'), 'Plan: 1 to add, 0 to change, 0 to destroy.');
+    expectLockLeftAfter(await runIn(dir, ['plan', '--detailed-exitcode']), 'Plan: 1 to add, 0 to change, 0 to destroy.');
   });
 
   it('apply says what it applied', async () => {
     await clayOutput(dir, 'init');
     failUnlock();
 
-    expectLockLeftAfter(await run('apply', '--yes'), 'Apply complete! Resources: 1 added');
+    expectLockLeftAfter(await runIn(dir, ['apply', '--yes']), 'Apply complete! Resources: 1 added');
     expect(resourcesOnServer()).toEqual(['local_file.f']);
   });
 
@@ -73,7 +71,7 @@ describe('a command whose work is done but whose lock is not released', () => {
     await clayOutput(dir, 'plan', '--out', 'saved.json');
     failUnlock();
 
-    expectLockLeftAfter(await run('apply', 'saved.json'), 'Apply complete! Resources: 1 added');
+    expectLockLeftAfter(await runIn(dir, ['apply', 'saved.json']), 'Apply complete! Resources: 1 added');
     expect(resourcesOnServer()).toEqual(['local_file.f']);
   });
 
@@ -82,7 +80,7 @@ describe('a command whose work is done but whose lock is not released', () => {
     await clayOutput(dir, 'apply', '--yes');
     failUnlock();
 
-    expectLockLeftAfter(await run('state', 'mv', 'local_file.f', 'local_file.g'), 'Successfully moved resource.');
+    expectLockLeftAfter(await runIn(dir, ['state', 'mv', 'local_file.f', 'local_file.g']), 'Successfully moved resource.');
     expect(resourcesOnServer()).toEqual(['local_file.g']);
   });
 
@@ -91,7 +89,7 @@ describe('a command whose work is done but whose lock is not released', () => {
     await clayOutput(dir, 'apply', '--yes');
     failUnlock();
 
-    expectLockLeftAfter(await run('state', 'rm', 'local_file.f'), 'Successfully removed resource.');
+    expectLockLeftAfter(await runIn(dir, ['state', 'rm', 'local_file.f']), 'Successfully removed resource.');
     expect(resourcesOnServer()).toEqual([]);
   });
 
@@ -102,7 +100,7 @@ describe('a command whose work is done but whose lock is not released', () => {
     await clayOutput(dir, 'init');
     failUnlock();
 
-    const ran = await run('state', command, ...addresses);
+    const ran = await runIn(dir, ['state', command, ...addresses]);
 
     expect(ran.stderr.trim()).toBe(`${failure}\n\n${lockLeft()}`);
     expect(ran.code).toBe(1);

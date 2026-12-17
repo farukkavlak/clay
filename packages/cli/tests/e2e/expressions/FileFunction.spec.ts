@@ -16,8 +16,6 @@ describe('file()', () => {
     await fs.writeFile(path.join(dir, file), content, 'utf8');
   };
 
-  const stderrOf = (...args: string[]) => refusalIn(dir, ...args);
-
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-file-'));
   });
@@ -62,7 +60,7 @@ describe('file()', () => {
     await write('main.clay', 'output "ca" {\n  value = file("missing.pem")\n}\n');
     await clayOutput(dir, 'init');
 
-    const stderr = await stderrOf('plan');
+    const stderr = await refusalIn(dir, 'plan');
 
     expect(stderr).toContain('file cannot read "missing.pem": there is no such file');
     expect(stderr).toContain('on main.clay line 2, in output "ca"');

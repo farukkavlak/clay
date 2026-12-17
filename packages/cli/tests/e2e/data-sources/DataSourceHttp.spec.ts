@@ -18,8 +18,6 @@ describe('an http data source, from the package that comes with Clay', () => {
       `${USE}data "http" "greeting" {\n  url = "${url}"\n${settings}}\noutput "body" {\n  value = data.http.greeting.response_body\n}\noutput "status" {\n  value = data.http.greeting.status_code\n}\n`
     );
 
-  const refusal = (...args: string[]) => refusalIn(dir, ...args);
-
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-data-http-'));
     server = await AnsweringServer.start();
@@ -67,7 +65,7 @@ describe('an http data source, from the package that comes with Clay', () => {
     await configured('var.token');
     await clayOutput(dir, 'init');
 
-    const refused = await refusal('plan');
+    const refused = await refusalIn(dir, 'plan');
     await configured('"hi"');
     const shown = await clayOutput(dir, 'plan');
 
@@ -92,7 +90,7 @@ describe('an http data source, from the package that comes with Clay', () => {
     await configure(`${server.url}/missing`);
     await clayOutput(dir, 'init');
 
-    const refused = await refusal('plan');
+    const refused = await refusalIn(dir, 'plan');
 
     expect(refused).toContain(`Planning failed: GET ${server.url}/missing answered 404\n\n  on main.clay line 4, in data "http" "greeting":`);
   });
@@ -102,10 +100,10 @@ describe('an http data source, from the package that comes with Clay', () => {
     await configure(`${server.url}/missing`, '  request_headers = { authorization = var.token }\n');
     await fs.appendFile(path.join(dir, 'main.clay'), TOKEN);
     await clayOutput(dir, 'init');
-    const shown = await refusal('plan');
+    const shown = await refusalIn(dir, 'plan');
     await configure('${var.token}');
     await fs.appendFile(path.join(dir, 'main.clay'), TOKEN.replace('s3cr3t', `${server.url}/missing`));
-    const hidden = await refusal('plan');
+    const hidden = await refusalIn(dir, 'plan');
 
     expect(shown).toContain(`Planning failed: GET ${server.url}/missing answered 404`);
     expect(hidden).toContain('http failed to read; a value given to it is sensitive, so the reason is not shown');
@@ -140,9 +138,9 @@ describe('an http data source, from the package that comes with Clay', () => {
     };
     await configured('"hi"');
     await clayOutput(dir, 'init');
-    const shown = await refusal('plan');
+    const shown = await refusalIn(dir, 'plan');
     await configured('var.token');
-    const shorter = await refusal('plan');
+    const shorter = await refusalIn(dir, 'plan');
 
     expect(shown).toContain(`GET ${server.url}/greeting was redirected, and ${server.url}/login/czNjcjN0 answered 404`);
     expect(shorter).toContain(`GET ${server.url}/greeting was redirected, and the address it led to answered 404`);
@@ -160,7 +158,7 @@ describe('an http data source, from the package that comes with Clay', () => {
 
       const applied = await clayOutput(dir, 'apply', '--yes');
       await configure(`${secure.url}/greeting`, settings('server.key'));
-      const refused = await refusal('validate');
+      const refused = await refusalIn(dir, 'validate');
 
       expect(applied).toContain('body = "hello"');
       expect(refused).toContain('http "client_key_pem" is not the key of the first certificate in http "client_certificate_pem"');

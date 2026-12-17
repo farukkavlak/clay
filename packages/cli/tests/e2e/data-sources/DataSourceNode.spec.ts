@@ -44,8 +44,6 @@ describe('a data source in the graph', () => {
 
   const apply = async (config: string) => run(await newOrchestrator().plan(config), config);
 
-  const clayIn = (...args: string[]) => clayOutput(dir, ...args);
-
   const writes = (content: string) => `
     resource "local_file" "a" {
       path    = "${file}"
@@ -221,8 +219,8 @@ describe('a data source in the graph', () => {
   it('says in the plan and in the apply that it reads during apply', async () => {
     await fs.writeFile(path.join(dir, 'main.clay'), writesAndReads('new'), 'utf8');
 
-    const planned = await clayIn('plan');
-    const applied = await clayIn('apply', '--yes');
+    const planned = await clayOutput(dir, 'plan');
+    const applied = await clayOutput(dir, 'apply', '--yes');
 
     expect(planned).toContain(
       [
@@ -385,8 +383,8 @@ describe('a data source in the graph', () => {
     it('names the instance in the plan and in the apply', async () => {
       await fs.writeFile(path.join(dir, 'main.clay'), counted(2), 'utf8');
 
-      const planned = await clayIn('plan');
-      const applied = await clayIn('apply', '--yes');
+      const planned = await clayOutput(dir, 'plan');
+      const applied = await clayOutput(dir, 'apply', '--yes');
 
       expect(planned).toContain('  <= module.site[0].data.local_file.read will be read during apply\n  <= module.site[1].data.local_file.read will be read during apply\n');
       expect(applied.match(/^ {2}<= .* read$/gm)).toEqual(['  <= module.site[0].data.local_file.read read', '  <= module.site[1].data.local_file.read read']);

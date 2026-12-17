@@ -18,10 +18,8 @@ describe('clay destroy', () => {
       () => false
     );
 
-  const run = (...args: string[]) => runIn(dir, args);
-
   const ok = async (...args: string[]) => {
-    const ran = await run(...args);
+    const ran = await runIn(dir, args);
     expect(ran.stderr).toBe('');
     expect(ran.code).toBe(0);
     return ran.stdout;
@@ -75,7 +73,7 @@ output "b" { value = local_file.b.path }
     await configure(chain());
     await ok('apply', '-y');
     await configure(chain() + broken);
-    const planned = await run('plan');
+    const planned = await runIn(dir, ['plan']);
     expect(planned.code).toBe(1);
 
     await ok('destroy', '-y');
@@ -115,7 +113,7 @@ output "b" { value = local_file.b.path }
     await configure(chain() + kept);
     await ok('apply', '-y');
 
-    const refused = await run('destroy', '-y');
+    const refused = await runIn(dir, ['destroy', '-y']);
 
     expect(refused.code).toBe(1);
     expect(refused.stderr).toContain('Destroy failed: local_file.kept cannot be deleted: it was applied with prevent_destroy = true');

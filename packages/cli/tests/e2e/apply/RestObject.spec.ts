@@ -24,8 +24,6 @@ describe('a rest_object, from the package that comes with Clay', () => {
 
   const importing = (id: string) => configure(`provider "http" {\n  url = "${server.url}"\n}\n${THING}import {\n  to = rest_object.thing\n  id = "${id}"\n}\n`);
 
-  const refusal = (...args: string[]) => refusalIn(dir, ...args);
-
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-rest-object-'));
     server = await AnsweringServer.start();
@@ -95,7 +93,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
     await clayOutput(dir, 'apply', '--yes');
     server.answers('/things/7', { body: Buffer.concat([Buffer.from('{"id":7,"name":"'), Buffer.from([0xff]), Buffer.from('","size":3}')]) }, 'GET');
 
-    expect(await refusal('plan')).toContain(`GET ${server.url}/things/7 answered a body that is not UTF-8, which JSON must be`);
+    expect(await refusalIn(dir, 'plan')).toContain(`GET ${server.url}/things/7 answered a body that is not UTF-8, which JSON must be`);
   });
 
   it('sends new data in a PATCH where update_method says so', async () => {
@@ -160,7 +158,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
     await clayOutput(dir, 'init');
     server.answers('/things/7', { status: 500, body: 'down' }, 'GET');
 
-    const refused = await refusal('apply', '--yes');
+    const refused = await refusalIn(dir, 'apply', '--yes');
     server.answers('/things/7', { body: '{"id":7,"name":"a","size":3}' }, 'GET');
     server.answers('/things', { status: 201, body: '{"id":8}' }, 'POST');
     server.answers('/things/8', { body: '{"id":8,"name":"a","size":3}' }, 'GET');
@@ -224,7 +222,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
       await importing('9');
       await clayOutput(dir, 'init');
 
-      const refused = await refusal('plan');
+      const refused = await refusalIn(dir, 'plan');
 
       expect(refused).toContain('import to rest_object.thing found no rest_object with the id "9"');
       expect(refused).toContain('on main.clay line 14, in import to rest_object.thing:');
@@ -236,7 +234,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
       );
       await clayOutput(dir, 'init');
 
-      const refused = await refusal('plan');
+      const refused = await refusalIn(dir, 'plan');
 
       expect(refused).toContain('rest_object cannot import the id "7", as its block gives the id "ann"; the next plan would delete the object and make another');
       expect(server.asked.filter(({ method }) => method !== 'GET')).toEqual([]);
@@ -247,7 +245,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
     await configure(`provider "http" {\n  url = "${server.url}/v1"\n}\n${THING.replace('"/things"', '"/../admin"')}`);
     await clayOutput(dir, 'init');
 
-    const refused = await refusal('plan');
+    const refused = await refusalIn(dir, 'plan');
 
     expect(refused).toContain('rest_object "path" is "/../admin"; it takes a path such as "/things"');
     expect(refused).toContain('on main.clay line 7, in resource "rest_object" "thing":');
@@ -258,7 +256,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
     await configure(`provider "http" {\n  url = "ftp://x"\n}\n${THING}`);
     await clayOutput(dir, 'init');
 
-    const refused = await refusal(command);
+    const refused = await refusalIn(dir, command);
 
     expect(refused).toContain('provider "http" "url" is "ftp://x"; it takes an http or https address');
     expect(refused).toContain('on main.clay line 4, in provider "http":');
@@ -268,7 +266,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
     await configure(`provider "http" {\n  url       = "${server.url}"\n  retry_max = -1\n}\n${THING}`);
     await clayOutput(dir, 'init');
 
-    const refused = await refusal('validate');
+    const refused = await refusalIn(dir, 'validate');
 
     expect(refused).toContain('provider "http" "retry_max" is -1; it takes 0 to 100 tries');
     expect(refused).toContain('on main.clay line 4, in provider "http":');
@@ -319,7 +317,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
     await configure(`${secret}provider "http" {\n  url       = "${server.url}"\n${settings}}\n${thing}`);
     await clayOutput(dir, 'init');
 
-    const refused = await refusal('apply', '--yes');
+    const refused = await refusalIn(dir, 'apply', '--yes');
 
     expect(refused).toMatch(new RegExp(`POST ${server.url}/things answered 422$`, 'm'));
     expect(refused).not.toContain('got');
@@ -331,7 +329,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
     await configure(`${secret}provider "http" {\n  url = "${server.url}"\n}\n${secretThing('ann').replace('"/things"', '"/filenames"')}`);
     await clayOutput(dir, 'init');
 
-    expect(await refusal('apply', '--yes')).toContain(`POST ${server.url}/filenames answered 422`);
+    expect(await refusalIn(dir, 'apply', '--yes')).toContain(`POST ${server.url}/filenames answered 422`);
   });
 
   it('prints no sensitive id it is given where a request fails', async () => {
@@ -352,7 +350,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
     await configure(`${secret}provider "http" {\n  url = "${server.url}"\n}\n${THING.replace('"/things"', 'var.where')}`);
     await clayOutput(dir, 'init');
 
-    const refused = await refusal('apply', '--yes');
+    const refused = await refusalIn(dir, 'apply', '--yes');
 
     expect(refused).toContain('rest_object failed to create; a value given to it is sensitive, so the reason is not shown');
     expect(refused).not.toContain('s3cret');
@@ -365,7 +363,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
     );
     await clayOutput(dir, 'init');
 
-    expect(await refusal('apply', '--yes')).toContain(`POST ${server.url}/token answered 401: invalid_client`);
+    expect(await refusalIn(dir, 'apply', '--yes')).toContain(`POST ${server.url}/token answered 401: invalid_client`);
   });
 
   it('prints no sensitive part of data the server gives back in its answer', async () => {
@@ -380,7 +378,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
     await configure(`${block}${secretThing('b')}`);
     const planned = await clayOutput(dir, 'plan');
     await configure(`${block}${secretThing('a')}output "answer" {\n  value = rest_object.thing.response\n}\n`);
-    const refused = await refusal('plan');
+    const refused = await refusalIn(dir, 'plan');
 
     expect(held).toContain('response = (sensitive value)');
     expect(planned).toContain('response: (sensitive value) -> (sensitive value)');
@@ -419,7 +417,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
     await configure(`provider "http" {\n  url      = "${server.url}"\n  password = "pw"\n}\n${THING}`);
     await clayOutput(dir, 'init');
 
-    const refused = await refusal('validate');
+    const refused = await refusalIn(dir, 'validate');
 
     expect(refused).toContain('provider "http" "password" is set and "username" is not; basic auth sends a password only with a username');
     expect(refused).toContain('on main.clay line 4, in provider "http":');
@@ -429,7 +427,7 @@ describe('a rest_object, from the package that comes with Clay', () => {
     await configure(THING);
     await clayOutput(dir, 'init');
 
-    const refused = await refusal('apply', '--yes');
+    const refused = await refusalIn(dir, 'apply', '--yes');
 
     expect(refused).toContain('rest_object needs the address of its API: set "url" in a provider "http" block');
     expect(server.asked).toEqual([]);

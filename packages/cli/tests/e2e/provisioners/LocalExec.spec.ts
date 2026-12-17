@@ -20,13 +20,10 @@ const readerReplaced = (suffix: string) =>
 describe('a local-exec provisioner', () => {
   let dir: string;
 
-  const clayIn = (...args: string[]) => clayOutput(dir, ...args);
   const file = (name: string) => path.join(dir, name);
   const read = (name: string) => fs.readFile(file(name), 'utf8');
   const write = (config: string) => fs.writeFile(file('main.clay'), config, 'utf8');
   const stateOf = async () => JSON.parse(await read('clay.state.json')) as State;
-
-  const failure = (...args: string[]) => failureIn(dir, ...args);
 
   /** A file whose content is `content`, and a provisioner on it that appends a line to log.txt. */
   const logged = (name: string, content: string) =>
@@ -34,7 +31,7 @@ describe('a local-exec provisioner', () => {
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-local-exec-'));
-    await clayIn('init');
+    await clayOutput(dir, 'init');
   });
 
   afterEach(async () => {
@@ -47,7 +44,7 @@ describe('a local-exec provisioner', () => {
         'resource "null_resource" "n" {\n  provisioner "local-exec" {\n    command = "cat ${local_file.a.path} > copy.txt"\n  }\n}\n'
     );
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     const state = await stateOf();
     expect(await read('copy.txt')).toBe('hello');
@@ -56,10 +53,10 @@ describe('a local-exec provisioner', () => {
 
   it('does not run on an update', async () => {
     await logged('a.txt', 'one');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await logged('a.txt', 'two');
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await read('a.txt')).toBe('two');
     expect(await read('log.txt')).toBe('made\n');
@@ -67,30 +64,30 @@ describe('a local-exec provisioner', () => {
 
   it('runs again on a replace', async () => {
     await logged('a.txt', 'one');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await logged('b.txt', 'one');
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await read('log.txt')).toBe('made\nmade\n');
   });
 
   it('runs again on a replace that makes the new object first', async () => {
     await write(createsFirst('a.txt'));
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await write(createsFirst('b.txt'));
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await read('log.txt')).toBe('made\nmade\n');
   });
 
   it('runs again on a replace whose old object is destroyed before its turn', async () => {
     await write(readerReplaced('1'));
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await write(readerReplaced('2'));
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await read('log.txt')).toBe('made\nmade\n');
   });
@@ -101,7 +98,7 @@ describe('a local-exec provisioner', () => {
         'resource "null_resource" "n" {\n  provisioner "local-exec" {\n    command = command_exec.e.stdout\n  }\n}\n'
     );
 
-    const { stderr } = await failure('apply', '--yes');
+    const { stderr } = await failureIn(dir, 'apply', '--yes');
 
     const state = await stateOf();
     expect(stderr).toContain('null_resource.n: local-exec "command" must not be empty');
@@ -143,7 +140,7 @@ describe('a local-exec provisioner', () => {
     const declared = 'variable "m" {\n  default = { a = "x" }\n}\n' + 'resource "local_file" "a" {\n  path    = "a.txt"\n  content = ""\n}\n';
     await write(`${declared}resource "null_resource" "n" {\n${body}}\n`);
 
-    const { stderr } = await failure('plan');
+    const { stderr } = await failureIn(dir, 'plan');
 
     expect(stderr).toContain(message);
     expect(stderr).toContain(`${line}, in resource "null_resource" "n"`);
@@ -153,7 +150,7 @@ describe('a local-exec provisioner', () => {
   it('runs once for each instance, reading its own count.index', async () => {
     await write('resource "null_resource" "n" {\n  count = 2\n  provisioner "local-exec" {\n    command = "echo ${count.index} > ${count.index}.txt"\n  }\n}\n');
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect([await read('0.txt'), await read('1.txt')]).toEqual(['0\n', '1\n']);
   });
@@ -161,7 +158,7 @@ describe('a local-exec provisioner', () => {
   it('runs each in the order written, stops at one that fails, and leaves the object tainted', async () => {
     await write(`resource "null_resource" "n" {\n${step('echo 1 >> log.txt')}${step('exit 3')}${step('echo 3 >> log.txt')}}\n`);
 
-    const { stderr, code } = await failure('apply', '--yes');
+    const { stderr, code } = await failureIn(dir, 'apply', '--yes');
 
     const state = await stateOf();
     expect(code).toBe(1);
@@ -177,7 +174,7 @@ describe('a local-exec provisioner', () => {
         'resource "local_file" "after" {\n  path    = "after.txt"\n  content = null_resource.n.id\n}\n'
     );
 
-    const stdout = await clayIn('apply', '--yes');
+    const stdout = await clayOutput(dir, 'apply', '--yes');
 
     const state = await stateOf();
     expect(stdout).toContain('  null_resource.n (local-exec): local-exec failed: the command exited with 3, and the apply goes on as on_failure = continue says\n');
@@ -189,7 +186,7 @@ describe('a local-exec provisioner', () => {
   it('stops at one that fails with on_failure = fail, as it does without it', async () => {
     await write('resource "null_resource" "n" {\n  provisioner "local-exec" {\n    command    = "exit 3"\n    on_failure = fail\n  }\n' + `${step('echo 2 >> log.txt')}}\n`);
 
-    const { stderr } = await failure('apply', '--yes');
+    const { stderr } = await failureIn(dir, 'apply', '--yes');
 
     const state = await stateOf();
     expect(stderr).toContain('null_resource.n: local-exec failed: the command exited with 3');
@@ -203,7 +200,7 @@ describe('a local-exec provisioner', () => {
         'resource "null_resource" "n" {\n  provisioner "local-exec" {\n    command    = "false ${var.token}"\n    on_failure = continue\n  }\n}\n'
     );
 
-    const stdout = await clayIn('apply', '--yes');
+    const stdout = await clayOutput(dir, 'apply', '--yes');
 
     expect(stdout).toContain('  null_resource.n (local-exec): local-exec failed: the command exited with 1, and the apply goes on as on_failure = continue says\n');
     expect(stdout).not.toContain('s3cr3t-token');
@@ -215,7 +212,7 @@ describe('a local-exec provisioner', () => {
         'resource "null_resource" "n" {\n  provisioner "local-exec" {\n    command    = command_exec.e.stdout\n    on_failure = continue\n  }\n}\n'
     );
 
-    const { stderr } = await failure('apply', '--yes');
+    const { stderr } = await failureIn(dir, 'apply', '--yes');
 
     const state = await stateOf();
     expect(stderr).toContain('null_resource.n: local-exec "command" must not be empty');
@@ -228,7 +225,7 @@ describe('a local-exec provisioner', () => {
       'resource "null_resource" "n" {\n  provisioner "local-exec" {\n    command     = "echo $GREETING x$LEFT. > greeting.txt"\n    working_dir = "sub"\n    environment = { GREETING = "hi", LEFT = null }\n  }\n}\n'
     );
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await read('sub/greeting.txt')).toBe('hi x.\n');
   });
@@ -236,7 +233,7 @@ describe('a local-exec provisioner', () => {
   it('fails, leaving the object tainted, when working_dir is not a directory', async () => {
     await write('resource "null_resource" "n" {\n  provisioner "local-exec" {\n    command     = "echo ran"\n    working_dir = "nope"\n  }\n}\n');
 
-    const { stdout, stderr } = await failure('apply', '--yes');
+    const { stdout, stderr } = await failureIn(dir, 'apply', '--yes');
 
     const state = await stateOf();
     expect(stderr).toContain('null_resource.n: local-exec failed: working_dir "nope" is not a directory');
@@ -246,11 +243,11 @@ describe('a local-exec provisioner', () => {
 
   it('is run again by the next apply, which replaces the tainted object and leaves the new one whole', async () => {
     await write('resource "null_resource" "n" {\n  provisioner "local-exec" {\n    command = "test -f ready || exit 3"\n  }\n}\n');
-    await failure('apply', '--yes');
+    await failureIn(dir, 'apply', '--yes');
     const before = await stateOf();
     await fs.writeFile(file('ready'), '', 'utf8');
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     const after = await stateOf();
     expect(after.resources['null_resource.n'].tainted).toBeUndefined();
@@ -263,7 +260,7 @@ describe('a local-exec provisioner', () => {
         'resource "null_resource" "n" {\n  provisioner "local-exec" {\n    command = "false ${var.token}"\n  }\n}\n'
     );
 
-    const { stderr } = await failure('apply', '--yes');
+    const { stderr } = await failureIn(dir, 'apply', '--yes');
 
     expect(stderr).toContain('local-exec failed: the command exited with 1');
     expect(stderr).not.toContain('s3cr3t-token');
@@ -272,7 +269,7 @@ describe('a local-exec provisioner', () => {
   it('prints the command and each line it prints, on stdout and stderr, with the object and the provisioner, before the object is shown created', async () => {
     await write(`resource "null_resource" "n" {\n${step('echo one; echo two >&2')}}\n`);
 
-    const stdout = await clayIn('apply', '--yes');
+    const stdout = await clayOutput(dir, 'apply', '--yes');
 
     const lines = ['Executing: "echo one; echo two >&2"', 'one', 'two'].map((line) => stdout.indexOf(`  null_resource.n (local-exec): ${line}\n`));
     expect(lines.every((at) => at >= 0)).toBe(true);
@@ -283,7 +280,7 @@ describe('a local-exec provisioner', () => {
   it('prints what it printed before it failed', async () => {
     await write(`resource "null_resource" "n" {\n${step('echo before; exit 3')}}\n`);
 
-    const { stdout } = await failure('apply', '--yes');
+    const { stdout } = await failureIn(dir, 'apply', '--yes');
 
     expect(stdout).toContain('  null_resource.n (local-exec): before\n');
   });
@@ -291,7 +288,7 @@ describe('a local-exec provisioner', () => {
   it('does not print the command when it is quiet, and still prints what it prints', async () => {
     await write('resource "null_resource" "n" {\n  provisioner "local-exec" {\n    command = "echo one"\n    quiet   = true\n  }\n}\n');
 
-    const stdout = await clayIn('apply', '--yes');
+    const stdout = await clayOutput(dir, 'apply', '--yes');
 
     expect(stdout).toContain('  null_resource.n (local-exec): one\n');
     expect(stdout).not.toContain('Executing');
@@ -300,7 +297,7 @@ describe('a local-exec provisioner', () => {
   it('prints a control character it prints as a character of its own', async () => {
     await write(`resource "null_resource" "n" {\n${step(String.raw`printf 'a\\033[31mb'`)}}\n`);
 
-    const stdout = await clayIn('apply', '--yes');
+    const stdout = await clayOutput(dir, 'apply', '--yes');
 
     expect(stdout).toContain('  null_resource.n (local-exec): a\u241B[31mb\n');
   });
@@ -308,7 +305,7 @@ describe('a local-exec provisioner', () => {
   it('prints none of what it prints, and says so once, when a value given to it is sensitive', async () => {
     await write('variable "token" {\n  default   = "s3cr3t-token"\n  sensitive = true\n}\n' + `resource "null_resource" "n" {\n${step('echo ${var.token}; echo two')}}\n`);
 
-    const stdout = await clayIn('apply', '--yes');
+    const stdout = await clayOutput(dir, 'apply', '--yes');
 
     const said = '  null_resource.n (local-exec): a value given to it is sensitive, so what it prints is not shown\n';
     expect(stdout.split(said)).toHaveLength(2);
@@ -319,7 +316,7 @@ describe('a local-exec provisioner', () => {
   it('reads the object it runs on through self, each instance its own, computed values and all', async () => {
     await write('resource "local_file" "f" {\n  count   = 2\n  path    = "f${count.index}.txt"\n  content = "x"\n' + step('echo ${self.id} > ${self.path}.id') + '}\n');
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     const { resources } = await stateOf();
     expect(await read('f0.txt.id')).toBe(`${String(resources['local_file.f[0]'].attributes.id)}\n`);
@@ -328,29 +325,29 @@ describe('a local-exec provisioner', () => {
 
   it('reads the new object through self when a plan replaces one, not the one it replaces', async () => {
     await write('resource "local_file" "f" {\n  path    = "a.txt"\n  content = "x"\n}\n');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await write('resource "local_file" "f" {\n  path    = "b.txt"\n  content = "x"\n' + step('${self.path == "a.txt" ? "" : "echo ok > ok.txt"}') + '}\n');
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await read('ok.txt')).toBe('ok\n');
   });
 
   it('is not checked by a plan that makes no object for it to run on', async () => {
     await write('resource "local_file" "f" {\n  path    = "a.txt"\n  content = "x"\n}\n');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await write('resource "local_file" "f" {\n  path    = "a.txt"\n  content = "x"\n' + step('${self.path == "a.txt" ? "" : "echo ok"}') + '}\n');
 
-    const output = await clayIn('plan');
+    const output = await clayOutput(dir, 'plan');
 
     expect(output).toContain('No changes');
   });
 
   it('reads the object through self in an apply of a saved plan', async () => {
     await write('resource "null_resource" "n" {\n' + step('echo ${self.id} > id.txt') + '}\n');
-    await clayIn('plan', '--out', 'saved.plan');
+    await clayOutput(dir, 'plan', '--out', 'saved.plan');
 
-    await clayIn('apply', 'saved.plan');
+    await clayOutput(dir, 'apply', 'saved.plan');
 
     const { resources } = await stateOf();
     expect(await read('id.txt')).toBe(`${String(resources['null_resource.n'].attributes.id)}\n`);
@@ -359,7 +356,7 @@ describe('a local-exec provisioner', () => {
   it('reads the whole object through self', async () => {
     await write('resource "null_resource" "n" {\n  triggers = { a = "made" }\n' + step('echo ${self.triggers["a"]} > a.txt') + '}\n');
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await read('a.txt')).toBe('made\n');
   });
@@ -367,7 +364,7 @@ describe('a local-exec provisioner', () => {
   it('points at the name of an argument local-exec does not take', async () => {
     await write('resource "null_resource" "n" {\n  provisioner "local-exec" {\n    shell = "sh"\n  }\n}\n');
 
-    const { stderr } = await failure('validate');
+    const { stderr } = await failureIn(dir, 'validate');
 
     expect(stderr).toContain('\n  3:     shell = "sh"\n         ^');
   });
@@ -375,7 +372,7 @@ describe('a local-exec provisioner', () => {
   it('refuses an attribute self does not have in a block that makes no instance', async () => {
     await write('resource "null_resource" "n" {\n  count = 0\n' + step('echo ${self.nope}') + '}\n');
 
-    const { stderr } = await failure('validate');
+    const { stderr } = await failureIn(dir, 'validate');
 
     expect(stderr).toContain('null_resource has no attribute "nope"');
     expect(stderr).toContain('line 4, in resource "null_resource" "n"');
@@ -389,7 +386,7 @@ describe('a local-exec provisioner', () => {
         '}\n'
     );
 
-    const { stderr } = await failure('apply', '--yes');
+    const { stderr } = await failureIn(dir, 'apply', '--yes');
 
     expect(stderr).toContain('local-exec failed: the command exited with 1');
     expect(stderr).not.toContain('s3cr3t-token');
@@ -404,7 +401,7 @@ describe('a local-exec provisioner', () => {
   ])('refuses self outside a provisioner, in %s', async (_, config, place) => {
     await write(config);
 
-    const { stderr } = await failure('validate');
+    const { stderr } = await failureIn(dir, 'validate');
 
     expect(stderr).toContain('self is only known inside a provisioner, as the object it runs on');
     expect(stderr).toContain(place);
@@ -440,7 +437,7 @@ describe('a local-exec provisioner', () => {
   ])('is refused by validate for %s, where it is written', async (_, body, message, line, source) => {
     await write(`resource "null_resource" "n" {\n${body}}\n`);
 
-    const { stderr } = await failure('validate');
+    const { stderr } = await failureIn(dir, 'validate');
 
     expect(stderr).toContain(message);
     expect(stderr).toContain(`${line}, in resource "null_resource" "n"`);

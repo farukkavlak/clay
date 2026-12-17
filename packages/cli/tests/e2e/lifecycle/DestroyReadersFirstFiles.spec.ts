@@ -7,10 +7,6 @@ import { clayOutput, failureIn } from '../helpers';
 describe('replacing a file and the file that reads it', () => {
   let dir: string;
 
-  const clayIn = (...args: string[]) => clayOutput(dir, ...args);
-
-  const failedIn = (...args: string[]) => failureIn(dir, ...args);
-
   const file = (name: string) => path.join(dir, name);
 
   const written = (a: string, b: string) =>
@@ -22,9 +18,9 @@ describe('replacing a file and the file that reads it', () => {
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-readers-files-'));
-    await clayIn('init');
+    await clayOutput(dir, 'init');
     await written('a1.txt', 'b1.txt');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
   });
 
   afterEach(async () => {
@@ -34,7 +30,7 @@ describe('replacing a file and the file that reads it', () => {
   it('reports each replace once, and counts each destroy once', async () => {
     await written('a2.txt', 'b2.txt');
 
-    const applied = await clayIn('apply', '--yes');
+    const applied = await clayOutput(dir, 'apply', '--yes');
 
     expect(applied).toContain('  - local_file.b destroyed, to be made again\n  -+ local_file.a replaced\n  -+ local_file.b replaced\n');
     expect(applied).toContain('Apply complete! Resources: 2 added, 0 changed, 2 destroyed.');
@@ -46,7 +42,7 @@ describe('replacing a file and the file that reads it', () => {
   it('names a file it destroyed first when the replace it waited for fails', async () => {
     await written('main.clay/a2.txt', 'b2.txt');
 
-    const { code, stdout, stderr } = await failedIn('apply', '--yes');
+    const { code, stdout, stderr } = await failureIn(dir, 'apply', '--yes');
 
     expect(code).toBe(1);
     expect(stdout).toContain('  - local_file.b destroyed, to be made again\n  - local_file.a destroyed, to be made again\n');

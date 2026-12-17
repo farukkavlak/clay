@@ -35,8 +35,6 @@ async function answeredIn(dir: string, answer: string, ...args: string[]): Promi
 describe('a workspace selected in .clay/workspace', () => {
   let dir: string;
 
-  const refusal = (...args: string[]) => failureIn(dir, ...args);
-
   const answered = (answer: string, ...args: string[]) => answeredIn(dir, answer, ...args);
 
   const select = async (content: string) => {
@@ -105,7 +103,7 @@ describe('a workspace selected in .clay/workspace', () => {
   it('is refused where it has no state, and nothing is written', async () => {
     await select('dev\n');
 
-    const { code, stderr } = await refusal('apply', '--yes');
+    const { code, stderr } = await failureIn(dir, 'apply', '--yes');
 
     expect(code).toBe(1);
     expect(stderr).toContain('Workspace "dev" does not exist');
@@ -117,7 +115,7 @@ describe('a workspace selected in .clay/workspace', () => {
   it('is refused where the file names no valid workspace, naming the file', async () => {
     await select('../dev\n');
 
-    const { code, stderr } = await refusal('plan');
+    const { code, stderr } = await failureIn(dir, 'plan');
 
     expect(code).toBe(1);
     expect(stderr).toContain(`Workspace name "../dev" in ${path.join(dir, '.clay', 'workspace')} is not valid`);
@@ -177,7 +175,6 @@ describe('a workspace selected in .clay/workspace', () => {
 describe('clay workspace', () => {
   let dir: string;
 
-  const run = (...args: string[]) => runIn(dir, args);
   const read = (name: string) => fs.readFile(path.join(dir, name), 'utf8');
   const resourcesIn = async (name: string) => Object.keys((JSON.parse(await read(name)) as { resources: Record<string, unknown> }).resources);
   const devState = path.join('clay.workspaces', 'dev', 'clay.state.json');
@@ -192,34 +189,34 @@ describe('clay workspace', () => {
   });
 
   it('new makes a workspace with an empty state and selects it, so a run goes there', async () => {
-    expect(await run('workspace', 'new', 'dev')).toEqual({ code: 0, stdout: '✓ Created and selected workspace "dev"\n', stderr: '' });
+    expect(await runIn(dir, ['workspace', 'new', 'dev'])).toEqual({ code: 0, stdout: '✓ Created and selected workspace "dev"\n', stderr: '' });
     expect(await read(path.join('.clay', 'workspace'))).toBe('dev\n');
     expect(await resourcesIn(devState)).toEqual([]);
 
-    await run('apply', '--yes');
+    await runIn(dir, ['apply', '--yes']);
 
     expect(await resourcesIn(devState)).toEqual(['local_file.f']);
     await expect(fs.access(path.join(dir, 'clay.state.json'))).rejects.toThrow('ENOENT');
   });
 
   it('new refuses a workspace that exists, leaving its state and the selection as they were', async () => {
-    await run('workspace', 'new', 'dev');
-    await run('apply', '--yes');
-    await run('workspace', 'select', 'default');
+    await runIn(dir, ['workspace', 'new', 'dev']);
+    await runIn(dir, ['apply', '--yes']);
+    await runIn(dir, ['workspace', 'select', 'default']);
 
-    expect(await run('workspace', 'new', 'dev')).toEqual({ code: 1, stdout: '', stderr: 'Failed to make the workspace: Workspace "dev" exists already\n' });
+    expect(await runIn(dir, ['workspace', 'new', 'dev'])).toEqual({ code: 1, stdout: '', stderr: 'Failed to make the workspace: Workspace "dev" exists already\n' });
     expect(await resourcesIn(devState)).toEqual(['local_file.f']);
     expect(await read(path.join('.clay', 'workspace'))).toBe('default\n');
     await expect(fs.readdir(path.join(dir, 'clay.workspaces', 'dev'))).resolves.toEqual(['clay.state.json', 'clay.state.json.bak']);
   });
 
   it('new refuses the default workspace, which always exists', async () => {
-    expect(await run('workspace', 'new', 'default')).toMatchObject({ code: 1, stderr: 'Failed to make the workspace: Workspace "default" exists already\n' });
+    expect(await runIn(dir, ['workspace', 'new', 'default'])).toMatchObject({ code: 1, stderr: 'Failed to make the workspace: Workspace "default" exists already\n' });
     await expect(fs.readdir(dir)).resolves.toEqual(['main.clay']);
   });
 
   it('new refuses a name no workspace can have, before anything is made', async () => {
-    const { code, stderr } = await run('workspace', 'new', '../dev');
+    const { code, stderr } = await runIn(dir, ['workspace', 'new', '../dev']);
 
     expect(code).toBe(1);
     expect(stderr).toContain('Workspace name "../dev" in the command line is not valid');
@@ -230,10 +227,10 @@ describe('clay workspace', () => {
   it('new makes no folder the state a backend block places has not got', async () => {
     await fs.writeFile(path.join(dir, 'main.clay'), `clay {\n  backend "local" {\n    path = "kept/app.json"\n  }\n}\n${FILE}`, 'utf8');
     await fs.mkdir(path.join(dir, 'kept'));
-    await run('init');
+    await runIn(dir, ['init']);
     await fs.rm(path.join(dir, 'kept'), { recursive: true });
 
-    const { code, stderr } = await run('workspace', 'new', 'dev');
+    const { code, stderr } = await runIn(dir, ['workspace', 'new', 'dev']);
 
     expect(code).toBe(1);
     expect(stderr).toContain(`${path.join(dir, 'kept')} is not a directory`);
@@ -241,14 +238,14 @@ describe('clay workspace', () => {
   });
 
   it('new makes one of two workspaces made at once with one name', async () => {
-    const both = await Promise.all([run('workspace', 'new', 'dev'), run('workspace', 'new', 'dev')]);
+    const both = await Promise.all([runIn(dir, ['workspace', 'new', 'dev']), runIn(dir, ['workspace', 'new', 'dev'])]);
 
     expect(both.map(({ code }) => code).sort()).toEqual([0, 1]);
     expect(await resourcesIn(devState)).toEqual([]);
   });
 
   it('init moves every workspace to the backend the configuration names, and keeps the old states', async () => {
-    await run('apply', '--yes');
+    await runIn(dir, ['apply', '--yes']);
     for (const name of ['dev', 'pr-12']) {
       await fs.mkdir(path.join(dir, 'clay.workspaces', name), { recursive: true });
       await fs.copyFile(path.join(dir, 'clay.state.json'), path.join(dir, 'clay.workspaces', name, 'clay.state.json'));
@@ -260,40 +257,40 @@ describe('clay workspace', () => {
     const to = path.join('there', 'state.json');
     const movedLine = (state: string) => `✓ Moved ${state} in "clay.state.json" to "${to}"; the old one is left as it was\n`;
 
-    expect(await run('init', '--yes')).toEqual({
+    expect(await runIn(dir, ['init', '--yes'])).toEqual({
       code: 0,
       stdout: `Initializing Clay in this directory...\n${movedLine('the state of workspace "dev"')}${movedLine('the state of workspace "pr-12"')}${movedLine('the state')}\nClay initialized successfully! 🚀\n`,
       stderr: '',
     });
-    expect(await run('workspace', 'list')).toMatchObject({ code: 0, stdout: '  default\n  dev\n* pr-12\n' });
+    expect(await runIn(dir, ['workspace', 'list'])).toMatchObject({ code: 0, stdout: '  default\n  dev\n* pr-12\n' });
     for (const name of ['dev', 'pr-12']) expect(await resourcesIn(path.join('there', 'clay.workspaces', name, 'state.json'))).toEqual(['local_file.f']);
     expect(await resourcesIn(to)).toEqual(['local_file.f']);
     expect(await resourcesIn(devState)).toEqual(['local_file.f']);
-    expect(await run('plan')).toMatchObject({ code: 0, stdout: expect.stringContaining('No changes') });
+    expect(await runIn(dir, ['plan'])).toMatchObject({ code: 0, stdout: expect.stringContaining('No changes') });
   });
 
   it('init makes the default state where only named workspaces move, and takes them as they are when run again', async () => {
-    await run('workspace', 'new', 'dev');
+    await runIn(dir, ['workspace', 'new', 'dev']);
     await fs.mkdir(path.join(dir, 'there'));
     await fs.writeFile(path.join(dir, 'main.clay'), `clay {\n  backend "local" {\n    path = "there/state.json"\n  }\n}\n${FILE}`, 'utf8');
     const to = path.join('there', 'state.json');
 
-    expect(await run('init', '--yes')).toMatchObject({
+    expect(await runIn(dir, ['init', '--yes'])).toMatchObject({
       code: 0,
       stdout: `Initializing Clay in this directory...\n✓ Moved the state of workspace "dev" in "clay.state.json" to "${to}"; the old one is left as it was\n✓ Created an empty state\n\nClay initialized successfully! 🚀\n`,
     });
     expect(await resourcesIn(to)).toEqual([]);
     await fs.rm(path.join(dir, '.clay', 'backend.json'));
 
-    expect(await run('init')).toMatchObject({
+    expect(await runIn(dir, ['init'])).toMatchObject({
       code: 0,
       stdout: `Initializing Clay in this directory...\n✓ Took the state of workspace "dev" in "${to}", which is the same as in "clay.state.json"\n✓ Kept the state already here\n\nClay initialized successfully! 🚀\n`,
     });
   });
 
   it('init asks once about every workspace, and moves none on no', async () => {
-    await run('apply', '--yes');
-    await run('workspace', 'new', 'dev');
+    await runIn(dir, ['apply', '--yes']);
+    await runIn(dir, ['workspace', 'new', 'dev']);
     await fs.mkdir(path.join(dir, 'there'));
     await fs.writeFile(path.join(dir, 'main.clay'), `clay {\n  backend "local" {\n    path = "there/state.json"\n  }\n}\n${FILE}`, 'utf8');
 
@@ -309,7 +306,7 @@ describe('clay workspace', () => {
     ['SIGINT', 130],
     ['SIGTERM', 143],
   ])('init leaves nothing at the new place on %s at the question', async (signal, exitCode) => {
-    for (const name of ['dev', 'pr-12']) await run('workspace', 'new', name);
+    for (const name of ['dev', 'pr-12']) await runIn(dir, ['workspace', 'new', name]);
     await fs.mkdir(path.join(dir, 'there'));
     await fs.writeFile(path.join(dir, 'main.clay'), `clay {\n  backend "local" {\n    path = "there/state.json"\n  }\n}\n${FILE}`, 'utf8');
     const child = spawn('node', [clay, 'init'], { cwd: dir });
@@ -333,19 +330,19 @@ describe('clay workspace', () => {
   });
 
   it('select runs the commands that follow on the workspace it names', async () => {
-    await run('workspace', 'new', 'dev');
+    await runIn(dir, ['workspace', 'new', 'dev']);
 
-    expect(await run('workspace', 'select', 'default')).toEqual({ code: 0, stdout: '✓ Selected workspace "default"\n', stderr: '' });
-    await run('apply', '--yes');
+    expect(await runIn(dir, ['workspace', 'select', 'default'])).toEqual({ code: 0, stdout: '✓ Selected workspace "default"\n', stderr: '' });
+    await runIn(dir, ['apply', '--yes']);
 
     expect(await resourcesIn('clay.state.json')).toEqual(['local_file.f']);
     expect(await resourcesIn(devState)).toEqual([]);
   });
 
   it('select refuses a workspace that does not exist, and keeps the one selected', async () => {
-    await run('workspace', 'new', 'dev');
+    await runIn(dir, ['workspace', 'new', 'dev']);
 
-    expect(await run('workspace', 'select', 'test')).toEqual({
+    expect(await runIn(dir, ['workspace', 'select', 'test'])).toEqual({
       code: 1,
       stdout: '',
       stderr: 'Failed to select the workspace: Workspace "test" does not exist; run `clay workspace new test` to make it\n',
@@ -354,41 +351,41 @@ describe('clay workspace', () => {
   });
 
   it('show prints the selected workspace, the default one where none is selected', async () => {
-    expect(await run('workspace', 'show')).toEqual({ code: 0, stdout: 'default\n', stderr: '' });
-    await run('workspace', 'new', 'dev');
-    expect(await run('workspace', 'show')).toEqual({ code: 0, stdout: 'dev\n', stderr: '' });
+    expect(await runIn(dir, ['workspace', 'show'])).toEqual({ code: 0, stdout: 'default\n', stderr: '' });
+    await runIn(dir, ['workspace', 'new', 'dev']);
+    expect(await runIn(dir, ['workspace', 'show'])).toEqual({ code: 0, stdout: 'dev\n', stderr: '' });
   });
 
   it('show refuses a selection no workspace can be named', async () => {
     await fs.mkdir(path.join(dir, '.clay'));
     await fs.writeFile(path.join(dir, '.clay', 'workspace'), 'Dev\n', 'utf8');
 
-    expect(await run('workspace', 'show')).toMatchObject({ code: 1, stdout: '' });
+    expect(await runIn(dir, ['workspace', 'show'])).toMatchObject({ code: 1, stdout: '' });
   });
 
   it('list names every workspace and marks the selected one', async () => {
-    expect(await run('workspace', 'list')).toEqual({ code: 0, stdout: '* default\n', stderr: '' });
-    await run('workspace', 'new', 'test');
-    await run('workspace', 'new', 'dev');
+    expect(await runIn(dir, ['workspace', 'list'])).toEqual({ code: 0, stdout: '* default\n', stderr: '' });
+    await runIn(dir, ['workspace', 'new', 'test']);
+    await runIn(dir, ['workspace', 'new', 'dev']);
 
-    expect(await run('workspace', 'list')).toEqual({ code: 0, stdout: '  default\n* dev\n  test\n', stderr: '' });
+    expect(await runIn(dir, ['workspace', 'list'])).toEqual({ code: 0, stdout: '  default\n* dev\n  test\n', stderr: '' });
   });
 
   it('delete removes a workspace with nothing in its state, and the folders it was in', async () => {
-    await run('workspace', 'new', 'dev');
-    await run('workspace', 'select', 'default');
+    await runIn(dir, ['workspace', 'new', 'dev']);
+    await runIn(dir, ['workspace', 'select', 'default']);
 
-    expect(await run('workspace', 'delete', 'dev')).toEqual({ code: 0, stdout: '✓ Deleted workspace "dev"\n', stderr: '' });
+    expect(await runIn(dir, ['workspace', 'delete', 'dev'])).toEqual({ code: 0, stdout: '✓ Deleted workspace "dev"\n', stderr: '' });
     await expect(fs.readdir(dir)).resolves.toEqual(['.clay', 'main.clay']);
-    expect(await run('workspace', 'list')).toMatchObject({ stdout: '* default\n' });
+    expect(await runIn(dir, ['workspace', 'list'])).toMatchObject({ stdout: '* default\n' });
   });
 
   it('delete refuses a workspace whose state holds resources, and --force deletes it, leaving them', async () => {
-    await run('workspace', 'new', 'dev');
-    await run('apply', '--yes');
-    await run('workspace', 'select', 'default');
+    await runIn(dir, ['workspace', 'new', 'dev']);
+    await runIn(dir, ['apply', '--yes']);
+    await runIn(dir, ['workspace', 'select', 'default']);
 
-    expect(await run('workspace', 'delete', 'dev')).toEqual({
+    expect(await runIn(dir, ['workspace', 'delete', 'dev'])).toEqual({
       code: 1,
       stdout: '',
       stderr:
@@ -396,35 +393,35 @@ describe('clay workspace', () => {
     });
     expect(await resourcesIn(devState)).toEqual(['local_file.f']);
 
-    expect(await run('workspace', 'delete', 'dev', '--force')).toMatchObject({ code: 0, stdout: '✓ Deleted workspace "dev"\n' });
+    expect(await runIn(dir, ['workspace', 'delete', 'dev', '--force'])).toMatchObject({ code: 0, stdout: '✓ Deleted workspace "dev"\n' });
     await expect(fs.access(path.join(dir, 'clay.workspaces'))).rejects.toThrow('ENOENT');
     expect(await read('f.txt')).toBe('x');
   });
 
   it('delete refuses a workspace whose state holds only deposed objects', async () => {
-    await run('workspace', 'new', 'dev');
-    await run('workspace', 'select', 'default');
+    await runIn(dir, ['workspace', 'new', 'dev']);
+    await runIn(dir, ['workspace', 'select', 'default']);
     const deposed = { 'local_file.f': [{ attributes: { path: 'f.txt', content: 'x' } }] };
     await fs.writeFile(path.join(dir, devState), serializeState({ ...emptyState(), lineage: 'lineage', deposed }), 'utf8');
 
-    expect(await run('workspace', 'delete', 'dev')).toMatchObject({ code: 1, stderr: expect.stringContaining('Workspace "dev" still has resources in its state') });
+    expect(await runIn(dir, ['workspace', 'delete', 'dev'])).toMatchObject({ code: 1, stderr: expect.stringContaining('Workspace "dev" still has resources in its state') });
     expect(JSON.parse(await read(devState))).toMatchObject({ deposed });
   });
 
   it('delete --force removes a workspace whose state cannot be read', async () => {
-    await run('workspace', 'new', 'dev');
-    await run('workspace', 'select', 'default');
+    await runIn(dir, ['workspace', 'new', 'dev']);
+    await runIn(dir, ['workspace', 'select', 'default']);
     await fs.writeFile(path.join(dir, devState), '{ not json', 'utf8');
 
-    expect(await run('workspace', 'delete', 'dev')).toMatchObject({ code: 1 });
-    expect(await run('workspace', 'delete', 'dev', '--force')).toMatchObject({ code: 0, stdout: '✓ Deleted workspace "dev"\n' });
+    expect(await runIn(dir, ['workspace', 'delete', 'dev'])).toMatchObject({ code: 1 });
+    expect(await runIn(dir, ['workspace', 'delete', 'dev', '--force'])).toMatchObject({ code: 0, stdout: '✓ Deleted workspace "dev"\n' });
     await expect(fs.access(path.join(dir, 'clay.workspaces'))).rejects.toThrow('ENOENT');
   });
 
   it('delete refuses the selected workspace, which every command that follows would miss', async () => {
-    await run('workspace', 'new', 'dev');
+    await runIn(dir, ['workspace', 'new', 'dev']);
 
-    expect(await run('workspace', 'delete', 'dev')).toMatchObject({
+    expect(await runIn(dir, ['workspace', 'delete', 'dev'])).toMatchObject({
       code: 1,
       stderr: 'Failed to delete the workspace: Workspace "dev" is selected; select another one before deleting it\n',
     });
@@ -432,9 +429,9 @@ describe('clay workspace', () => {
   });
 
   it('delete refuses the default workspace, which always exists', async () => {
-    await run('apply', '--yes');
+    await runIn(dir, ['apply', '--yes']);
 
-    expect(await run('workspace', 'delete', 'default')).toMatchObject({
+    expect(await runIn(dir, ['workspace', 'delete', 'default'])).toMatchObject({
       code: 1,
       stderr: 'Failed to delete the workspace: Workspace "default" always exists, and cannot be deleted\n',
     });
@@ -442,12 +439,12 @@ describe('clay workspace', () => {
   });
 
   it('delete refuses a workspace that does not exist, and makes nothing', async () => {
-    expect(await run('workspace', 'delete', 'dev')).toMatchObject({ code: 1, stderr: 'Failed to delete the workspace: Workspace "dev" does not exist\n' });
+    expect(await runIn(dir, ['workspace', 'delete', 'dev'])).toMatchObject({ code: 1, stderr: 'Failed to delete the workspace: Workspace "dev" does not exist\n' });
     await expect(fs.readdir(dir)).resolves.toEqual(['main.clay']);
   });
 
   it('delete refuses a name no workspace can have, and makes nothing', async () => {
-    const { code, stderr } = await run('workspace', 'delete', '../dev');
+    const { code, stderr } = await runIn(dir, ['workspace', 'delete', '../dev']);
 
     expect(code).toBe(1);
     expect(stderr).toContain('Workspace name "../dev" in the command line is not valid');
@@ -455,11 +452,11 @@ describe('clay workspace', () => {
   });
 
   it('delete refuses a workspace another run holds the lock of, and keeps it', async () => {
-    await run('workspace', 'new', 'dev');
-    await run('workspace', 'select', 'default');
+    await runIn(dir, ['workspace', 'new', 'dev']);
+    await runIn(dir, ['workspace', 'select', 'default']);
     await fs.writeFile(path.join(dir, `${devState}.lock`), JSON.stringify({ id: 'other', operation: 'apply', who: 'me', host: 'here', pid: 1, created: 'now' }), 'utf8');
 
-    const { code, stderr } = await run('workspace', 'delete', 'dev');
+    const { code, stderr } = await runIn(dir, ['workspace', 'delete', 'dev']);
 
     expect(code).toBe(1);
     expect(stderr).toContain('Failed to delete the workspace: State is locked by apply of me on here');

@@ -12,15 +12,14 @@ const triggered = (value: string) =>
 describe('null_resource triggers', () => {
   let dir: string;
 
-  const clayIn = (...args: string[]) => clayOutput(dir, ...args);
   const read = (name: string) => fs.readFile(path.join(dir, name), 'utf8');
   const write = (config: string) => fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-triggers-'));
-    await clayIn('init');
+    await clayOutput(dir, 'init');
     await write(triggered('one'));
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
   });
 
   afterEach(async () => {
@@ -30,14 +29,14 @@ describe('null_resource triggers', () => {
   it('plans a replace when they change', async () => {
     await write(triggered('two'));
 
-    expect(await clayIn('plan')).toContain('null_resource.n will be replaced');
+    expect(await clayOutput(dir, 'plan')).toContain('null_resource.n will be replaced');
   });
 
   it('gives a resource that reads its id a new one when they change', async () => {
     const before = await read('id.txt');
     await write(triggered('two'));
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await read('id.txt')).not.toBe(before);
   });
@@ -45,12 +44,12 @@ describe('null_resource triggers', () => {
   it('runs its provisioner again when they change', async () => {
     await write(triggered('two'));
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await read('log.txt')).toBe('made\nmade\n');
   });
 
   it('plans no change while they stay the same', async () => {
-    expect(await clayIn('plan')).toContain('No changes.');
+    expect(await clayOutput(dir, 'plan')).toContain('No changes.');
   });
 });

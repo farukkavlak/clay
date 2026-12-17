@@ -9,7 +9,6 @@ import { clayOutput } from '../helpers';
 describe('a tainted resource', () => {
   let dir: string;
 
-  const clayIn = (...args: string[]) => clayOutput(dir, ...args);
   const file = (name: string) => path.join(dir, name);
 
   const stateOf = async () => JSON.parse(await fs.readFile(file('clay.state.json'), 'utf8')) as State;
@@ -28,7 +27,7 @@ describe('a tainted resource', () => {
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-tainted-'));
-    await clayIn('init');
+    await clayOutput(dir, 'init');
   });
 
   afterEach(async () => {
@@ -37,21 +36,21 @@ describe('a tainted resource', () => {
 
   it('is replaced by the next plan, though the configuration is the same, and says why', async () => {
     await fs.writeFile(file('main.clay'), 'resource "null_resource" "n" {}\n', 'utf8');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await taint('null_resource.n');
 
-    const output = await clayIn('plan');
+    const output = await clayOutput(dir, 'plan');
 
     expect(output).toContain('null_resource.n will be replaced\n      tainted, so it is replaced');
   });
 
   it('is a new object once applied, which is not tainted', async () => {
     await fs.writeFile(file('main.clay'), 'resource "null_resource" "n" {}\n', 'utf8');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     const before = await stateOf();
     await taint('null_resource.n');
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     const after = await stateOf();
     const replaced = after.resources['null_resource.n'];
@@ -62,12 +61,12 @@ describe('a tainted resource', () => {
 
   it('is replaced through a saved plan, which carries the taint', async () => {
     await fs.writeFile(file('main.clay'), 'resource "null_resource" "n" {}\n', 'utf8');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     const before = await stateOf();
     await taint('null_resource.n');
-    await clayIn('plan', '--out', 'saved.plan');
+    await clayOutput(dir, 'plan', '--out', 'saved.plan');
 
-    const output = await clayIn('apply', 'saved.plan');
+    const output = await clayOutput(dir, 'apply', 'saved.plan');
 
     const after = await stateOf();
     expect(output).toContain('tainted, so it is replaced');
@@ -77,10 +76,10 @@ describe('a tainted resource', () => {
   it('leaves the old object deposed until the new one is made, where create_before_destroy is set', async () => {
     const config = 'resource "null_resource" "n" {\n  lifecycle {\n    create_before_destroy = true\n  }\n}\n';
     await fs.writeFile(file('main.clay'), config, 'utf8');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await taint('null_resource.n');
 
-    const output = await clayIn('apply', '--yes');
+    const output = await clayOutput(dir, 'apply', '--yes');
 
     const after = await stateOf();
     expect(output).toContain('null_resource.n will be replaced, the new one created first\n      tainted, so it is replaced');
@@ -90,21 +89,21 @@ describe('a tainted resource', () => {
 
   it('keeps none of its values through ignore_changes, since the new object is made from the configuration', async () => {
     await written('one');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await written('two');
     await taint('local_file.f');
 
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
 
     expect(await fs.readFile(file('a.txt'), 'utf8')).toBe('two');
   });
 
   it('is marked so by state show', async () => {
     await fs.writeFile(file('main.clay'), 'resource "null_resource" "n" {}\n', 'utf8');
-    await clayIn('apply', '--yes');
+    await clayOutput(dir, 'apply', '--yes');
     await taint('null_resource.n');
 
-    const output = await clayIn('state', 'show', 'null_resource.n');
+    const output = await clayOutput(dir, 'state', 'show', 'null_resource.n');
 
     expect(output).toContain('# null_resource.n (tainted):');
   });

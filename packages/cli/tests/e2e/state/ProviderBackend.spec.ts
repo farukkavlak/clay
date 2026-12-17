@@ -78,13 +78,12 @@ describe('a state kept in a store of a package', () => {
   const installWith = (over?: string) => install(`exports.stores = ${stores(over)};`);
   const uninstall = () => fs.rm(path.join(dir, 'node_modules'), { recursive: true });
 
-  const run = (...args: string[]) => runIn(dir, args);
   const codeOf = async (...args: string[]) => {
-    const { code } = await run(...args);
+    const { code } = await runIn(dir, args);
     return code;
   };
   const errorOf = async (...args: string[]) => {
-    const { code, stderr } = await run(...args);
+    const { code, stderr } = await runIn(dir, args);
     expect(code).toBe(1);
     return stderr;
   };
@@ -114,11 +113,11 @@ describe('a state kept in a store of a package', () => {
     expect(await codeOf('plan', '--out', 'p.plan')).toBe(0);
     expect(await codeOf('apply', 'p.plan')).toBe(0);
     expect(await resources()).toEqual(['local_file.f']);
-    expect(await run('output')).toMatchObject({ code: 0, stdout: expect.stringContaining('o = "x"') });
-    expect(await run('state', 'list')).toMatchObject({ code: 0, stdout: 'local_file.f\n' });
+    expect(await runIn(dir, ['output'])).toMatchObject({ code: 0, stdout: expect.stringContaining('o = "x"') });
+    expect(await runIn(dir, ['state', 'list'])).toMatchObject({ code: 0, stdout: 'local_file.f\n' });
     expect(await codeOf('state', 'rm', 'local_file.f')).toBe(0);
     expect(await codeOf('workspace', 'new', 'dev')).toBe(0);
-    expect(await run('workspace', 'list')).toMatchObject({ stdout: '  default\n* dev\n' });
+    expect(await runIn(dir, ['workspace', 'list'])).toMatchObject({ stdout: '  default\n* dev\n' });
 
     expect(await resources('clay.workspaces/dev/s.json')).toEqual([]);
     expect(await exists('clay.state.json')).toBe(false);
@@ -179,9 +178,9 @@ describe('a state kept in a store of a package', () => {
     });
 
     it('is moved from by init, which loads the package the configuration names no more', async () => {
-      expect(await run('init', '--yes')).toMatchObject({ code: 0, stdout: expect.stringContaining('Moved the state in "cloud://b/s.json" to "clay.state.json"') });
+      expect(await runIn(dir, ['init', '--yes'])).toMatchObject({ code: 0, stdout: expect.stringContaining('Moved the state in "cloud://b/s.json" to "clay.state.json"') });
 
-      expect(await run('plan')).toMatchObject({ code: 0, stdout: expect.stringContaining('No changes') });
+      expect(await runIn(dir, ['plan'])).toMatchObject({ code: 0, stdout: expect.stringContaining('No changes') });
     });
 
     it('is left where it is by an init that cannot load its package, which is named', async () => {
@@ -201,7 +200,7 @@ describe('a state kept in a store of a package', () => {
       const { id } = newLockInfo('init');
       await write('cloud/b/s.json.lock', JSON.stringify({ ...newLockInfo('init'), id }));
 
-      expect(await run('force-unlock', id)).toMatchObject({ code: 0, stdout: `Released lock ${id} on cloud://b/s.json\n` });
+      expect(await runIn(dir, ['force-unlock', id])).toMatchObject({ code: 0, stdout: `Released lock ${id} on cloud://b/s.json\n` });
 
       expect(await exists('cloud/b/s.json.lock')).toBe(false);
     });
@@ -215,7 +214,7 @@ describe('a state kept in a store of a package', () => {
     await write('main.clay', CONFIG);
     await install('throw new Error("broken");');
 
-    const { code, stdout, stderr } = await run('force-unlock', info.id);
+    const { code, stdout, stderr } = await runIn(dir, ['force-unlock', info.id]);
 
     expect(code).toBe(1);
     expect(stdout).toContain(`Released lock ${info.id}`);
@@ -361,7 +360,7 @@ describe('a state kept in a store of a package', () => {
     await codeOf('init');
     await installWith(`deleteVersion: ${HANG},`);
 
-    const { code, stdout, stderr } = await run('apply', '--yes');
+    const { code, stdout, stderr } = await runIn(dir, ['apply', '--yes']);
 
     expect(code).toBe(1);
     expect(stdout).toContain('Apply complete!');
