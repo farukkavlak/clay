@@ -95,13 +95,16 @@ describe('a command whose work is done but whose lock is not released', () => {
     expect(resourcesOnServer()).toEqual([]);
   });
 
-  it('a command whose work failed says so, beside the lock it left', async () => {
+  it.each([
+    ['mv', ['local_file.f', 'local_file.g'], 'Error moving resource: Source resource not found: local_file.f'],
+    ['rm', ['local_file.f'], 'Error removing resource: Resource not found in state: local_file.f'],
+  ])('state %s whose work failed says so, beside the lock it left', async (command, addresses, failure) => {
     await clayOutput(dir, 'init');
     failUnlock();
 
-    const ran = await run('state', 'mv', 'local_file.f', 'local_file.g');
+    const ran = await run('state', command, ...addresses);
 
-    expect(ran.stderr.trim()).toBe(`Error moving resource: Source resource not found: local_file.f\n\n${lockLeft()}`);
+    expect(ran.stderr.trim()).toBe(`${failure}\n\n${lockLeft()}`);
     expect(ran.code).toBe(1);
   });
 });
