@@ -257,7 +257,7 @@ describe('ActionExecutor', () => {
     });
   });
 
-  describe('executeCreate', () => {
+  describe('creating', () => {
     it('throws if a CREATE is not given what its block gives', async () => {
       const action: Step = {
         type: 'CREATE',
@@ -265,7 +265,7 @@ describe('ActionExecutor', () => {
         name: 'main',
       };
 
-      await expect(executor.executeCreate(action, mockProvider, mockState, runningOf(action))).rejects.toThrow('missing the block it is made from');
+      await expect(run(executor, action, mockState)).rejects.toThrow('missing the block it is made from');
     });
 
     it('writes the new resource whole: its values and dependencies, and nothing copied from the ast', async () => {
@@ -279,7 +279,7 @@ describe('ActionExecutor', () => {
         dependencies: ['test.dep'],
       };
 
-      await executor.executeCreate(action, mockProvider, mockState, runningOf(action));
+      await run(executor, action, mockState);
 
       expect(mockState.resources[context.toString()]).toEqual({
         resourceType: 'test',
@@ -291,7 +291,7 @@ describe('ActionExecutor', () => {
     });
   });
 
-  describe('executeUpdate', () => {
+  describe('updating', () => {
     it('throws if an UPDATE is not given what its block gives', async () => {
       const action: Step = {
         type: 'UPDATE',
@@ -299,7 +299,7 @@ describe('ActionExecutor', () => {
         name: 'main',
       };
 
-      await expect(executor.executeUpdate(action, mockProvider, mockState, runningOf(action))).rejects.toThrow('missing the block it is made from');
+      await expect(run(executor, action, mockState)).rejects.toThrow('missing the block it is made from');
     });
 
     it('refuses an update of a resource state does not hold', async () => {
@@ -312,9 +312,7 @@ describe('ActionExecutor', () => {
         after: {},
       };
 
-      await expect(executor.executeUpdate(action, mockProvider, mockState, runningOf(action))).rejects.toThrow(
-        /^state holds no object for it, so the plan was made from another state$/
-      );
+      await expect(run(executor, action, mockState)).rejects.toThrow(/^state holds no object for it, so the plan was made from another state$/);
     });
 
     it('sends only the config attributes and drops the ones the config no longer sets', async () => {
@@ -334,7 +332,7 @@ describe('ActionExecutor', () => {
         after: { old: 'updated' },
       };
 
-      await executor.executeUpdate(action, mockProvider, mockState, runningOf(action));
+      await run(executor, action, mockState);
 
       expect(mockProvider.update).toHaveBeenCalledWith('test', { prior: { old: 'val', dropped: 'val' }, config: { old: 'updated' }, planned: { old: 'updated' } });
       expect(mockState.resources[key].attributes).toEqual({ old: 'updated' });
@@ -345,7 +343,7 @@ describe('ActionExecutor', () => {
       mockState.resources[key] = { resourceType: 'test', name: 'main', attributes: {}, dependencies: ['test.old'] };
       const action: Step = { type: 'UPDATE', resourceType: 'test', name: 'main', attributes: {}, planned: {}, after: {}, dependencies: ['test.dep'] };
 
-      await executor.executeUpdate(action, mockProvider, mockState, runningOf(action));
+      await run(executor, action, mockState);
 
       expect(mockState.resources[key].dependencies).toEqual(['test.dep']);
     });
@@ -616,7 +614,7 @@ describe('ActionExecutor', () => {
     });
   });
 
-  describe('executeDelete', () => {
+  describe('deleting', () => {
     it('refuses a delete of a resource state does not hold, and asks the provider nothing', async () => {
       const action: Step = {
         type: 'DELETE',
@@ -624,7 +622,7 @@ describe('ActionExecutor', () => {
         name: 'main',
       };
 
-      await expect(executor.executeDelete(action, mockState)).rejects.toThrow(/^state holds no object for it, so the plan was made from another state$/);
+      await expect(run(executor, action, mockState)).rejects.toThrow(/^state holds no object for it, so the plan was made from another state$/);
       expect(mockProvider.delete).not.toHaveBeenCalled();
     });
   });

@@ -1486,7 +1486,7 @@ and one with an `alias` a second instance.
 
 Nothing here changes what Clay does. Each is a place the next change has to work around.
 
-- [ ] `ActionExecutor.executeCreate`, `executeUpdate` and `executeDelete` are public only
+- [x] `ActionExecutor.executeCreate`, `executeUpdate` and `executeDelete` are public only
       because tests call them
 - [x] `validatePlanFile` is exported although `parsePlanFile` is the way in
 - [x] `Graph.getNode` is followed by `!` at six call sites; the graph should hand back a

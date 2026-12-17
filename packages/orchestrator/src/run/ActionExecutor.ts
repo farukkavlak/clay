@@ -126,7 +126,7 @@ export class ActionExecutor {
       return;
     }
     if (action.type === 'DELETE') {
-      await (action.deposed ? this.executeDeleteDeposed(action, currentState, running.print) : this.executeDelete(action, currentState, running.print));
+      await (action.deposed ? this.executeDeleteDeposed(action, currentState, running.print) : this.destroy(action, currentState, running.print));
       return;
     }
 
@@ -248,11 +248,11 @@ export class ActionExecutor {
       return;
     }
 
-    await this.executeDelete(action, currentState, running.print);
+    await this.destroy(action, currentState, running.print);
     await this.create(action, provider, currentState, sending, running);
   }
 
-  async executeCreate(action: PlanAction, provider: ConfiguredProvider, currentState: State, running: Running = {}): Promise<void> {
+  private async executeCreate(action: PlanAction, provider: ConfiguredProvider, currentState: State, running: Running = {}): Promise<void> {
     await this.create(action, provider, currentState, await this.sendingFor(action, running.resource, currentState), running);
   }
 
@@ -321,7 +321,7 @@ export class ActionExecutor {
     return kept;
   }
 
-  async executeUpdate(action: PlanAction, provider: ConfiguredProvider, currentState: State, { resource }: Running = {}): Promise<void> {
+  private async executeUpdate(action: PlanAction, provider: ConfiguredProvider, currentState: State, { resource }: Running = {}): Promise<void> {
     const sending = await this.sendingFor(action, resource, currentState);
 
     const currentResource = held(action, currentState);
@@ -354,7 +354,7 @@ export class ActionExecutor {
   }
 
   /** One at a time, oldest first, each after what it kept to run before its destroy, and gone from state once destroyed, so a failure leaves the rest to the next run. */
-  async executeDeleteDeposed(action: PlanAction, currentState: State, print?: ProvisionerPrint): Promise<void> {
+  private async executeDeleteDeposed(action: PlanAction, currentState: State, print?: ProvisionerPrint): Promise<void> {
     const address = Address.of(action).toString();
     const { deposed } = currentState;
     const objects = deposed?.[address];
@@ -377,13 +377,8 @@ export class ActionExecutor {
     if (Object.keys(deposed).length === 0) delete currentState.deposed;
   }
 
-  /** A replace's object, destroyed before its turn so that what it reads can be destroyed after it. */
+  /** By the instance that made the object, which a replace may have moved to another. A replace that destroys first calls it on its own. */
   async destroy(action: PlanAction, currentState: State, print?: ProvisionerPrint): Promise<void> {
-    await this.executeDelete(action, currentState, print);
-  }
-
-  /** By the instance that made the object, which a replace may have moved to another. */
-  async executeDelete(action: PlanAction, currentState: State, print?: ProvisionerPrint): Promise<void> {
     const object = held(action, currentState);
     const provider = this.providers.get(object);
     await this.provisioners.runBeforeDestroy(object, print);
