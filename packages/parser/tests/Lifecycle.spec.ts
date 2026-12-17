@@ -89,6 +89,13 @@ describe('Parser - lifecycle block', () => {
     ['ignore_changes that is not a list or all', 'resource "t" "a" { lifecycle { ignore_changes = "x" } }', 'ignore_changes is a list of attributes, or all.', 1, 49],
     ['an ignored attribute in quotes', 'resource "t" "a" { lifecycle { ignore_changes = ["x"] } }', 'ignore_changes names an attribute, written without quotes.', 1, 50],
     ['all in a list', 'resource "t" "a" { lifecycle { ignore_changes = [x, all] } }', 'all is written alone, not in a list', 1, 53],
+    [
+      'an ignored attribute that is a number',
+      'resource "t" "a" { lifecycle { ignore_changes = [5] } }',
+      'ignore_changes names an attribute and the keys and indexes below it, as tags["Name"]',
+      1,
+      50,
+    ],
     ['a reference as a key', 'resource "t" "a" { lifecycle { ignore_changes = [x[var.k]] } }', 'ignore_changes names keys and indexes written out, not a value to read', 1, 50],
     ['an operator as an index', 'resource "t" "a" { lifecycle { ignore_changes = [x[0 + 1]] } }', 'ignore_changes names keys and indexes written out, not a value to read', 1, 50],
     ['ignore_changes twice', 'resource "t" "a" { lifecycle { ignore_changes = [] ignore_changes = [] } }', 'ignore_changes is set twice', 1, 52],

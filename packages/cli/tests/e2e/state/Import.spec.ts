@@ -334,6 +334,7 @@ describe('an import block', () => {
       ['only the apply makes', '{ x = random_string.r.result }', 'import "to" key for each.key "x" must be known when planning: it reads a value only an apply makes'],
       ['is sensitive', '{ x = sensitive("x") }', 'import "to" key for each.key "x" is sensitive, and it shows in an address'],
       ['is a bool', '{ x = true }', 'import "to" key for each.key "x" is a string or a whole number, not a boolean'],
+      ['is null', '{ x = null }', 'import "to" key for each.key "x" is a string or a whole number, not null, and each.value, which it reads, is null'],
       ['is a number below 0', '{ x = -1 }', 'import "to" key for each.key "x" is a string or a whole number from 0, not -1'],
       ['is not a whole number', '{ x = 1.5 }', 'import "to" key for each.key "x": 1.5 is not a whole number'],
     ])('refuses a key that %s at the key', async (_, forEach, message) => {
@@ -400,6 +401,12 @@ describe('an import block', () => {
 
     it('takes a for_each in validate that only the plan can read, and asks no provider', async () => {
       const config = `data "local_file" "p" {\n path = "${file}"\n}\n` + files(['x']) + each('toset([data.local_file.p.content])', 'local_file.c[each.key]', '"/no/such"');
+
+      await expect(orchestratorIn(dir).validate(config)).resolves.toBeUndefined();
+    });
+
+    it('takes a key only the apply knows in validate, which plans nothing', async () => {
+      const config = 'resource "random_string" "r" {\n length = 8\n}\n' + files(['x']) + each('{ x = random_string.r.result }', 'local_file.c[each.value]');
 
       await expect(orchestratorIn(dir).validate(config)).resolves.toBeUndefined();
     });

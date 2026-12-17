@@ -210,6 +210,12 @@ describe('ResourceResolver', () => {
     });
 
     describe('read again', () => {
+      it('reads every instance once for all that read it', () => {
+        const resolver = reading(counted(2));
+
+        expect(resolver.resolve(ref('item.a'), context, state).value).toBe(resolver.resolve(ref('item.a'), context, state).value);
+      });
+
       it('reads every instance again once the plan plans one of them', () => {
         const planned = new Planned(versions);
         const resolver = reading(counted(2), planned);

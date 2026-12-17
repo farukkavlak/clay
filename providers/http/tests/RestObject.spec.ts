@@ -228,6 +228,7 @@ describe('rest_object', () => {
     ['no JSON', 'oops', 'answered no JSON: '],
     ['JSON that is not UTF-8', Buffer.concat([Buffer.from('{"id":"'), Buffer.from([0xff]), Buffer.from('"}')]), 'answered a body that is not UTF-8, which JSON must be'],
     ['a JSON array', '[1]', 'answered an array, where Clay takes a JSON object'],
+    ['a JSON null', 'null', 'answered null, where Clay takes a JSON object'],
     ['JSON nested too deep', `${'{"a":'.repeat(101)}1${'}'.repeat(101)}`, 'answered JSON nested more than 100 levels deep, which Clay cannot hold'],
     ['a number out of reach', '{"id":1e2000}', 'answered a number Clay cannot hold: "1e2000" is out of range'],
   ])('fails where a POST answers %s', async (_title, body, message) => {

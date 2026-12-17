@@ -83,7 +83,9 @@ describe('plain data read as its type', () => {
   it.each([
     ['a string where it takes a list', { ports: 'x' }, 'ports is a string, where its type is a list'],
     ['a JavaScript number where it takes a number', { ports: [80] }, 'ports[0] is a JavaScript number, where its type is a number'],
+    ['an exact number where it takes a list', { ports: n('80') }, 'ports is an exact number, where its type is a list'],
     ['a list where it takes a map', { byName: [] }, 'byName is a list, where its type is a map'],
+    ['a map where it takes a list', { ports: {} }, 'ports is a map, where its type is a list'],
     ['a name an object does not have', { rule: { cidrs: [], other: 'x' } }, 'rule has "other", which its type does not'],
     ['an object without a name it requires', { rule: { note: 'x' } }, 'rule has no "cidrs", which its type requires'],
     ['a tuple of another length', { pair: [[]] }, 'pair holds 1 item, where its type has 2 items'],
