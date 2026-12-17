@@ -3,38 +3,18 @@ import os from 'node:os';
 import path from 'node:path';
 import { types } from '@clay/provider';
 import { PLAN_FILE_VERSION, serializePlan } from '@clay/planner';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createApplyCommand } from '../../../src/commands/apply';
+import { failureIn } from '../helpers';
 
 describe('a plan file that cannot be read', () => {
   let dir: string;
-  let cwd: string;
-  let printed: string[];
-  let exitCodes: number[];
-
-  const applyWith = async (planFile: string) => {
-    await createApplyCommand().parseAsync(['node', 'clay', planFile]);
-
-    return printed.join('\n');
-  };
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-broken-plan-'));
-    cwd = process.cwd();
-    process.chdir(dir);
-    printed = [];
-    const record = (...args: unknown[]) => printed.push(args.join(' '));
-    vi.spyOn(console, 'log').mockImplementation(record);
-    vi.spyOn(console, 'error').mockImplementation(record);
-    exitCodes = [];
-    // The command exits the process when it fails, which would take the test runner with it.
-    vi.spyOn(process, 'exit').mockImplementation(((code: number) => void exitCodes.push(code)) as never);
   });
 
   afterEach(async () => {
-    vi.restoreAllMocks();
-    process.chdir(cwd);
     await fs.rm(dir, { recursive: true, force: true });
   });
 
@@ -50,24 +30,24 @@ describe('a plan file that cannot be read', () => {
   ])('says what is wrong with %s, and what to do about it', async (_, content, reason) => {
     await fs.writeFile(path.join(dir, 'tfplan.json'), content, 'utf8');
 
-    const output = await applyWith('tfplan.json');
+    const { code, stdout, stderr } = await failureIn(dir, 'apply', 'tfplan.json');
 
-    expect(output).toContain(reason);
-    expect(output).toContain('Run `clay plan --out <file>` again');
-    expect(output).not.toContain('JSON at position');
-    expect(exitCodes).toEqual([1]);
+    expect(stderr).toContain(reason);
+    expect(stderr).toContain('Run `clay plan --out <file>` again');
+    expect(stdout + stderr).not.toContain('JSON at position');
+    expect(code).toBe(1);
   });
 
   it('says which data source address is wrong before it shows the plan', async () => {
     const plan = { serial: 0, actions: [], outputs: {}, prevRun: {}, prior: {}, imported: {}, schemas: {}, dataSources: {}, readAtApply: ['data.local_file'] };
     await fs.writeFile(path.join(dir, 'tfplan.json'), serializePlan(plan, { 'main.clay': '' }, 'default'), 'utf8');
 
-    const output = await applyWith('tfplan.json');
+    const { code, stdout, stderr } = await failureIn(dir, 'apply', 'tfplan.json');
 
-    expect(output).toContain('tfplan.json is not a plan file: "data.local_file" is not a data source: a data source is named data, its type and its name');
-    expect(output).toContain('Run `clay plan --out <file>` again');
-    expect(output).not.toContain('will be read during apply');
-    expect(exitCodes).toEqual([1]);
+    expect(stderr).toContain('tfplan.json is not a plan file: "data.local_file" is not a data source: a data source is named data, its type and its name');
+    expect(stderr).toContain('Run `clay plan --out <file>` again');
+    expect(stdout + stderr).not.toContain('will be read during apply');
+    expect(code).toBe(1);
   });
 
   // The plan is otherwise whole, so only the address check refuses it.
@@ -76,11 +56,11 @@ describe('a plan file that cannot be read', () => {
     const plan = { serial: 0, actions: [action], outputs: {}, prevRun: {}, prior: {}, imported: {}, schemas: { local_file: {} }, dataSources: {}, readAtApply: [] };
     await fs.writeFile(path.join(dir, 'tfplan.json'), serializePlan(plan, { 'main.clay': '' }, 'default'), 'utf8');
 
-    const output = await applyWith('tfplan.json');
+    const { code, stdout, stderr } = await failureIn(dir, 'apply', 'tfplan.json');
 
-    expect(output).toContain('tfplan.json is not a plan file: action 1 is at local_file.has space, which no configuration can spell');
-    expect(output).not.toContain('will be destroyed');
-    expect(exitCodes).toEqual([1]);
+    expect(stderr).toContain('tfplan.json is not a plan file: action 1 is at local_file.has space, which no configuration can spell');
+    expect(stdout + stderr).not.toContain('will be destroyed');
+    expect(code).toBe(1);
   });
 
   it.each([
@@ -94,20 +74,20 @@ describe('a plan file that cannot be read', () => {
     Object.assign(file.actions[0], change);
     await fs.writeFile(path.join(dir, 'tfplan.json'), JSON.stringify(file), 'utf8');
 
-    const output = await applyWith('tfplan.json');
+    const { code, stderr } = await failureIn(dir, 'apply', 'tfplan.json');
 
-    expect(output).toContain(`tfplan.json is not a plan file: the field ${field} of action 1 (local_file.a) is not what Clay writes`);
-    expect(exitCodes).toEqual([1]);
+    expect(stderr).toContain(`tfplan.json is not a plan file: the field ${field} of action 1 (local_file.a) is not what Clay writes`);
+    expect(code).toBe(1);
   });
 
   it('says which data source name no configuration can spell', async () => {
     const plan = { serial: 0, actions: [], outputs: {}, prevRun: {}, prior: {}, imported: {}, schemas: {}, dataSources: {}, readAtApply: ['data.local_file.a b'] };
     await fs.writeFile(path.join(dir, 'tfplan.json'), serializePlan(plan, { 'main.clay': '' }, 'default'), 'utf8');
 
-    const output = await applyWith('tfplan.json');
+    const { code, stderr } = await failureIn(dir, 'apply', 'tfplan.json');
 
-    expect(output).toContain('"data.local_file.a b" is not a data source: "a b" is not a name');
-    expect(exitCodes).toEqual([1]);
+    expect(stderr).toContain('"data.local_file.a b" is not a data source: "a b" is not a name');
+    expect(code).toBe(1);
   });
 
   it.each([
@@ -118,20 +98,20 @@ describe('a plan file that cannot be read', () => {
     const file: unknown = { ...JSON.parse(serializePlan(plan, { 'main.clay': '' }, 'default')), ...change };
     await fs.writeFile(path.join(dir, 'tfplan.json'), JSON.stringify(file), 'utf8');
 
-    const output = await applyWith('tfplan.json');
+    const { code, stdout, stderr } = await failureIn(dir, 'apply', 'tfplan.json');
 
-    expect(output).toContain('tfplan.json is not a plan file');
-    expect(output).not.toContain('Plan created');
-    expect(exitCodes).toEqual([1]);
+    expect(stderr).toContain('tfplan.json is not a plan file');
+    expect(stdout + stderr).not.toContain('Plan created');
+    expect(code).toBe(1);
   });
 
   // "Plan again" does not help with a missing file, so this error says only what is wrong.
   it('says a plan file it cannot find is not there, rather than reporting an open that failed', async () => {
-    const output = await applyWith('nosuch.json');
+    const { code, stdout, stderr } = await failureIn(dir, 'apply', 'nosuch.json');
 
-    expect(output).toMatch(/^Apply failed: nosuch\.json not found$/m);
-    expect(output).not.toContain('ENOENT');
-    expect(output).not.toContain('Run `clay plan');
-    expect(exitCodes).toEqual([1]);
+    expect(stderr).toMatch(/^Apply failed: nosuch\.json not found$/m);
+    expect(stdout + stderr).not.toContain('ENOENT');
+    expect(stdout + stderr).not.toContain('Run `clay plan');
+    expect(code).toBe(1);
   });
 });

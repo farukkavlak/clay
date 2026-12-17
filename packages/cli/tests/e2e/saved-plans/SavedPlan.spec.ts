@@ -6,12 +6,9 @@ import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { createApplyCommand } from '../../../src/commands/apply';
-import { createInitCommand } from '../../../src/commands/init';
-import { createPlanCommand } from '../../../src/commands/plan';
-import { orchestratorIn } from '../helpers';
+import { clayOutput, failureIn, orchestratorIn, refusalIn, runIn } from '../helpers';
 import { start } from '../start';
 
 const moduleConfig = (text: string) => `output "text" { value = "${text}" }`;
@@ -66,23 +63,11 @@ describe('a plan saved to a file', () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
-  // apply reads the current directory, so the command runs from the temp one.
   it('is applied by the CLI without reading the configuration on disk', async () => {
     await fs.writeFile(path.join(dir, 'plan.json'), await written(fileConfig('planned')), 'utf8');
     await fs.writeFile(path.join(dir, 'main.clay'), fileConfig('changed'), 'utf8');
 
-    const cwd = process.cwd();
-    process.chdir(dir);
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    // The command exits the process on failure, which would take the test runner with it.
-    vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
-
-    try {
-      await createApplyCommand().parseAsync(['node', 'clay', 'plan.json']);
-    } finally {
-      vi.restoreAllMocks();
-      process.chdir(cwd);
-    }
+    await clayOutput(dir, 'apply', 'plan.json');
 
     expect(await fs.readFile(path.join(dir, 'a.txt'), 'utf8')).toBe('planned');
   });
@@ -102,17 +87,7 @@ describe('a plan saved to a file', () => {
     `;
     await fs.writeFile(path.join(dir, 'plan.json'), await written(config), 'utf8');
 
-    const cwd = process.cwd();
-    process.chdir(dir);
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
-
-    try {
-      await createApplyCommand().parseAsync(['node', 'clay', 'plan.json']);
-    } finally {
-      vi.restoreAllMocks();
-      process.chdir(cwd);
-    }
+    await clayOutput(dir, 'apply', 'plan.json');
 
     expect(await fs.readFile(path.join(dir, 'b.txt'), 'utf8')).toBe('hello 1 there');
   });
@@ -121,44 +96,21 @@ describe('a plan saved to a file', () => {
     const saved = { ...JSON.parse(await written(fileConfig('planned'))), files: { 'main.clay': 'resource "local_file" {' } };
     await fs.writeFile(path.join(dir, 'plan.json'), JSON.stringify(saved), 'utf8');
 
-    const printed: string[] = [];
-    const cwd = process.cwd();
-    process.chdir(dir);
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => printed.push(args.join(' ')));
-    vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
-
-    try {
-      await createApplyCommand().parseAsync(['node', 'clay', 'plan.json']);
-    } finally {
-      vi.restoreAllMocks();
-      process.chdir(cwd);
-    }
+    const stderr = await refusalIn(dir, 'apply', 'plan.json');
 
     expect(await fs.readdir(dir)).toEqual(['main.clay', 'plan.json']);
-    expect(printed.join('\n')).toContain('\n  1: resource "local_file" {\n                           ^');
+    expect(stderr).toContain('\n  1: resource "local_file" {\n                           ^');
   });
 
   // Uses the real `serializePlan` and `parsePlanFile`; a stub would only agree with itself.
   it('writes a file the apply side can read back, and says where it put it', async () => {
     await fs.writeFile(path.join(dir, 'main.clay'), fileConfig('planned'), 'utf8');
 
-    const printed: string[] = [];
-    const cwd = process.cwd();
-    process.chdir(dir);
-    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void printed.push(args.join(' ')));
-    vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
-
-    try {
-      await createPlanCommand().parseAsync(['node', 'clay', '--out', 'plan.json']);
-    } finally {
-      vi.restoreAllMocks();
-      process.chdir(cwd);
-    }
+    const output = await clayOutput(dir, 'plan', '--out', 'plan.json');
 
     const written = await fs.readFile(path.join(dir, 'plan.json'), 'utf8');
 
-    expect(printed.join('\n')).toContain('Plan saved to: plan.json');
+    expect(output).toContain('Plan saved to: plan.json');
     expect(parsePlanFile(written, 'plan.json').actions.map((action) => action.name)).toEqual(['a']);
   });
 
@@ -170,23 +122,11 @@ describe('a plan saved to a file', () => {
     `;
     await fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
 
-    const printed: string[] = [];
-    const cwd = process.cwd();
-    process.chdir(dir);
-    vi.spyOn(console, 'log').mockImplementation((...args: unknown[]) => void printed.push(args.join(' ')));
-    vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
+    await clayOutput(dir, 'plan', '--out', 'plan.json');
+    const output = await clayOutput(dir, 'apply', 'plan.json');
 
-    try {
-      await createPlanCommand().parseAsync(['node', 'clay', '--out', 'plan.json']);
-      printed.length = 0;
-      await createApplyCommand().parseAsync(['node', 'clay', 'plan.json']);
-    } finally {
-      vi.restoreAllMocks();
-      process.chdir(cwd);
-    }
-
-    expect(printed.join('\n')).toContain('Applying from saved plan');
-    expect(printed.join('\n')).toContain('id = (known after apply)');
+    expect(output).toContain('Applying from saved plan');
+    expect(output).toContain('id = (known after apply)');
   });
 
   // A relative path resolves where the apply runs, which the plan cannot know.
@@ -196,22 +136,10 @@ describe('a plan saved to a file', () => {
     await fs.mkdir(applied);
     await fs.writeFile(path.join(planned, 'main.clay'), 'resource "local_file" "a" { path = "c.txt" content = "hi" }', 'utf8');
 
-    const cwd = process.cwd();
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    const failed = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const exit = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
+    await clayOutput(planned, 'plan', '--out', 'plan.json');
+    const { code, stderr } = await runIn(applied, ['apply', path.join(planned, 'plan.json')]);
 
-    try {
-      process.chdir(planned);
-      await createPlanCommand().parseAsync(['node', 'clay', '--out', 'plan.json']);
-      process.chdir(applied);
-      await createApplyCommand().parseAsync(['node', 'clay', path.join(planned, 'plan.json')]);
-      expect(failed).not.toHaveBeenCalled();
-      expect(exit).not.toHaveBeenCalled();
-    } finally {
-      vi.restoreAllMocks();
-      process.chdir(cwd);
-    }
+    expect([code, stderr]).toEqual([0, '']);
 
     expect(await fs.readFile(path.join(applied, 'c.txt'), 'utf8')).toBe('hi');
   });
@@ -220,22 +148,12 @@ describe('a plan saved to a file', () => {
   it('made with no state written yet, is refused once init has written one', async () => {
     await fs.writeFile(path.join(dir, 'main.clay'), 'resource "local_file" "a" { path = "c.txt" content = "hi" }', 'utf8');
 
-    const cwd = process.cwd();
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    const failed = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const exit = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
+    await clayOutput(dir, 'plan', '--out', 'plan.json');
+    await clayOutput(dir, 'init');
+    const { code, stderr } = await failureIn(dir, 'apply', 'plan.json');
 
-    try {
-      process.chdir(dir);
-      await createPlanCommand().parseAsync(['node', 'clay', '--out', 'plan.json']);
-      await createInitCommand().parseAsync(['node', 'clay']);
-      await createApplyCommand().parseAsync(['node', 'clay', 'plan.json']);
-      expect(failed.mock.calls.flat().join(' ')).toContain('The state has changed since the plan was made. Plan again.');
-      expect(exit).toHaveBeenCalledWith(1);
-    } finally {
-      vi.restoreAllMocks();
-      process.chdir(cwd);
-    }
+    expect(code).toBe(1);
+    expect(stderr).toContain('The state has changed since the plan was made. Plan again.');
 
     await expect(fs.access(path.join(dir, 'c.txt'))).rejects.toThrow();
   });
@@ -247,24 +165,13 @@ describe('a plan saved to a file', () => {
     await fs.mkdir(applied);
     await fs.writeFile(path.join(planned, 'main.clay'), 'resource "local_file" "a" { path = "c.txt" content = "hi" }', 'utf8');
 
-    const cwd = process.cwd();
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    const failed = vi.spyOn(console, 'error').mockImplementation(() => {});
-    const exit = vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
+    await clayOutput(planned, 'init');
+    await clayOutput(planned, 'plan', '--out', 'plan.json');
+    await clayOutput(applied, 'init');
+    const { code, stderr } = await failureIn(applied, 'apply', path.join(planned, 'plan.json'));
 
-    try {
-      process.chdir(planned);
-      await createInitCommand().parseAsync(['node', 'clay']);
-      await createPlanCommand().parseAsync(['node', 'clay', '--out', 'plan.json']);
-      process.chdir(applied);
-      await createInitCommand().parseAsync(['node', 'clay']);
-      await createApplyCommand().parseAsync(['node', 'clay', path.join(planned, 'plan.json')]);
-      expect(failed.mock.calls.flat().join(' ')).toContain('The plan was made against another state. Plan again.');
-      expect(exit).toHaveBeenCalledWith(1);
-    } finally {
-      vi.restoreAllMocks();
-      process.chdir(cwd);
-    }
+    expect(code).toBe(1);
+    expect(stderr).toContain('The plan was made against another state. Plan again.');
 
     await expect(fs.access(path.join(applied, 'c.txt'))).rejects.toThrow();
   });
@@ -275,19 +182,9 @@ describe('a plan saved to a file', () => {
     const root = `module "m" { source = "./m" }\n${fileConfig(`\${module.m.text}`)}`;
     await fs.writeFile(path.join(dir, 'main.clay'), root, 'utf8');
 
-    const cwd = process.cwd();
-    process.chdir(dir);
-    vi.spyOn(console, 'log').mockImplementation(() => {});
-    vi.spyOn(process, 'exit').mockImplementation((() => {}) as never);
-
-    try {
-      await createPlanCommand().parseAsync(['node', 'clay', '--out', 'plan.json']);
-      await fs.rm(path.join(dir, 'm'), { recursive: true });
-      await createApplyCommand().parseAsync(['node', 'clay', 'plan.json']);
-    } finally {
-      vi.restoreAllMocks();
-      process.chdir(cwd);
-    }
+    await clayOutput(dir, 'plan', '--out', 'plan.json');
+    await fs.rm(path.join(dir, 'm'), { recursive: true });
+    await clayOutput(dir, 'apply', 'plan.json');
 
     const saved = JSON.parse(String(await fs.readFile(path.join(dir, 'plan.json'))));
     expect(saved.files).toEqual({ 'main.clay': root, 'm/main.clay': moduleConfig('planned') });
