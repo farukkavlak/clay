@@ -1,7 +1,6 @@
 import assert from 'node:assert';
 import { Address, isWritten, Output } from '@clay/core';
 
-import { ConfigError } from '@clay/parser';
 import { parsePlanFile, serializePlan } from '@clay/planner';
 
 import { LocalBackend } from '@clay/state';
@@ -10,7 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { orchestratorIn, placeOf } from '../helpers';
+import { errorOf, orchestratorIn, placeOf } from '../helpers';
 import { start } from '../start';
 
 const web = (count: string, rest = '') => `
@@ -38,17 +37,7 @@ describe('a module called with count', () => {
     return outputs;
   };
 
-  const planError = async (config: string): Promise<ConfigError> => {
-    try {
-      await newOrchestrator().plan(config);
-    } catch (error) {
-      if (error instanceof ConfigError) return error;
-
-      throw error;
-    }
-
-    throw new Error('Expected the plan to fail');
-  };
+  const planError = (config: string) => errorOf(() => newOrchestrator().plan(config));
 
   const writeModule = async (name: string, body: string) => {
     await fs.mkdir(path.join(dir, name), { recursive: true });

@@ -1,5 +1,4 @@
 import { CreateRequest, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UNKNOWN, UpdateRequest } from '@clay/provider';
-import { ConfigError } from '@clay/parser';
 import { parsePlanFile, serializePlan } from '@clay/planner';
 import { localProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
@@ -10,7 +9,7 @@ import { stripVTControlCharacters } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { displayPlan } from '../../../src/showPlan';
-import { orchestratorIn } from '../helpers';
+import { errorOf, orchestratorIn } from '../helpers';
 import { start } from '../start';
 
 const reversed = (value: unknown) => (Array.isArray(value) ? [...value].reverse() : value);
@@ -101,17 +100,7 @@ describe('a set attribute', () => {
 
   const file = (content: string) => `resource "local_file" "f" { path = "${path.join(dir, 'f.txt')}" content = ${content} }`;
 
-  const planError = async (config: string): Promise<ConfigError> => {
-    try {
-      await newOrchestrator().plan(config);
-    } catch (error) {
-      if (error instanceof ConfigError) return error;
-
-      throw error;
-    }
-
-    throw new Error('the plan was made');
-  };
+  const planError = (config: string) => errorOf(() => newOrchestrator().plan(config));
 
   const members = async () => {
     const { resources } = await new LocalBackend(dir).read();

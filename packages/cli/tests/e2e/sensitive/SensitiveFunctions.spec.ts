@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { orchestratorIn } from '../helpers';
+import { errorOf, orchestratorIn } from '../helpers';
 
 const DB = `
   resource "random_string" "s" { length = 8 }
@@ -154,13 +154,10 @@ describe('a sensitive variable', () => {
   it('shows nothing of a value its type refuses', async () => {
     const config = 'module "count" {\n  source = "./count"\n  n = "hunter2"\n}';
 
-    const error = await newOrchestrator()
-      .plan(config)
-      .catch((error_: Error) => error_);
+    const error = await errorOf(() => newOrchestrator().plan(config));
 
-    expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toContain('(sensitive value)');
-    expect((error as Error).message).not.toContain('hunter2');
+    expect(error.message).toContain('(sensitive value)');
+    expect(error.message).not.toContain('hunter2');
   });
 
   it('marks a value known only after apply', async () => {

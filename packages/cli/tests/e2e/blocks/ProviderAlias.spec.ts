@@ -7,7 +7,7 @@ import path from 'node:path';
 import { setTimeout } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { orchestratorIn, placeOf } from '../helpers';
+import { errorOf, orchestratorIn, placeOf } from '../helpers';
 
 const THING: Schema = { label: { type: types.string, required: true } };
 const CONFIG: Schema = { region: { type: types.string, required: true } };
@@ -186,9 +186,7 @@ describe('a provider block with an alias', () => {
   ])('refuses a provider that does not handle the type of a %s, where it is written', async (_kind, type, block) => {
     const config = BLOCKS + block;
 
-    const error = await engine()
-      .plan(config)
-      .catch((error_: unknown) => error_);
+    const error = await errorOf(() => engine().plan(config));
 
     expect(error).toMatchObject({ message: `provider "local" does not handle "${type}"; provider "cfg" does`, position: placeOf(config, 'local\n') });
   });
@@ -199,9 +197,7 @@ describe('a provider block with an alias', () => {
   ])('refuses an alias no block declares on a %s, where it is written', async (_kind, declaration, block) => {
     const config = BLOCKS + block;
 
-    const error = await engine()
-      .plan(config)
-      .catch((error_: unknown) => error_);
+    const error = await errorOf(() => engine().plan(config));
 
     expect(error).toMatchObject({ message: `${declaration} names provider "cfg" alias "east", which this module does not declare`, position: placeOf(config, 'cfg.east') });
   });
@@ -220,9 +216,7 @@ describe('a provider block with an alias', () => {
     await fs.mkdir(path.join(dir, 'child'));
     await fs.writeFile(path.join(dir, 'child', 'main.clay'), child);
 
-    const error = await engine()
-      .plan(`${BLOCKS}module "m" {\n  source = "./child"\n}\n`)
-      .catch((error_: unknown) => error_);
+    const error = await errorOf(() => engine().plan(`${BLOCKS}module "m" {\n  source = "./child"\n}\n`));
 
     expect(error).toMatchObject({
       message: 'resource "cfg_thing" "a" names provider "cfg" alias "west", which module "m" is not passed; its call passes one with providers = { cfg.west = ... }',
@@ -248,10 +242,7 @@ describe('a module call that passes provider instances', () => {
     for await (const event of run.runPlan(planned, config)) if (event.type === 'failed') throw event.error;
   };
 
-  const refusal = (config: string) =>
-    engine()
-      .plan(config)
-      .catch((error_: unknown) => error_);
+  const refusal = (config: string) => errorOf(() => engine().plan(config));
 
   const state = async () => JSON.parse(await fs.readFile(path.join(dir, 'clay.state.json'), 'utf8')) as State;
 

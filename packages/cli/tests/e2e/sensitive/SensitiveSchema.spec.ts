@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { orchestratorIn } from '../helpers';
+import { errorOf, orchestratorIn } from '../helpers';
 import { start } from '../start';
 
 const SCHEMA: Schema = {
@@ -198,13 +198,10 @@ describe('an attribute a provider marks sensitive', () => {
     ['a data source', 'data "vault_lookup" "x" {\n  path = "p"\n  key = "s3cret"\n}'],
     ['a data source that waits for the apply', 'resource "vault" "a" { name = "x" }\ndata "vault_lookup" "x" {\n  path = vault.a.name\n  key = "s3cret"\n}'],
   ])('hides what its provider says about %s that was given one', async (_, config) => {
-    const error = await newOrchestrator(new Quoting())
-      .plan(config)
-      .catch((error_: Error) => error_);
+    const error = await errorOf(() => newOrchestrator(new Quoting()).plan(config));
 
-    expect(error).toBeInstanceOf(Error);
-    expect((error as Error).message).toContain('a value given to it is sensitive, so the reason is not shown');
-    expect((error as Error).message).not.toContain('s3cret');
+    expect(error.message).toContain('a value given to it is sensitive, so the reason is not shown');
+    expect(error.message).not.toContain('s3cret');
   });
 
   it('leaves a data source attribute the schema does not mark in plain', async () => {

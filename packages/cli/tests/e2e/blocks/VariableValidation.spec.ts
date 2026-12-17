@@ -1,14 +1,12 @@
 import { ExactNumber, types } from '@clay/provider';
 
-import { ConfigError } from '@clay/parser';
-
 import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { orchestratorIn, placeOf } from '../helpers';
+import { errorOf, orchestratorIn, placeOf } from '../helpers';
 import { start } from '../start';
 
 const rules = (name: string) => `
@@ -29,18 +27,6 @@ const checked = `variable "port" {\n  type = number\n${rules('port')}\n}\noutput
 const spelled = (value: string) =>
   `variable "on" {\n  type    = string\n  default = ${value}\n  validation {\n    condition     = var.on\n    error_message = "on must be true"\n  }\n}\noutput "on" { value = var.on }`;
 
-async function failure(run: () => Promise<unknown>): Promise<ConfigError> {
-  try {
-    await run();
-  } catch (error) {
-    if (error instanceof ConfigError) return error;
-
-    throw error;
-  }
-
-  throw new Error('Expected the run to fail');
-}
-
 describe('a variable with validation', () => {
   let dir: string;
 
@@ -50,7 +36,7 @@ describe('a variable with validation', () => {
     for await (const event of start(newOrchestrator(), config)) if (event.type === 'failed') throw event.error;
   };
 
-  const planError = (config: string) => failure(() => newOrchestrator().plan(config));
+  const planError = (config: string) => errorOf(() => newOrchestrator().plan(config));
 
   const module = (content: string) => fs.writeFile(path.join(dir, 'm', 'main.clay'), content);
 
@@ -155,7 +141,7 @@ describe('a variable with validation', () => {
     const config = 'resource "random_string" "s" { length = 4 }\nmodule "m" {\n  source = "./m"\n  id     = random_string.s.result\n}\noutput "id" { value = module.m.id }';
 
     await newOrchestrator().plan(config);
-    const error = await failure(() => apply(config));
+    const error = await errorOf(() => apply(config));
 
     expect(error.message).toBe('variable "id": id has 4 characters');
     expect(error.position).toMatchObject(placeOf(config, 'random_string.s.result\n'));
@@ -190,7 +176,7 @@ describe('a variable with validation', () => {
     await module('variable "id" {\n  type = string\n  validation {\n    condition     = length(var.id) == 3\n    error_message = "id has ${length(var.id)} characters"\n  }\n}');
     const config = 'resource "random_string" "s" { length = 4 }\nmodule "m" {\n  source = "./m"\n  id     = random_string.s.result\n}';
 
-    const error = await failure(() => apply(config));
+    const error = await errorOf(() => apply(config));
 
     expect(error.message).toBe('variable "id": id has 4 characters');
     expect(error.position).toMatchObject(placeOf(config, 'random_string.s.result\n'));
@@ -272,7 +258,7 @@ describe('a variable with validation', () => {
       'resource "random_string" "s" { length = 4 }\nvariable "id" {\n  default = "abc"\n  validation {\n    condition     = length(var.id) == length(random_string.s.result)\n    error_message = "id has ${length(var.id)} characters, not ${length(random_string.s.result)}"\n  }\n}';
 
     const plan = await newOrchestrator().plan(config);
-    const error = await failure(() => apply(config));
+    const error = await errorOf(() => apply(config));
 
     expect(plan.actions.map((action) => `${action.type} ${action.name}`)).toEqual(['CREATE s']);
     expect(error.message).toBe('variable "id": id has 3 characters, not 4');

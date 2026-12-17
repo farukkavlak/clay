@@ -1,6 +1,5 @@
 import { CreateRequest, ExactNumber, kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UNKNOWN, UpdateRequest } from '@clay/provider';
 
-import { ConfigError } from '@clay/parser';
 import { parsePlanFile, serializePlan } from '@clay/planner';
 import { localProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
@@ -9,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { orchestratorIn, placeOf } from '../helpers';
+import { errorOf, orchestratorIn, placeOf } from '../helpers';
 import { start } from '../start';
 
 /** Holds `members`, a set of strings, and computes its id at apply. */
@@ -67,17 +66,7 @@ describe('a function call', () => {
     for await (const event of start(newOrchestrator(), config)) if (event.type === 'failed') throw event.error;
   };
 
-  const planError = async (config: string): Promise<ConfigError> => {
-    try {
-      await newOrchestrator().plan(config);
-    } catch (error) {
-      if (error instanceof ConfigError) return error;
-
-      throw error;
-    }
-
-    throw new Error('Expected the plan to fail');
-  };
+  const planError = (config: string) => errorOf(() => newOrchestrator().plan(config));
 
   const file = (name: string, content: string, count = '') => `resource "local_file" "${name}" {${count}\n  path = "${path.join(dir, name)}.txt"\n  content = ${content}\n}`;
 

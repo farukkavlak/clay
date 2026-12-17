@@ -8,7 +8,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { orchestratorIn } from '../helpers';
+import { errorOf, orchestratorIn } from '../helpers';
 
 const outputsOf = (events: RunEvent[]) => {
   const done = events.find((event) => event.type === 'done');
@@ -152,7 +152,7 @@ describe('data source values in the plan', () => {
     const reading = async () => {
       for await (const event of newOrchestrator().runPlan({ ...saved, dataSources: {} }, counted())) events.push(event);
     };
-    const error = await reading().catch((error_: unknown) => error_);
+    const error = await errorOf(() => reading());
 
     // The run itself stops: a failure it reports would let the rest go on.
     expect(events.filter((event) => event.type === 'failed')).toEqual([]);

@@ -1,14 +1,12 @@
 import { ExactNumber, types, UNKNOWN } from '@clay/provider';
 
-import { ConfigError } from '@clay/parser';
-
 import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { orchestratorIn, placeOf } from '../helpers';
+import { errorOf, orchestratorIn, placeOf } from '../helpers';
 import { start } from '../start';
 
 const FILE = types.object({ id: types.string, path: types.string, content: types.string, content_base64: types.string });
@@ -22,17 +20,7 @@ describe('a whole resource instance read as a value', () => {
     for await (const event of start(newOrchestrator(), config)) if (event.type === 'failed') throw event.error;
   };
 
-  const planError = async (config: string): Promise<ConfigError> => {
-    try {
-      await newOrchestrator().plan(config);
-    } catch (error) {
-      if (error instanceof ConfigError) return error;
-
-      throw error;
-    }
-
-    throw new Error('Expected the plan to fail');
-  };
+  const planError = (config: string) => errorOf(() => newOrchestrator().plan(config));
 
   const at = (name: string) => path.join(dir, `${name}.txt`);
 

@@ -1,11 +1,10 @@
 import { kit, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types } from '@clay/provider';
-import { ConfigError } from '@clay/parser';
 import { localProvider } from '@clay/provider-local';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { orchestratorIn, placeOf } from '../helpers';
+import { errorOf, orchestratorIn, placeOf } from '../helpers';
 
 const TAGGED: Schema = { tags: { type: types.set(types.string), required: true } };
 
@@ -73,17 +72,7 @@ describe('a module called with count = 0', () => {
     await fs.writeFile(path.join(dir, 'm', 'main.clay'), content);
   };
 
-  async function planError(): Promise<ConfigError> {
-    try {
-      await newOrchestrator().plan(CALL);
-    } catch (error) {
-      if (error instanceof ConfigError) return error;
-
-      throw error;
-    }
-
-    throw new Error('Expected the plan to fail');
-  }
+  const planError = () => errorOf(() => newOrchestrator().plan(CALL));
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-no-instances-'));
@@ -321,19 +310,7 @@ describe('a block with no instance at the root', () => {
     await fs.rm(dir, { recursive: true, force: true });
   });
 
-  async function planError(config: string): Promise<ConfigError> {
-    const engine = orchestratorIn(dir, localProvider(kit, { root: dir }));
-
-    try {
-      await engine.plan(config);
-    } catch (error) {
-      if (error instanceof ConfigError) return error;
-
-      throw error;
-    }
-
-    throw new Error('Expected the plan to fail');
-  }
+  const planError = (config: string) => errorOf(() => orchestratorIn(dir).plan(config));
 
   it.each([
     ['a count of 0', 'resource "random_string" "s" {\n  count  = 0\n  length = -1\n}', 'random_string requires "length" attribute (number > 0)'],

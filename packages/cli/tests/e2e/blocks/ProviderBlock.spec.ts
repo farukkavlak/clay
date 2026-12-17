@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { orchestratorIn } from '../helpers';
+import { errorOf, orchestratorIn } from '../helpers';
 import { start } from '../start';
 
 const THING: Schema = { label: { type: types.string, required: true } };
@@ -107,20 +107,16 @@ describe('a provider block', () => {
   });
 
   it('refuses an argument the provider does not take, where it is written', async () => {
-    const error = await engine()
-      .plan(`provider "cfg" {\n  region = "eu"\n  regoin = "eu"\n}\n${THING_A}`)
-      .catch((error_: unknown) => error_);
+    const error = await errorOf(() => engine().plan(`provider "cfg" {\n  region = "eu"\n  regoin = "eu"\n}\n${THING_A}`));
 
     expect(error).toMatchObject({ message: 'provider "cfg" has no attribute "regoin"; did you mean "region"?', position: { line: 3, column: 3 } });
   });
 
   it('refuses a value of the wrong type, where it is written', async () => {
-    const error = await engine()
-      .plan(`provider "cfg" {\n  region = ["eu"]\n}\n${THING_A}`)
-      .catch((error_: unknown) => error_);
+    const error = await errorOf(() => engine().plan(`provider "cfg" {\n  region = ["eu"]\n}\n${THING_A}`));
 
     expect(error).toMatchObject({ position: { line: 2 } });
-    expect((error as Error).message).toContain('region');
+    expect(error.message).toContain('region');
   });
 
   it('refuses a block for a provider there is none of', async () => {
@@ -136,9 +132,7 @@ describe('a provider block', () => {
   ])('refuses %s, at the value it writes', async (_title, value, chain) => {
     const config = `locals { r = cfg_thing.a.label }\ndata "local_file" "d" {\n  path = "${path.join(dir, 'd.txt')}"\n  depends_on = [cfg_thing.a]\n}\nprovider "cfg" {\n  ${value}\n}\n${THING_A}`;
 
-    const error = await engine()
-      .plan(config)
-      .catch((error_: unknown) => error_);
+    const error = await errorOf(() => engine().plan(config));
 
     expect(error).toMatchObject({
       message: `provider "cfg" reads ${chain}, but a provider block reads no resource or module: it is configured before the resources it makes`,
@@ -169,12 +163,10 @@ describe('a provider block', () => {
   });
 
   it('refuses a block that reads a data source of its own provider, at the value it writes', async () => {
-    const error = await engine()
-      .plan('data "cfg_data" "d" { label = "eu" }\nprovider "cfg" { region = data.cfg_data.d.label }')
-      .catch((error_: unknown) => error_);
+    const error = await errorOf(() => engine().plan('data "cfg_data" "d" { label = "eu" }\nprovider "cfg" { region = data.cfg_data.d.label }'));
 
     expect(error).toMatchObject({ message: expect.stringContaining('provider "cfg"'), position: { line: 2 } });
-    expect((error as Error).message).toContain('Dependency cycle detected');
+    expect(error.message).toContain('Dependency cycle detected');
   });
 
   it('hides why configure failed when a value it was given is sensitive', async () => {
@@ -199,16 +191,16 @@ describe('a provider block', () => {
     ['validate', (config: string) => engine({ region: CONFIG.region }).validate(config)],
     ['plan', (config: string) => engine({ region: CONFIG.region }).plan(config)],
   ])("is refused by the provider's check in %s, at the block, and configures nothing", async (_title, run) => {
-    const error = await run(`${THING_A}provider "cfg" {\n  region = "nowhere"\n}\n`).catch((error_: unknown) => error_);
+    const error = await errorOf(() => run(`${THING_A}provider "cfg" {\n  region = "nowhere"\n}\n`));
 
     expect(error).toMatchObject({ message: 'region "nowhere" is no region', block: 'provider "cfg"', position: { line: 2 } });
     expect(log).toEqual([]);
   });
 
   it("places the check's refusal at the aliased block it is about", async () => {
-    const error = await engine({ region: CONFIG.region })
-      .validate(`provider "cfg" {\n  region = "eu"\n}\nprovider "cfg" {\n  alias = "far"\n  region = "nowhere"\n}\n`)
-      .catch((error_: unknown) => error_);
+    const error = await errorOf(() =>
+      engine({ region: CONFIG.region }).validate(`provider "cfg" {\n  region = "eu"\n}\nprovider "cfg" {\n  alias = "far"\n  region = "nowhere"\n}\n`)
+    );
 
     expect(error).toMatchObject({ message: 'region "nowhere" is no region', block: 'provider "cfg" alias "far"', position: { line: 4 } });
   });
@@ -218,25 +210,19 @@ describe('a provider block', () => {
   });
 
   it('shows the reason of a refusal where the attribute the schema marks is not set', async () => {
-    const error = await engine()
-      .validate(`provider "cfg" {\n  region = "nowhere"\n}\n`)
-      .catch((error_: unknown) => error_);
+    const error = await errorOf(() => engine().validate(`provider "cfg" {\n  region = "nowhere"\n}\n`));
 
     expect(error).toMatchObject({ message: 'region "nowhere" is no region', position: { line: 1 } });
   });
 
   it('hides the reason of a refusal where a sensitive value is set, and places it at the block', async () => {
-    const error = await engine()
-      .validate(`provider "cfg" {\n  region = "nowhere"\n  token = "s3cret"\n}\n`)
-      .catch((error_: unknown) => error_);
+    const error = await errorOf(() => engine().validate(`provider "cfg" {\n  region = "nowhere"\n  token = "s3cret"\n}\n`));
 
     expect(error).toMatchObject({ message: 'provider "cfg" failed on its configuration; a value given to it is sensitive, so the reason is not shown', position: { line: 1 } });
   });
 
   it('places a failed configure at the block, naming the provider once', async () => {
-    const error = await engine({ region: CONFIG.region })
-      .plan(`${THING_A}provider "cfg" {\n  region = "closed"\n}\n`)
-      .catch((error_: unknown) => error_);
+    const error = await errorOf(() => engine({ region: CONFIG.region }).plan(`${THING_A}provider "cfg" {\n  region = "closed"\n}\n`));
 
     expect(error).toMatchObject({ message: 'region "closed" takes no requests', block: 'provider "cfg"', position: { line: 2 } });
   });

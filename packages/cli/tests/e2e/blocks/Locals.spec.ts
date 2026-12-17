@@ -1,25 +1,11 @@
 import { ExactNumber, UNKNOWN } from '@clay/provider';
 
-import { ConfigError } from '@clay/parser';
-
 import { LocalBackend, StateManager } from '@clay/state';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { orchestratorIn } from '../helpers';
-
-const refusal = async (work: Promise<unknown>): Promise<ConfigError> => {
-  try {
-    await work;
-  } catch (error) {
-    if (error instanceof ConfigError) return error;
-
-    throw error;
-  }
-
-  throw new Error('Expected the configuration to be refused');
-};
+import { errorOf, orchestratorIn } from '../helpers';
 
 const unused = (content: string) => `locals { names = ["a", "b"] }\nresource "local_file" "f" {\n  count   = 0\n  path    = "x"\n  content = ${content}\n}`;
 
@@ -101,7 +87,7 @@ describe('locals', () => {
   });
 
   it('refuses a local that is not declared, where it is read', async () => {
-    const error = await refusal(validate('locals { a = 1 }\noutput "o" {\n  value = local.nope\n}'));
+    const error = await errorOf(() => validate('locals { a = 1 }\noutput "o" {\n  value = local.nope\n}'));
 
     expect(error.message).toBe('local "nope" is not defined');
     expect(error.position).toMatchObject({ line: 3, column: 11 });
@@ -112,8 +98,8 @@ describe('locals', () => {
     await writeModule('own', 'locals { inner = 1 }\noutput "o" { value = 1 }');
     await writeModule('reads', 'output "o" { value = local.outer }');
 
-    const inCaller = await refusal(validate('module "m" { source = "./own" }\noutput "o" { value = local.inner }'));
-    const inModule = await refusal(validate('locals { outer = 1 }\nmodule "m" { source = "./reads" }'));
+    const inCaller = await errorOf(() => validate('module "m" { source = "./own" }\noutput "o" { value = local.inner }'));
+    const inModule = await errorOf(() => validate('locals { outer = 1 }\nmodule "m" { source = "./reads" }'));
 
     expect(inCaller.message).toBe('local "inner" is not defined');
     expect(inModule.message).toBe('local "outer" is not defined');
@@ -128,8 +114,8 @@ describe('locals', () => {
   });
 
   it('refuses locals that read each other, and one that reads itself', async () => {
-    const two = await refusal(validate('locals {\n  a = local.b\n  b = local.a\n}'));
-    const one = await refusal(validate('locals { a = [local.a] }'));
+    const two = await errorOf(() => validate('locals {\n  a = local.b\n  b = local.a\n}'));
+    const one = await errorOf(() => validate('locals { a = [local.a] }'));
 
     expect(two.message).toBe('Dependency cycle detected: local.a -> local.b -> local.a');
     expect(two.block).toBe('local "a"');
@@ -137,7 +123,7 @@ describe('locals', () => {
   });
 
   it('refuses count.index in a local, which belongs to no instance', async () => {
-    const error = await refusal(validate('locals { i = count.index }'));
+    const error = await errorOf(() => validate('locals { i = count.index }'));
 
     expect(error.message).toBe('count.index is only known inside a resource, a data source or a module call that has count');
     expect(error.block).toBe('local "i"');
@@ -146,7 +132,7 @@ describe('locals', () => {
   it('reports a mistake in a local nothing reads, in a module that makes no instance', async () => {
     await writeModule('m', 'locals {\n  unread = tolist([1, true])\n}');
 
-    const error = await refusal(validate('module "m" {\n  count  = 0\n  source = "./m"\n}'));
+    const error = await errorOf(() => validate('module "m" {\n  count  = 0\n  source = "./m"\n}'));
 
     expect(error.position).toMatchObject({ file: 'm/main.clay', line: 2 });
     expect(error.block).toBe('local "unread"');
@@ -155,7 +141,7 @@ describe('locals', () => {
   it('reports a local that fails at plan at the local, in the instance of its module', async () => {
     await writeModule('m', 'variable "names" {\n  type = list(string)\n}\nlocals {\n  third = var.names[2]\n}');
 
-    const error = await refusal(newOrchestrator().plan('module "m" {\n  count  = 1\n  source = "./m"\n  names  = ["a"]\n}'));
+    const error = await errorOf(() => newOrchestrator().plan('module "m" {\n  count  = 1\n  source = "./m"\n  names  = ["a"]\n}'));
 
     expect(error.message).toBe('var.names has no item [2]: it holds 1');
     expect(error.position).toMatchObject({ file: 'm/main.clay', line: 5 });
@@ -166,7 +152,7 @@ describe('locals', () => {
   it('refuses at plan a local that reads into a string not known yet, at the local, before anything is made', async () => {
     const config = 'resource "random_string" "s" { length = 3 }\nlocals {\n  bad = random_string.s.result.nope\n}';
 
-    const error = await refusal(apply(config));
+    const error = await errorOf(() => apply(config));
     const state = await new StateManager(new LocalBackend(dir)).read();
 
     expect(error.message).toBe('random_string.s.result is a string and cannot be read into');
@@ -246,7 +232,7 @@ describe('locals', () => {
 
   describe('read as written, in a block that makes no instance', () => {
     it('has the type its value has', async () => {
-      const error = await refusal(validate(unused('local.names')));
+      const error = await errorOf(() => validate(unused('local.names')));
 
       expect(error.message).toBe('content is a tuple, where local_file takes a string');
       expect(error.block).toBe('resource "local_file" "f"');
@@ -254,7 +240,7 @@ describe('locals', () => {
 
     it('is read into as far as it is known', async () => {
       await expect(validate(unused('local.names[1]'))).resolves.toBeUndefined();
-      const error = await refusal(validate(unused('local.names[2]')));
+      const error = await errorOf(() => validate(unused('local.names[2]')));
 
       expect(error.message).toBe('local.names has no item [2]: it holds 2');
     });
@@ -263,7 +249,7 @@ describe('locals', () => {
       const config =
         'variable "tags" {\n  type    = map(string)\n  default = {}\n}\nlocals {\n  outer = local.inner\n  inner = var.tags\n}\nresource "local_file" "f" {\n  count   = 0\n  path    = "x"\n  content = local.outer\n}';
 
-      const error = await refusal(validate(config));
+      const error = await errorOf(() => validate(config));
 
       expect(error.message).toBe('content is a map, where local_file takes a string');
     });
@@ -271,7 +257,7 @@ describe('locals', () => {
     it('reports a mistake in a local at the local, not at what reads it', async () => {
       await writeModule('m', 'locals {\n  bad = tolist([1, true])\n}\nresource "local_file" "f" {\n  path    = "x"\n  content = local.bad\n}');
 
-      const error = await refusal(validate('module "m" {\n  count  = 0\n  source = "./m"\n}'));
+      const error = await errorOf(() => validate('module "m" {\n  count  = 0\n  source = "./m"\n}'));
 
       expect(error.position).toMatchObject({ file: 'm/main.clay', line: 2 });
       expect(error.block).toBe('local "bad"');

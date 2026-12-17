@@ -1,6 +1,5 @@
 import { kit, types } from '@clay/provider';
 import { RunEvent } from '@clay/orchestrator';
-import { ConfigError } from '@clay/parser';
 import { parsePlanFile, serializePlan } from '@clay/planner';
 import { localProvider } from '@clay/provider-local';
 import { LocalBackend } from '@clay/state';
@@ -11,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createPlanCommand } from '../../../src/commands/plan';
 import { createStateCommand } from '../../../src/commands/state';
-import { orchestratorIn, placeOf } from '../helpers';
+import { errorOf, orchestratorIn, placeOf } from '../helpers';
 import { start } from '../start';
 
 describe('a resource with for_each', () => {
@@ -53,17 +52,7 @@ describe('a resource with for_each', () => {
     return actions.map((action) => [action.type, action.name, action.key]);
   };
 
-  const planError = async (config: string): Promise<ConfigError> => {
-    try {
-      await newOrchestrator().plan(config);
-    } catch (error) {
-      if (error instanceof ConfigError) return error;
-
-      throw error;
-    }
-
-    throw new Error('Expected the plan to fail');
-  };
+  const planError = (config: string) => errorOf(() => newOrchestrator().plan(config));
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-for-each-'));

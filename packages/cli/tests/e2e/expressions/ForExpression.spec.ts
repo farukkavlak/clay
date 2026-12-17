@@ -1,6 +1,5 @@
 import { types, UNKNOWN } from '@clay/provider';
 
-import { ConfigError } from '@clay/parser';
 import { parsePlanFile, serializePlan } from '@clay/planner';
 
 import { LocalBackend } from '@clay/state';
@@ -9,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { orchestratorIn, placeOf } from '../helpers';
+import { errorOf, orchestratorIn, placeOf } from '../helpers';
 import { start } from '../start';
 
 const names = 'variable "names" { default = ["a", "b"] }';
@@ -24,17 +23,7 @@ describe('a for expression', () => {
     for await (const event of start(newOrchestrator(), config)) if (event.type === 'failed') throw event.error;
   };
 
-  const planError = async (config: string): Promise<ConfigError> => {
-    try {
-      await newOrchestrator().plan(config);
-    } catch (error) {
-      if (error instanceof ConfigError) return error;
-
-      throw error;
-    }
-
-    throw new Error('Expected the plan to fail');
-  };
+  const planError = (config: string) => errorOf(() => newOrchestrator().plan(config));
 
   const outputs = async () => {
     const state = await new LocalBackend(dir).read();
