@@ -1796,3 +1796,20 @@ describe('Clay Parser', () => {
     });
   });
 });
+
+describe('the block a parse error names', () => {
+  it.each([
+    ['an attribute it does not take', 'variable "v" {\n  colour = "red"\n}', 'variable "v"'],
+    ['a value that is missing', 'output "o" {\n  value =\n}', 'output "o"'],
+    ['a block inside it', 'resource "t" "a" {\n  lifecycle {\n    nope = true\n  }\n}', 'resource "t" "a"'],
+    ['what it needs and was not given', 'output "o" {\n}', 'output "o"'],
+    ['a block that never closes, though the line is in the next one', 'resource "t" "a" {\n  x = 1\n\nresource "t" "b" {\n}', 'resource "t" "a"'],
+    ['the second of two blocks', 'locals {\n  a = 1\n}\nlocals {\n  b =\n}', 'locals'],
+  ])('is the one at the top of the file for %s', (_, input, block) => {
+    expect(errorOf(input).block).toBe(block);
+  });
+
+  it('is none where the header of the block is wrong', () => {
+    expect(errorOf('resource "t" {\n}').block).toBeUndefined();
+  });
+});

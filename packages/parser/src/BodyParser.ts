@@ -1,5 +1,5 @@
 import { AttributeValue, Label } from './ast';
-import { Attribute, Block, Body, Header, Inside, Schema } from './body';
+import { Attribute, Block, Body, Header, inBlock, Inside, Schema } from './body';
 import { ExpressionParser } from './ExpressionParser';
 import { Token, TokenType } from './tokens';
 import { TokenStream } from './TokenStream';
@@ -21,7 +21,7 @@ export class BodyParser {
       this.schema.header(header, this.stream.check(TokenType.LBrace));
       // The schema refuses a header with no `{` after it.
       this.stream.advance();
-      yield { type: 'Block', ...header, body: this.parseBody(header, true) };
+      yield { type: 'Block', ...header, body: inBlock(header, () => this.parseBody(header, true)) };
     }
   }
 

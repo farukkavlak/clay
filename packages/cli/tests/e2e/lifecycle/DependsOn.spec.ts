@@ -83,7 +83,9 @@ describe('depends_on', () => {
     const { code, stderr } = await failedIn('plan');
 
     expect(code).toBe(1);
-    expect(stderr).toContain('depends_on waits for a whole object: write local_file.a, not local_file.a[0]\n\n  on main.clay line 8:\n\n  8:   depends_on = [local_file.a[0]]\n');
+    expect(stderr).toContain(
+      'depends_on waits for a whole object: write local_file.a, not local_file.a[0]\n\n  on main.clay line 8, in resource "local_file" "b":\n\n  8:   depends_on = [local_file.a[0]]\n'
+    );
   });
 
   it('refuses what the configuration does not declare, where it is written', async () => {

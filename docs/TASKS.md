@@ -1474,7 +1474,7 @@ and one with an `alias` a second instance.
       text: an address read from a state file before it is checked, a `for_each` key, the
       name `--var` gives, a module `source` and its directory, an import id. One rule:
       every text a message quotes goes through `jsonText`, one package per change
-- [ ] A parse error names no block: a bad attribute in a variable prints `on main.clay line 3:`
+- [x] A parse error named no block: a bad attribute in a variable printed `on main.clay line 3:`
       where a resolve error adds `, in variable "region"`
 - [x] `apply` says a missing file is missing the same way twice. A missing plan file and a
       missing configuration are reported with different prefixes today

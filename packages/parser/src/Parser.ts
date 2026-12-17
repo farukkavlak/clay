@@ -1,5 +1,5 @@
 import { AttributeValue, Program, spell } from './ast';
-import { Attribute } from './body';
+import { Attribute, inBlock } from './body';
 import { decodeBlock, SCHEMA } from './blocks/schema';
 import { BodyParser } from './BodyParser';
 import { ConfigError } from './ConfigError';
@@ -23,7 +23,7 @@ export class Parser {
   /** One file's blocks; what holds across a module's files is checked by `parseModule`. */
   public parse(): Program {
     const program: Program = [];
-    for (const block of this.body.blocks()) program.push(...decodeBlock(block));
+    for (const block of this.body.blocks()) program.push(...inBlock(block, () => decodeBlock(block)));
 
     return program;
   }

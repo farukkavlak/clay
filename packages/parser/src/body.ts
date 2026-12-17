@@ -1,4 +1,5 @@
 import { AttributeValue, Label } from './ast';
+import { ConfigError } from './ConfigError';
 import { Position } from './Position';
 
 /** What a block holds, before anything knows which blocks there are: attributes and blocks, in the order written. */
@@ -22,6 +23,17 @@ export interface Header {
 
 /** As the file writes it: `resource "local_file" "a"`. */
 export const spellHeader = ({ name, labels }: Header) => [name, ...labels.map((label) => `"${label.value}"`)].join(' ');
+
+/** Runs `work` on a block at the top of a file, and names the block in what it refuses. */
+export function inBlock<T>(header: Header, work: () => T): T {
+  try {
+    return work();
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+
+    throw new ConfigError(error.message, error.position, { block: spellHeader(header) }, { cause: error });
+  }
+}
 
 export interface Block extends Header {
   type: 'Block';

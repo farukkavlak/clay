@@ -149,7 +149,7 @@ describe('validate against real files', () => {
     const output = await validate('module "m" {\n  source = "./m"\n  x      = "given"\n}');
 
     expect(output).toContain("A variable's default is a constant, so it cannot hold var.nope");
-    expect(output).toContain('on m/main.clay line 2:');
+    expect(output).toContain('on m/main.clay line 2, in variable "x":');
     expect(output).toContain('\n  2:   default = var.nope\n                 ^');
   });
 

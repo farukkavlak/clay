@@ -96,7 +96,7 @@ describe('a value nested as deep as the parser takes', () => {
     const refused = await failed(['plan'], dir);
 
     expect(refused.code).toBe(1);
-    expect(refused.stderr).toContain('Nested more than 100 levels deep\n\n  on main.clay line 2:');
+    expect(refused.stderr).toContain('Nested more than 100 levels deep\n\n  on main.clay line 2, in locals:');
     expect(refused.stderr).toContain(`\n${' '.repeat('  2:   x = '.length + 100)}^`);
   });
 });
