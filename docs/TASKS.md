@@ -1574,7 +1574,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [x] Comments in `ModuleLoading.spec.ts` and `ModuleDataFlow.spec.ts` name
       `Orchestrator.run` and `Orchestrator.ts`, which do not exist, and ask questions
       rather than state reasons
-- [ ] `describe` titles say "Phase 4" and "Phase 5", which mean nothing in the repo
+- [x] `describe` titles say "Phase 4" and "Phase 5", which mean nothing in the repo
 - [ ] `ApplyPlan.spec.ts` says the CLI parses on import, so its tests drive the
       orchestrator, while ten other e2e specs run the CLI
 - [x] `Graph.spec.ts` asserts the flattened list of a simple sort, `sorted.flat()`, where
@@ -1594,14 +1594,11 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       with the command never run and with `cwd` ignored
 - [x] `Orchestrator.spec.ts` "should register a provider" asserts only `not.toThrow`,
       and passes with registration removed
-- [ ] `ModuleDataSources.spec.ts` still hands one `emptyState()` to every test; its two
-      siblings were fixed and it was missed. `ModuleOutputResolver.spec.ts` shares one
-      `ScopeManager` the same way, and its "not found" test passes only because no
-      earlier test set that key
-- [ ] `ModuleDataSources` stubs `plan` and hand-writes the actions, `modulePath` included,
-      so the module address it appears to test is its own fixture. Rewrite it against a real
-      `StateManager` in a temp directory, as `Orchestrator.spec.ts` is; what it alone pins is
-      per-module data-source scope
+- [ ] `ModuleOutputResolver.spec.ts` shares one `ScopeManager` between its tests, and its
+      "not found" test passes only because no earlier test set that key
+- [x] `ModuleLoading`, `ModuleDataFlow` and `ModuleDataSources` stub `plan` and hand-write
+      the actions, `modulePath` included, so the module address they appear to test is
+      their own fixture
 - [ ] Unit tests an e2e already covers for real: `Init.spec` "should initialize state";
       `Apply.spec` `--yes`, both plan-file applies, the rejected plan file and the failed
       apply. The rest of each file pins what an e2e cannot see and stays

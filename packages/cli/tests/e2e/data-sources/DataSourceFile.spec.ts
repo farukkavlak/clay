@@ -90,12 +90,40 @@ describe('a local_file data source', () => {
   it.each([
     ['at the root', (config: string) => config],
     ['in a module', () => 'module "m" { source = "./m" }'],
-  ])('names a data source it cannot find %s by its address', async (_, root) => {
+    ['in a module, though its caller declares one', () => 'data "local_file" "nope" { path = "main.clay" }\nmodule "m" { source = "./m" }'],
+  ])('names by its address a data source it cannot find %s', async (_, root) => {
     const config = 'output "o" { value = data.local_file.nope.content }';
     await fs.mkdir(path.join(dir, 'm'));
     await fs.writeFile(path.join(dir, 'm', 'main.clay'), config, 'utf8');
 
     await expect(newOrchestrator().plan(root(config))).rejects.toMatchObject({ message: '"data.local_file.nope" is not declared in the configuration' });
+  });
+
+  it.each([
+    ['with no count', '', 'f'],
+    ['with a count', 'count = 1', 'f[0]'],
+  ])('reads the data source of the module it is written in, where the caller has one of the same name, %s', async (_, count, own) => {
+    await fs.mkdir(path.join(dir, 'm'));
+    await fs.writeFile(path.join(dir, 'root.txt'), 'root', 'utf8');
+    await fs.writeFile(path.join(dir, 'm', 'module.txt'), 'module', 'utf8');
+    await fs.writeFile(
+      path.join(dir, 'm', 'main.clay'),
+      `data "local_file" "f" { path = "${path.join(dir, 'm', 'module.txt')}" }\noutput "content" { value = data.local_file.f.content }`,
+      'utf8'
+    );
+    const config = `
+      data "local_file" "f" {
+        ${count}
+        path = "${path.join(dir, 'root.txt')}"
+      }
+      module "m" { source = "./m" }
+      output "own" { value = data.local_file.${own}.content }
+      output "module" { value = module.m.content }
+    `;
+
+    const { outputs } = await newOrchestrator().plan(config);
+
+    expect([outputs.own.new?.value, outputs.module.new?.value]).toEqual(['root', 'module']);
   });
 
   it('names a data source by its address when the attribute read from it is missing', async () => {
