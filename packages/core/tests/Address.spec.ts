@@ -5,7 +5,7 @@ import { Address, ModuleAddress, parseMovable } from '../src/index';
 describe('Address', () => {
   describe('toString', () => {
     it('formats root resource correctly', () => {
-      const addr = Address.root('aws_instance', 'web');
+      const addr = new Address(ModuleAddress.root, 'aws_instance', 'web');
       expect(addr.toString()).toBe('aws_instance.web');
     });
 
@@ -142,7 +142,7 @@ describe('Address', () => {
   describe('withoutKeys', () => {
     it.each([
       ['an instance in a module instance', new Address(ModuleAddress.root.child('app', 0).child('db', 'x'), 'local_file', 'a', 2), 'module.app.module.db.local_file.a'],
-      ['a resource at the root with no key', Address.root('local_file', 'a'), 'local_file.a'],
+      ['a resource at the root with no key', new Address(ModuleAddress.root, 'local_file', 'a'), 'local_file.a'],
     ])('drops every key of %s', (_, address, written) => {
       expect(address.withoutKeys().toString()).toBe(written);
     });

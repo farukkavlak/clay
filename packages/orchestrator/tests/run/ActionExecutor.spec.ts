@@ -1,5 +1,5 @@
 import { CreateRequest, ExactNumber, PlanRequest, Provider, Schema, types, UNKNOWN, UpdateRequest } from '@clay/provider';
-import { Address, emptyState, State } from '@clay/core';
+import { Address, emptyState, State, ModuleAddress } from '@clay/core';
 import { AttributeValue } from '@clay/parser';
 import { PlanAction } from '@clay/planner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -156,7 +156,7 @@ describe('ActionExecutor', () => {
     vi.clearAllMocks();
   });
 
-  const context = Address.root('test', 'main');
+  const context = new Address(ModuleAddress.root, 'test', 'main');
 
   function plansAtApply(after: Record<string, unknown>, replace: (string | number)[][] = []): void {
     vi.mocked(mockProvider.plan).mockImplementationOnce(async (_type, request) => ({ after: { ...after, ...request.config }, replace }));

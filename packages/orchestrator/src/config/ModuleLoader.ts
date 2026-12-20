@@ -78,25 +78,14 @@ export class ModuleLoader {
     private readonly scopeManager: ScopeManager
   ) {}
 
-  async loadModuleTree({ inputs = [], unset }: RootValues = {}, part: Part = 'all'): Promise<Loaded & { root: Statement[] }> {
+  loadModuleTree({ inputs = [], unset }: RootValues = {}, part: Part = 'all'): Loaded & { root: Statement[] } {
     const loaded: Loaded = { resources: [], modules: [] };
     this.contents.clear();
-    const rootProgram = this.rootProgram(inputs, part);
+    const root = this.rootProgram(inputs, part);
 
-    const parentAddress = ModuleAddress.root;
-    loaded.modules.push({ address: parentAddress, program: rootProgram });
-    this.scopeManager.setDirectory(scopeOf(parentAddress), '.');
-    this.declareVariables(rootProgram, parentAddress, unset);
-    this.declareLocals(rootProgram, parentAddress);
-    this.declareBlocks(rootProgram, parentAddress);
+    this.loadModule({ address: ModuleAddress.root, program: root }, ['.'], loaded, unset);
 
-    for (const stmt of rootProgram)
-      if (stmt.type === 'Resource') {
-        const address = Address.root(stmt.resourceType, stmt.name);
-        loaded.resources.push({ uniqueId: address.toString(), address, block: stmt });
-      } else if (stmt.type === 'Module') await this.loadChildModule(stmt, '.', parentAddress, loaded, ['.']);
-
-    return { ...loaded, root: rootProgram };
+    return { ...loaded, root };
   }
 
   /** A destroy goes on with no file, since what it destroys is in the state. Every value given is checked against the whole module. */
@@ -111,28 +100,33 @@ export class ModuleLoader {
     return part === 'providers' ? slice : whole;
   }
 
-  private async loadChildModule(stmt: ModuleBlock, parentDir: string, parentAddress: ModuleAddress, loaded: Loaded, loadingDirs: string[]): Promise<void> {
-    const moduleName = stmt.name;
-    const { moduleDir, moduleProgram } = this.readModule(stmt, parentDir, parentAddress, loadingDirs);
+  /** `dirs` are the directories from the root's to this module's own. */
+  private loadModule(module: LoadedModule, dirs: string[], loaded: Loaded, unset?: RootValues['unset']): void {
+    const { address, program } = module;
 
-    const childAddress = parentAddress.child(moduleName);
-    this.declareInputs(stmt, moduleProgram, childAddress, parentAddress);
+    loaded.modules.push(module);
+    this.scopeManager.setDirectory(scopeOf(address), dirs.at(-1)!);
+    this.declareVariables(program, address, unset);
+    this.declareLocals(program, address);
+    this.declareBlocks(program, address);
 
-    loaded.modules.push({ address: childAddress, program: moduleProgram });
-    this.scopeManager.setDirectory(scopeOf(childAddress), moduleDir);
-    this.scopeManager.declareOutputs(scopeOf(childAddress), outputsOf(moduleProgram), outputBlocksOf(moduleProgram));
-    this.declareVariables(moduleProgram, childAddress);
-    this.declareLocals(moduleProgram, childAddress);
-    this.declareBlocks(moduleProgram, childAddress);
-
-    for (const childStmt of moduleProgram)
-      if (childStmt.type === 'Resource') {
-        const resourceAddress = new Address(childAddress, childStmt.resourceType, childStmt.name);
-        loaded.resources.push({ uniqueId: resourceAddress.toString(), address: resourceAddress, block: childStmt });
-      } else if (childStmt.type === 'Module') await this.loadChildModule(childStmt, moduleDir, childAddress, loaded, [...loadingDirs, moduleDir]);
+    for (const stmt of program)
+      if (stmt.type === 'Resource') {
+        const resource = new Address(address, stmt.resourceType, stmt.name);
+        loaded.resources.push({ uniqueId: resource.toString(), address: resource, block: stmt });
+      } else if (stmt.type === 'Module') this.loadChildModule(stmt, address, dirs, loaded);
   }
 
-  private readModule(stmt: ModuleBlock, parentDir: string, parentAddress: ModuleAddress, loadingDirs: string[]): { moduleDir: string; moduleProgram: Statement[] } {
+  private loadChildModule(stmt: ModuleBlock, parent: ModuleAddress, parentDirs: string[], loaded: Loaded): void {
+    const { moduleDir, moduleProgram } = this.readModule(stmt, parent, parentDirs);
+    const address = parent.child(stmt.name);
+
+    this.declareInputs(stmt, moduleProgram, address, parent);
+    this.scopeManager.declareOutputs(scopeOf(address), outputsOf(moduleProgram), outputBlocksOf(moduleProgram));
+    this.loadModule({ address, program: moduleProgram }, [...parentDirs, moduleDir], loaded);
+  }
+
+  private readModule(stmt: ModuleBlock, parentAddress: ModuleAddress, parentDirs: string[]): { moduleDir: string; moduleProgram: Statement[] } {
     const source = stmt.attributes.source;
     const place = { block: spell(stmt), module: scopeOf(parentAddress) || undefined };
 
@@ -143,8 +137,8 @@ export class ModuleLoader {
       throw new ConfigError(`module "${stmt.name}" has source "${source.value}", which is not a local path: a source starts with ./ or ../`, source.position, place);
 
     // The trailing "." normalizes the path, so a cycle is detected on the hop that closes it.
-    const moduleDir = path.posix.join(parentDir, source.value, '.');
-    if (loadingDirs.includes(moduleDir)) throw new ConfigError(`Module source cycle detected: ${[...loadingDirs, moduleDir].join(' -> ')}`, source.position, place);
+    const moduleDir = path.posix.join(parentDirs.at(-1)!, source.value, '.');
+    if (parentDirs.includes(moduleDir)) throw new ConfigError(`Module source cycle detected: ${[...parentDirs, moduleDir].join(' -> ')}`, source.position, place);
 
     const moduleProgram = this.parseConfig(moduleDir);
     if (moduleProgram === undefined) throw new ConfigError(`module "${stmt.name}" has no .clay file in directory "${moduleDir}"`, source.position, place);

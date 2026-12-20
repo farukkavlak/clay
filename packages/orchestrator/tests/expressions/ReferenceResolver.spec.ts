@@ -23,7 +23,7 @@ const template = (...value: TemplatePart[]): AttributeValue => ({ type: 'Templat
 const reference = (...parts: (string | number)[]) => ({ type: 'Reference' as const, value: steps(...parts), position });
 
 const inInstance = (module: ModuleAddress) => new Address(module, 'resource', 'main');
-const context = Address.root('resource', 'main');
+const context = new Address(ModuleAddress.root, 'resource', 'main');
 
 const state: State = {
   version: STATE_VERSION,

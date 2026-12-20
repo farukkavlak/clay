@@ -18,7 +18,7 @@ import { tableOf } from '../schemas';
 
 const ref = (spelled: string) => parseReference(steps(...spelled.split('.'))) as DataReference;
 
-const context = Address.root('resource', 'main');
+const context = new Address(ModuleAddress.root, 'resource', 'main');
 const schemas = tableOf([['src', { v: { type: types.string } }]]);
 
 /** `data.src.s` with `count = 2` in a module instance, read through a reader that keeps what a plan read. */

@@ -48,7 +48,7 @@ const fresh = () => {
 };
 
 describe('ModuleOutputResolver', () => {
-  const context = Address.root('resource', 'main');
+  const context = new Address(ModuleAddress.root, 'resource', 'main');
 
   it('reads an output of a module', () => {
     const { scopes, resolver } = fresh();

@@ -1491,7 +1491,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [x] `validatePlanFile` is exported although `parsePlanFile` is the way in
 - [x] `Graph.getNode` is followed by `!` at six call sites; the graph should hand back a
       node or say it has none
-- [ ] `ModuleLoader.loadModuleTree` is `async` with nothing to await, and walks the same
+- [x] `ModuleLoader.loadModuleTree` is `async` with nothing to await, and walks the same
       statements as `loadChildModule` does
 - [ ] The root address is spelled three ways
 - [ ] `applyGraph` reads `?.dependencies ?? []` in two places, which reads a missing state

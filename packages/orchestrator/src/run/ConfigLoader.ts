@@ -28,7 +28,7 @@ export class ConfigLoader {
   ) {}
 
   async load(values?: RootValues, part?: Part): Promise<LoadedConfig> {
-    const { resources: loadedResources, modules: loadedModules, root: mainProgram } = await this.moduleLoader.loadModuleTree(values, part);
+    const { resources: loadedResources, modules: loadedModules, root: mainProgram } = this.moduleLoader.loadModuleTree(values, part);
     this.checkDefaults(loadedModules);
 
     for (const { uniqueId, block } of loadedResources) {

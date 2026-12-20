@@ -91,7 +91,7 @@ describe('DependencyGraphBuilder', () => {
 
   // A resource's key is its address, so the keys must differ for a variable with a similar name.
   it('keeps a variable and a resource whose address reads like one apart', () => {
-    const address = Address.root('vars', 'x');
+    const address = new Address(ModuleAddress.root, 'vars', 'x');
     const named: LoadedResource = { uniqueId: address.toString(), address, block: resourceBlock('vars', 'x', {}) };
     const root = module([], [variableBlock('x', { default: str('1') })]);
 

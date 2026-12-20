@@ -18,7 +18,7 @@ const schemas = schemasOf([['random_string', { id: { type: types.string, compute
 /** Every block is declared at load, with what it is given. */
 const declaring = (type: string, name: string, attributes = {}) => {
   const scopes = new ScopeManager(new Versions());
-  const context = Address.root(type, name);
+  const context = new Address(ModuleAddress.root, type, name);
   scopes.declareBlock(context.toString(), { block: resourceBlock(type, name, attributes), context });
   return scopes;
 };
@@ -164,7 +164,7 @@ describe('the marks a module output reference will have, read before any instanc
 
 describe('the values whose marks a reference takes, read before any instance exists', () => {
   const LENGTH = str('4');
-  const block = { context: Address.root('random_string', 's'), declaration: spell(resourceBlock('random_string', 's')), held: expect.any(Function) };
+  const block = { context: new Address(ModuleAddress.root, 'random_string', 's'), declaration: spell(resourceBlock('random_string', 's')), held: expect.any(Function) };
 
   const sourcesOf = (repetition: 'count' | 'for_each' | undefined, ...path: (string | number)[]) => {
     const instances = new Instances();

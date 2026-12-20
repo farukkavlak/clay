@@ -60,10 +60,6 @@ export class Address {
     return new Address(module, this.resourceType, this.name, keys.at(-1));
   }
 
-  static root(resourceType: string, name: string): Address {
-    return new Address(ModuleAddress.root, resourceType, name);
-  }
-
   /** A caller's `refuse` says why the input is not an address, in its own words. */
   static parse(input: string, refuse: Refuse = invalid(input)): Address {
     const { module, rest } = readModules(readSegments(input, refuse), refuse);

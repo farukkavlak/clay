@@ -10,7 +10,7 @@ const keysOf = (references: Reference[]) =>
 
 describe('ReferenceScanner', () => {
   const scanner = new ReferenceScanner(new ModuleInstances());
-  const context = Address.root('resource', 'main');
+  const context = new Address(ModuleAddress.root, 'resource', 'main');
   const inModule = new Address(ModuleAddress.root.child('app'), 'resource', 'main');
 
   it('finds self as a reference to no block, so it adds no edge', () => {

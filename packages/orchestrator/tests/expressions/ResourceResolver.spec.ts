@@ -1,5 +1,5 @@
 import { types, UNKNOWN } from '@clay/provider';
-import { Address, State, STATE_VERSION } from '@clay/core';
+import { Address, State, STATE_VERSION, ModuleAddress } from '@clay/core';
 import { parseReference, ResourceReference } from '@clay/parser';
 import { describe, expect, it } from 'vitest';
 
@@ -20,7 +20,7 @@ const held = (id: string, tags: Record<string, unknown>) => ({ resourceType: 'it
 
 describe('ResourceResolver', () => {
   const resolver = new ResourceResolver(new Instances(), new Planned(versions), tableOf([['resource', {}]]), versions);
-  const context = Address.root('resource', 'main');
+  const context = new Address(ModuleAddress.root, 'resource', 'main');
 
   const mockState: State = {
     version: STATE_VERSION,
