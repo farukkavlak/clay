@@ -356,9 +356,8 @@ export class ActionExecutor {
   /** One at a time, oldest first, each after what it kept to run before its destroy, and gone from state once destroyed, so a failure leaves the rest to the next run. */
   private async executeDeleteDeposed(action: PlanAction, currentState: State, print?: ProvisionerPrint): Promise<void> {
     const address = Address.of(action).toString();
-    const { deposed } = currentState;
-    const objects = deposed?.[address];
-    if (!deposed || !objects) throw new Error('state holds no deposed object for it, so the plan was made from another state');
+    const objects = currentState.deposed?.[address];
+    if (!objects) throw new Error('state holds no deposed object for it, so the plan was made from another state');
 
     while (objects.length > 0) {
       const [object] = objects;
@@ -373,8 +372,10 @@ export class ActionExecutor {
       objects.shift();
     }
 
-    delete deposed[address];
-    if (Object.keys(deposed).length === 0) delete currentState.deposed;
+    // Read again, as a replace may have left an object at another address meanwhile.
+    const { [address]: _destroyed, ...others } = currentState.deposed ?? {};
+    if (Object.keys(others).length > 0) currentState.deposed = others;
+    else delete currentState.deposed;
   }
 
   /** By the instance that made the object, which a replace may have moved to another. A replace that destroys first calls it on its own. */

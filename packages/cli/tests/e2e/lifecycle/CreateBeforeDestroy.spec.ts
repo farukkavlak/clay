@@ -1,6 +1,7 @@
 import { CreateRequest, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UpdateRequest } from '@clay/provider';
 import { State } from '@clay/core';
 import { RunEvent } from '@clay/orchestrator';
+import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -79,6 +80,7 @@ const called = (label: string) => `module "m" {\n  source = "./m"\n  count  = 2\
 
 const reader = (label: string) => `${rec('a', label, lifecycle)}\n${rec('b', 'b', 'note = rec.a.name')}`;
 const reading = (label: string) => `${rec('a', label)}\n${rec('b', 'b', 'note = rec.a.name', lifecycle)}`;
+const both = (a: string, b: string) => `${rec('a', a, lifecycle)}\n${rec('b', b, lifecycle)}`;
 const through = (label: string) => `${rec('a', label)}\n${rec('b', 'b', 'note = rec.a.name')}\n${rec('c', 'c', 'note = rec.b.name', lifecycle)}`;
 
 describe('create_before_destroy', () => {
@@ -217,6 +219,27 @@ describe('create_before_destroy', () => {
 
     expect(provider.seen).toEqual(['delete a1', 'delete a2']);
     expect(await held('rec.a')).toBe('a3');
+  });
+
+  it('keeps an object left deposed while another address is freed of its own', async () => {
+    await applied(both('a1', 'b1'));
+    provider.failingDelete.add('a1').add('b1');
+    await run(both('a2', 'b1'));
+    provider.failingDelete.delete('a1');
+    const destroy = provider.delete.bind(provider);
+    const steps = new EventTarget();
+    const left = once(steps, 'left');
+    provider.delete = async (type, prior) => {
+      // b1 is destroyed only once it is left deposed, so a1 goes after that.
+      if (prior.name === 'a1') await left;
+      else steps.dispatchEvent(new Event('left'));
+      await destroy(type, prior);
+    };
+
+    await run(both('a2', 'b2'));
+
+    expect(await held('rec.b')).toBe('b2');
+    expect([await deposedNames('rec.a'), await deposedNames('rec.b')]).toEqual([undefined, ['b1']]);
   });
 
   it('leaves the old object deposed for the next plan where something after it fails', async () => {
