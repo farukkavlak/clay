@@ -164,7 +164,7 @@ describe('deposed objects', () => {
 
     const error = await refusal('apply', 'plan.json', '--yes');
 
-    expect(error).toContain('Apply failed: local_file.db: state holds no deposed object');
+    expect(error).toContain('Apply failed: The saved plan destroys a deposed object of local_file.db, which the state does not hold. Plan again.');
     expect(await exists('old.txt')).toBe(true);
   });
 

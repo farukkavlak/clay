@@ -44,6 +44,36 @@ export function checkActionsMatch(actions: PlanAction[], graph: Graph<GraphNode>
   }
 }
 
+const DOES = { CREATE: 'creates', UPDATE: 'updates', REPLACE: 'replaces', DELETE: 'destroys', NO_OP: 'keeps' } as const;
+
+/** What the action is on: the object at its address, or those a replace left there. */
+function objectOf(action: PlanAction): string {
+  return `${action.deposed ? 'a deposed object of ' : ''}${Address.of(action)}`;
+}
+
+/** The second would run on what the first left, as a create would make one object twice and lose the first. */
+export function checkActedOnce(actions: PlanAction[]): void {
+  const seen = new Set<string>();
+
+  for (const action of actions) {
+    const object = objectOf(action);
+    if (seen.has(object)) throw new Error(`The saved plan has two actions for ${object}. Plan again.`);
+
+    seen.add(object);
+  }
+}
+
+/** With the moves made and the imports not yet: a create or an import takes a free address, and any other action an object that is there. */
+export function checkActionsHeld(actions: PlanAction[], { resources, deposed = {} }: State): void {
+  for (const action of actions) {
+    const imports = action.importedFrom !== undefined;
+    const held = Object.hasOwn(action.deposed ? deposed : resources, Address.of(action).toString());
+    const free = action.type === 'CREATE' || imports;
+    if (held === free)
+      throw new Error(`The saved plan ${imports ? 'imports' : DOES[action.type]} ${objectOf(action)}, which the state ${held ? 'already holds' : 'does not hold'}. Plan again.`);
+  }
+}
+
 /** A plan shows each output that comes, goes or changes, so the others are the ones in state. */
 export function plannedOutputs({ outputs }: Approved, state: State): PlannedOutputs {
   const planned: PlannedOutputs = new Map();

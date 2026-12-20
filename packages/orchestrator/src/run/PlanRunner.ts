@@ -18,7 +18,7 @@ import { LoadedConfig } from './ConfigLoader';
 import { Pace } from './parallelism';
 import { ProvisionerPrint } from './ProvisionerRunner';
 import { RunEvent } from './RunEvent';
-import { Approved, Checked, checkActionsMatch, checkOutputsMatch, dataNamed, plannedOutputs, PlanMismatch } from './savedPlanChecks';
+import { Approved, Checked, checkActedOnce, checkActionsHeld, checkActionsMatch, checkOutputsMatch, dataNamed, plannedOutputs, PlanMismatch } from './savedPlanChecks';
 import { streamed } from './streamed';
 import { Step, walkTogether } from './walkTogether';
 import { isProvider } from '../graph/providerNodes';
@@ -58,6 +58,7 @@ export class PlanRunner {
 
   async *run(saved: Approved & PlannedFrom, config: LoadedConfig, graph: Graph<GraphNode>, state: State, pace: Pace): AsyncGenerator<RunEvent> {
     const { actions } = saved;
+    checkActedOnce(actions);
     checkActionsMatch(actions, graph, this.instances);
     const outputs = plannedOutputs(saved, state);
     checkOutputsMatch(outputs, config.mainProgram);
@@ -65,6 +66,7 @@ export class PlanRunner {
     checkImportedFrom(actions, importsIn(config.loadedModules));
     // Every move first, so each entry and every dependency on it is at its new address.
     moveAsPlanned(state, saved, movesIn(config.loadedModules));
+    checkActionsHeld(actions, state);
     // Then every import, at the address the moves left free.
     Object.assign(state.resources, copyResources(saved.imported));
     this.executor.expect(actions, state);

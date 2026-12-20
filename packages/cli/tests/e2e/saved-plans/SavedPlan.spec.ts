@@ -15,6 +15,8 @@ const moduleConfig = (text: string) => `output "text" { value = "${text}" }`;
 
 const calls = (keys: string) => `module "m" {\n  for_each = ${keys}\n  source = "./m"\n}`;
 
+const fileBlock = (name: string, content = name) => `resource "local_file" "${name}" {\n  path    = "${name}.txt"\n  content = "${content}"\n}\n`;
+
 const drain = async (events: AsyncGenerator<{ type: string; error?: Error }>) => {
   for await (const event of events) if (event.type === 'failed') throw event.error;
 };
@@ -53,6 +55,7 @@ describe('a plan saved to a file', () => {
   const written = async (config: string) => serializePlan(await newOrchestrator().plan(config), { 'main.clay': config }, 'default');
   const save = async (config: string) => parsePlanFile(await written(config), 'plan.json');
 
+  const textOf = (name: string) => fs.readFile(path.join(dir, name), 'utf8');
   const runs = (saved: Awaited<ReturnType<typeof save>>, config: string) => drain(newOrchestrator().runPlan(saved, config));
 
   beforeEach(async () => {
@@ -393,6 +396,44 @@ describe('a plan saved to a file', () => {
     breaking(plan.actions[0]);
 
     expect(() => parsePlanFile(JSON.stringify(plan), 'plan.json')).toThrow(`plan.json is not a plan file: ${field} is not what Clay writes`);
+  });
+
+  describe('whose actions do not match what the state holds', () => {
+    type Objects = Record<string, Record<string, unknown>>;
+    type Plan = { actions: Record<string, unknown>[]; prevRun: Objects; prior: Objects };
+
+    it.each([
+      ['destroys an object it does not hold', (plan: Plan) => delete plan.prior['local_file.b'], 'destroys local_file.b, which the state does not hold'],
+      ['updates an object it does not hold', (plan: Plan) => delete plan.prior['local_file.a'], 'updates local_file.a, which the state does not hold'],
+      [
+        'destroys a deposed object it does not hold',
+        (plan: Plan) => plan.actions.push({ type: 'DELETE', deposed: true, resourceType: 'local_file', name: 'a' }),
+        'destroys a deposed object of local_file.a, which the state does not hold',
+      ],
+      [
+        'creates an object it already holds',
+        (plan: Plan) => {
+          for (const objects of [plan.prevRun, plan.prior]) objects['local_file.c'] = { ...objects['local_file.a'], name: 'c' };
+        },
+        'creates local_file.c, which the state already holds',
+      ],
+      ['acts on one object twice', (plan: Plan) => plan.actions.push(...plan.actions.filter(({ type }) => type === 'CREATE')), 'has two actions for local_file.c'],
+    ])('is refused before anything runs where it %s', async (_, breaking, problem) => {
+      await fs.writeFile(path.join(dir, 'main.clay'), fileBlock('a') + fileBlock('b'), 'utf8');
+      await clayOutput(dir, 'apply', '--yes');
+      await fs.writeFile(path.join(dir, 'main.clay'), fileBlock('a', 'changed') + fileBlock('c'), 'utf8');
+      await clayOutput(dir, 'plan', '--out', 'plan.json');
+      const plan = JSON.parse(await textOf('plan.json')) as Plan;
+      breaking(plan);
+      await fs.writeFile(path.join(dir, 'plan.json'), JSON.stringify(plan), 'utf8');
+      const state = await textOf('clay.state.json');
+
+      expect(await refusalIn(dir, 'apply', 'plan.json', '--yes')).toContain(`Apply failed: The saved plan ${problem}. Plan again.`);
+
+      expect([await textOf('a.txt'), await textOf('b.txt')]).toEqual(['a', 'b']);
+      await expect(fs.access(path.join(dir, 'c.txt'))).rejects.toThrow();
+      expect(await textOf('clay.state.json')).toBe(state);
+    });
   });
 
   it('is refused once another run has written the state it was made against', async () => {
