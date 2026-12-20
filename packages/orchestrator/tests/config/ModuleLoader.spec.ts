@@ -137,6 +137,19 @@ describe('ModuleLoader', () => {
     );
   });
 
+  it('refuses an input a module gives to a module it calls, in the module that calls it', () => {
+    const files = new InMemoryFiles({ 'main.clay': 'module "a" { source = "./a" }', 'a/main.clay': 'module "b" { source = "./b" content = "x" }', 'a/b/main.clay': '' });
+
+    expect(() => new ModuleLoader(files, new ScopeManager(new Versions())).loadModuleTree()).toThrow(
+      expect.objectContaining({
+        message: 'module "b" has no variable "content"',
+        position: { file: 'a/main.clay', line: 1, column: 29 },
+        block: 'module "b"',
+        module: 'module.a',
+      })
+    );
+  });
+
   it('refuses a listed file it cannot find', () => {
     const none = new InMemoryFiles({});
     const files = { list: () => ['main.clay'], read: (file: string) => none.read(file) };

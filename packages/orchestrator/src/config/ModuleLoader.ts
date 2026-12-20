@@ -8,6 +8,7 @@ import { ConfigFiles, moduleFiles } from './ConfigFiles';
 import { withGiven } from './givenValues';
 import { required } from '../values/declared';
 import { blockKey, callKey, dataSourceKey, ModuleCall, scopeOf } from '../keys';
+import { placeOf } from '../place';
 import { ScopeManager } from './ScopeManager';
 import { providerSlice } from './providerSlice';
 
@@ -27,10 +28,9 @@ export interface RootValues {
 
 /** A module's caller gives its variables their values; only the root's come from outside. */
 function noValue(variable: VariableBlock, address: ModuleAddress): ConfigError {
-  const scope = scopeOf(address);
   const hint = address.isRoot() ? `; give it one with --var ${variable.name}=<value>, CLAY_VAR_${variable.name} or clay.clayvars` : '';
 
-  return new ConfigError(`variable "${variable.name}" has no value${hint}`, variable.position, { block: spell(variable), module: scope || undefined });
+  return new ConfigError(`variable "${variable.name}" has no value${hint}`, variable.position, placeOf(spell(variable), address));
 }
 
 export interface LoadedResource {
@@ -128,7 +128,7 @@ export class ModuleLoader {
 
   private readModule(stmt: ModuleBlock, parentAddress: ModuleAddress, parentDirs: string[]): { moduleDir: string; moduleProgram: Statement[] } {
     const source = stmt.attributes.source;
-    const place = { block: spell(stmt), module: scopeOf(parentAddress) || undefined };
+    const place = placeOf(spell(stmt), parentAddress);
 
     if (source?.type !== 'String') throw new ConfigError(`Module "${stmt.name}" is missing a valid "source" attribute.`, (source ?? stmt).position, place);
 
@@ -165,10 +165,11 @@ export class ModuleLoader {
       if (key === 'source') continue;
       const variable = declared.get(key);
       if (!variable)
-        throw new ConfigError(`module "${stmt.name}" has no variable "${key}"${didYouMean(key, [...declared.keys(), ...ARGUMENTS_BESIDE.Module])}`, stmt.names[key], {
-          block,
-          module: scopeOf(parentAddress) || undefined,
-        });
+        throw new ConfigError(
+          `module "${stmt.name}" has no variable "${key}"${didYouMean(key, [...declared.keys(), ...ARGUMENTS_BESIDE.Module])}`,
+          stmt.names[key],
+          placeOf(block, parentAddress)
+        );
 
       this.scopeManager.setVariable(childScope, key, {
         value,
