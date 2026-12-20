@@ -1,4 +1,4 @@
-import { Address } from '@clay/core';
+import { Address, State } from '@clay/core';
 import { parsePlanFile, serializePlan } from '@clay/planner';
 import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
@@ -52,6 +52,27 @@ describe('a moved block', () => {
   const moves = async (config: string) => {
     const { actions } = await orchestratorIn(dir).plan(config);
     return actions.map((action) => [action.type, Address.of(action).toString(), action.movedFrom]);
+  };
+
+  const exists = async (name: string) => {
+    const names = await fs.readdir(dir);
+    return names.includes(name);
+  };
+
+  /** What a replace that could not destroy its old object leaves. */
+  const depose = async (address: string) => {
+    const old = path.join(dir, 'old.txt');
+    await fs.writeFile(old, 'old', 'utf8');
+    const state = path.join(dir, 'clay.state.json');
+    const held = JSON.parse(await fs.readFile(state, 'utf8')) as State;
+    held.deposed = { [address]: [{ attributes: { path: old, content: 'old', id: old } }] };
+    await fs.writeFile(state, JSON.stringify(held), 'utf8');
+  };
+
+  const deposedAfter = async (config: string) => {
+    await apply(config);
+    const { deposed } = await new LocalBackend(dir).read();
+    return deposed;
   };
 
   /** `./m`: a resource and a call of `./m/c`, which `each` repeats. */
@@ -390,6 +411,43 @@ describe('a moved block', () => {
     });
   });
 
+  describe('beside an object deleted outside Clay or left by a replace', () => {
+    const move = moved('local_file.a', 'local_file.b');
+
+    beforeEach(() => apply(file('a')));
+
+    it('moves what a replace left, though the object itself is gone', async () => {
+      await depose('local_file.a');
+      await fs.rm(path.join(dir, 'f.txt'));
+
+      expect(await moves(file('b') + move)).toEqual([
+        ['CREATE', 'local_file.b', undefined],
+        ['DELETE', 'local_file.b', undefined],
+      ]);
+      expect(await deposedAfter(file('b') + move)).toBeUndefined();
+      expect(await stateKeys()).toEqual(['local_file.b']);
+      expect([await exists('f.txt'), await exists('old.txt')]).toEqual([true, false]);
+    });
+
+    it('takes what a replace left at an address the move passes through', async () => {
+      await depose('local_file.b');
+
+      expect(await deposedAfter(file('c') + move + moved('local_file.b', 'local_file.c'))).toBeUndefined();
+      expect(await stateKeys()).toEqual(['local_file.c']);
+      expect([await exists('f.txt'), await exists('old.txt')]).toEqual([true, false]);
+    });
+
+    it('imports to the new address once the object moved there is gone, and calls it no move', async () => {
+      await fs.rm(path.join(dir, 'f.txt'));
+      const id = path.join(dir, 'new.txt');
+      await fs.writeFile(id, 'x', 'utf8');
+      const config = file('b').replace('f.txt', 'new.txt') + move + `import {\n to = local_file.b\n id = "${id}"\n}\n`;
+
+      expect(await moves(config)).toEqual([['NO_OP', 'local_file.b', undefined]]);
+      expect(await keysAfter(config)).toEqual(['local_file.b']);
+    });
+  });
+
   it('runs a saved plan read back from its file', async () => {
     await apply(file('a'));
     const config = file('b') + moved('local_file.a', 'local_file.b');
@@ -407,6 +465,18 @@ describe('a moved block', () => {
     await expect(async () => {
       for await (const event of orchestratorIn(dir).runPlan(saved, file('b'))) if (event.type === 'failed') throw event.error;
     }).rejects.toThrow('The saved plan moves local_file.b from local_file.a, which the configuration does not. Plan again.');
+  });
+
+  it('refuses a saved plan that leaves out a move the configuration makes', async () => {
+    await apply(file('a'));
+    const config = file('b') + moved('local_file.a', 'local_file.b');
+    const saved = await orchestratorIn(dir).plan(config);
+    const actions = saved.actions.map(({ movedFrom: _, ...action }) => action);
+
+    await expect(async () => {
+      for await (const event of orchestratorIn(dir).runPlan({ ...saved, actions }, config)) if (event.type === 'failed') throw event.error;
+    }).rejects.toThrow('The saved plan does not move local_file.b from local_file.a, which the configuration does. Plan again.');
+    expect(await stateKeys()).toEqual(['local_file.a']);
   });
 
   it.each([

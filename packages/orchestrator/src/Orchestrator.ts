@@ -9,7 +9,7 @@ import { checkApplyOrder } from './plan/applyGraph';
 import { GraphNode } from './graph/nodes';
 import { DesiredState } from './plan/DesiredStateBuilder';
 import { Walk } from './plan/PlanReader';
-import { applyMoves, checkMovedAway, copyForMoves, copyResources, Moves, movesIn } from './plan/moves';
+import { applyMoves, checkMovedAway, copyForMoves, Moves, movesIn } from './plan/moves';
 import { checkImports, Imports, importsIn } from './plan/imports';
 import { Refresh } from './plan/refresh';
 import { checkRead, heldBy, hidingReason } from './providers/providerResult';
@@ -190,14 +190,12 @@ export class Orchestrator {
     this.stateManager.requireLock('A run');
     const state = await this.stateManager.read();
     checkSameState(state, saved);
-    // The actions were planned against the refreshed resources, so they run on those.
-    state.resources = copyResources(saved.prior);
 
     const { loader, graphBuilder, runner } = this.newRun(new Limit(parallelism), this.workspace);
     const { values, part } = sourceOf(saved.destroy, saved.variables);
     const config = await loader.load(values, part);
     const graph = graphBuilder.buildExecutionGraph(config.loadedResources, config.loadedModules);
-    graphBuilder.withProviders(graph, state);
+    graphBuilder.withProviders(graph, { ...state, resources: saved.prior });
     yield* runner.run(saved, config, graph, state, { parallelism, signal });
   }
 

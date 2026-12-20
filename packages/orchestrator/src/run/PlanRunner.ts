@@ -2,7 +2,7 @@ import { Address, Resource, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { ConfigError, ResourceBlock, spell } from '@clay/parser';
 import { changesState, PlanAction } from '@clay/planner';
-import { moveResources, StateManager } from '@clay/state';
+import { StateManager } from '@clay/state';
 
 import { asError } from './asError';
 import { GraphNode } from '../graph/nodes';
@@ -10,7 +10,7 @@ import { Instances } from '../instances/Instances';
 import { blockKey } from '../keys';
 import { withPlace } from '../place';
 import { ApplyNode, applyGraph, DestroyNode } from '../plan/applyGraph';
-import { checkMovedFrom, copyResources, movesIn, plannedMoves } from '../plan/moves';
+import { copyResources, moveAsPlanned, movesIn, PlannedFrom } from '../plan/moves';
 import { checkImportedFrom, importsIn } from '../plan/imports';
 import { ActionExecutor, Running } from './ActionExecutor';
 import { Applying, ApplyVisitor, groupBy } from './ApplyVisitor';
@@ -56,16 +56,15 @@ export class PlanRunner {
     private readonly instances: Instances
   ) {}
 
-  async *run(saved: Approved, config: LoadedConfig, graph: Graph<GraphNode>, state: State, pace: Pace): AsyncGenerator<RunEvent> {
+  async *run(saved: Approved & PlannedFrom, config: LoadedConfig, graph: Graph<GraphNode>, state: State, pace: Pace): AsyncGenerator<RunEvent> {
     const { actions } = saved;
     checkActionsMatch(actions, graph, this.instances);
     const outputs = plannedOutputs(saved, state);
     checkOutputsMatch(outputs, config.mainProgram);
     const checked = { outputs, named: dataNamed(saved, graph) };
-    checkMovedFrom(actions, movesIn(config.loadedModules), state);
     checkImportedFrom(actions, importsIn(config.loadedModules));
-    // Every move first, as the plan made them, so each entry and every dependency on it is at its new address.
-    moveResources(state, plannedMoves(actions));
+    // Every move first, so each entry and every dependency on it is at its new address.
+    moveAsPlanned(state, saved, movesIn(config.loadedModules));
     // Then every import, at the address the moves left free.
     Object.assign(state.resources, copyResources(saved.imported));
     this.executor.expect(actions, state);

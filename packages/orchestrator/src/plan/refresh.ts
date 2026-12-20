@@ -64,8 +64,10 @@ export class Refresh {
           const origin = this.moves.originOf(key) ?? key;
           const attributes = await this.readBack(origin, state.resources[key]);
           this.found.set(origin, attributes);
-          if (attributes === null) delete state.resources[key];
-          else state.resources[key] = { ...state.resources[key], attributes };
+          if (attributes === null) {
+            delete state.resources[key];
+            this.moves.forget(key);
+          } else state.resources[key] = { ...state.resources[key], attributes };
         })
       )
     );

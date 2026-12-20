@@ -1,7 +1,7 @@
 import { Address, InstanceKey, ModuleAddress, ModuleStep, Resource, spellKey, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { MovedBlock, spell } from '@clay/parser';
-import { PlanAction } from '@clay/planner';
+import { Plan, PlanAction } from '@clay/planner';
 import { moveResources } from '@clay/state';
 
 import { LoadedModule } from '../config/ModuleLoader';
@@ -28,6 +28,11 @@ export class Moves {
     const origins = moves.map(([from, to]) => [to.toString(), this.origins.get(from.toString()) ?? from.toString()] as const);
     for (const [from] of moves) this.origins.delete(from.toString());
     for (const [to, origin] of origins) this.origins.set(to, origin);
+  }
+
+  /** The object at `address` is gone, so what is made there next was not moved. */
+  forget(address: string): void {
+    this.origins.delete(address);
   }
 
   originOf(address: string): string | undefined {
@@ -275,21 +280,53 @@ export function checkMovedAway(moves: Move[], desired: { address: Address }[], m
   }
 }
 
-/** Every move the plan made, from where the state held each entry before the run. */
-export function plannedMoves(actions: PlanAction[]): [Address, Address][] {
-  return actions.flatMap((action): [Address, Address][] => (action.movedFrom ? [[Address.parse(action.movedFrom), Address.of(action)]] : []));
+/** What a plan was made from, and what it came to. */
+export type PlannedFrom = Pick<Plan, 'actions' | 'prevRun' | 'prior'>;
+
+/** Leaves out each object the plan's refresh found gone, and gives the others what it read. */
+function takeRead(state: State, prior: Record<string, Resource>, record: Moves): void {
+  for (const [key, resource] of Object.entries(state.resources)) {
+    const origin = record.originOf(key) ?? key;
+    if (Object.hasOwn(prior, origin)) state.resources[key] = { ...resource, attributes: prior[origin].attributes };
+    else {
+      delete state.resources[key];
+      record.forget(key);
+    }
+  }
 }
 
-/** A saved plan moves only what the configuration's moves would, or what a count that came or went would. */
-export function checkMovedFrom(actions: PlanAction[], moves: Move[], prior: State): void {
-  const record = new Moves();
-  applyMoves(moves, copyForMoves(prior), record);
+/** The moves of a count that came or went, which only the plan knows: each action that moves and is still short of its object. */
+function countMoves(actions: PlanAction[], state: State): [Address, Address][] {
+  return actions.flatMap(({ movedFrom, ...action }): [Address, Address][] => {
+    const to = Address.of(action);
+    if (movedFrom === undefined || Object.hasOwn(state.resources, to.toString())) return [];
 
-  for (const { movedFrom, ...action } of actions) {
-    if (movedFrom === undefined) continue;
+    const from = to.countCounterparts().find((kept) => Object.hasOwn(state.resources, kept.toString()));
+    return from ? [[from, to]] : [];
+  });
+}
 
+/** A saved plan shows each move made, and no other. */
+function checkMovedFrom(actions: PlanAction[], record: Moves): void {
+  for (const { movedFrom, deposed, ...action } of actions) {
     const address = Address.of(action);
-    const allowed = [address, ...address.countCounterparts()].map((kept) => record.originOf(kept.toString()) ?? kept.toString());
-    if (!allowed.includes(movedFrom)) throw new Error(`The saved plan moves ${address} from ${movedFrom}, which the configuration does not. Plan again.`);
+    const origin = record.originOf(address.toString());
+    if (deposed || movedFrom === origin) continue;
+
+    if (movedFrom === undefined) throw new Error(`The saved plan does not move ${address} from ${origin}, which the configuration does. Plan again.`);
+    throw new Error(`The saved plan moves ${address} from ${movedFrom}, which the configuration does not. Plan again.`);
   }
+}
+
+/**
+ * Takes `state` from what it held before the plan to what the plan's actions were made from, by the plan's own steps in its order: a moved
+ * block moves an object the refresh then finds gone, and with it what a replace left there. The imports come after.
+ */
+export function moveAsPlanned(state: State, { actions, prevRun, prior }: PlannedFrom, moves: Move[]): void {
+  const record = new Moves();
+  state.resources = copyResources(prevRun);
+  applyMoves(moves, state, record);
+  takeRead(state, prior, record);
+  record.moveAll(state, countMoves(actions, state));
+  checkMovedFrom(actions, record);
 }
