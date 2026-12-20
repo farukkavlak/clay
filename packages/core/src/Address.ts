@@ -74,8 +74,7 @@ export class Address {
   }
 
   toString(): string {
-    const suffix = `${this.resourceType}.${this.name}${spellKey(this.key)}`;
-    return this.module.isRoot() ? suffix : `${this.module}.${suffix}`;
+    return this.module.qualify(`${this.resourceType}.${this.name}${spellKey(this.key)}`);
   }
 }
 

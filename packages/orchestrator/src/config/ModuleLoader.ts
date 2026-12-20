@@ -195,7 +195,7 @@ export class ModuleLoader {
         this.scopeManager.declareBlock(blockKey(context), { block: stmt, context });
       }
       if (stmt.type === 'Data')
-        this.scopeManager.declareBlock(dataSourceKey(scopeOf(address), stmt.dataSourceType, stmt.name), {
+        this.scopeManager.declareBlock(dataSourceKey(address, stmt.dataSourceType, stmt.name), {
           block: stmt,
           context: new DataAddress(address, stmt.dataSourceType, stmt.name),
         });

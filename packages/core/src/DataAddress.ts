@@ -28,7 +28,6 @@ export class DataAddress {
   }
 
   toString(): string {
-    const suffix = `data.${this.type}.${this.name}${spellKey(this.key)}`;
-    return this.module.isRoot() ? suffix : `${this.module}.${suffix}`;
+    return this.module.qualify(`data.${this.type}.${this.name}${spellKey(this.key)}`);
   }
 }

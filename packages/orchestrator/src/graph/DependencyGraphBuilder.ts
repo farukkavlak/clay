@@ -159,7 +159,7 @@ export class DependencyGraphBuilder {
     for (const variable of program) {
       if (variable.type !== 'Variable') continue;
 
-      const key = variableKey(scopeOf(address), variable.name);
+      const key = variableKey(address, variable.name);
       const dependent = { key, declaration: spell(variable), context: address, given: key };
       for (const { condition, errorMessage } of variable.validations ?? [])
         for (const value of [condition, errorMessage]) this.addDependenciesAt(value, graph, dependent, moduleScopes);
@@ -216,11 +216,10 @@ export class DependencyGraphBuilder {
   }
 
   private setNodes(stmt: Statement, module: ModuleAddress, nodes: Map<string, GraphNode>, aliasOf: AliasOf): void {
-    const scope = scopeOf(module);
     const declaration = spell(stmt);
 
     if (stmt.type === 'Output')
-      nodes.set(outputKey(scope, stmt.name), {
+      nodes.set(outputKey(module, stmt.name), {
         kind: 'output',
         module,
         name: stmt.name,
@@ -231,8 +230,8 @@ export class DependencyGraphBuilder {
         position: stmt.value.position,
         declaration,
       });
-    if (stmt.type === 'Variable' && !nodes.has(variableKey(scope, stmt.name)))
-      nodes.set(variableKey(scope, stmt.name), {
+    if (stmt.type === 'Variable' && !nodes.has(variableKey(module, stmt.name)))
+      nodes.set(variableKey(module, stmt.name), {
         kind: 'variable',
         module,
         name: stmt.name,
@@ -242,7 +241,7 @@ export class DependencyGraphBuilder {
         declaration,
       });
     if (stmt.type === 'Local')
-      nodes.set(localKey(scope, stmt.name), {
+      nodes.set(localKey(module, stmt.name), {
         kind: 'local',
         module,
         name: stmt.name,
@@ -256,7 +255,7 @@ export class DependencyGraphBuilder {
 
   private setBlockNodes(stmt: Statement, module: ModuleAddress, nodes: Map<string, GraphNode>, aliasOf: AliasOf): void {
     if (stmt.type === 'Module') this.setCallNodes(stmt, nodes, module);
-    if (stmt.type === 'Data') nodes.set(dataSourceKey(scopeOf(module), stmt.dataSourceType, stmt.name), { kind: 'data', module, block: stmt, ...aliasOf(module, stmt) });
+    if (stmt.type === 'Data') nodes.set(dataSourceKey(module, stmt.dataSourceType, stmt.name), { kind: 'data', module, block: stmt, ...aliasOf(module, stmt) });
     if (stmt.type === 'Provider') {
       const alias = stmt.alias?.value;
       const node = { kind: 'provider' as const, module, name: stmt.name, ...(alias !== undefined && { alias }), resources: this.providers.resourcesOf(stmt.name), block: stmt };
@@ -272,7 +271,7 @@ export class DependencyGraphBuilder {
     nodes.set(callKey(module), { kind: 'module', module: context, block: stmt });
 
     for (const name of inputNames(stmt.attributes))
-      nodes.set(variableKey(scopeOf(module), name), {
+      nodes.set(variableKey(module, name), {
         kind: 'variable',
         module,
         name,
@@ -360,6 +359,6 @@ export class DependencyGraphBuilder {
   private readFrom(reference: Exclude<Reference, Unnamed>): string[] {
     if (reference.kind !== 'output' || reference.name !== undefined) return [reference.key];
 
-    return [reference.key, ...(this.outputs.get(reference.scope) ?? []).map((name) => outputKey(reference.scope, name))];
+    return [reference.key, ...(this.outputs.get(reference.scope) ?? []).map((name) => outputKey(reference.call.withoutKeys(), name))];
   }
 }

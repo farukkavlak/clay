@@ -2,7 +2,7 @@ import { DataAddress, ModuleAddress } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { AttributeValue, DataBlock, ModuleBlock, Position, ProviderBlock, ReferenceNode, ResourceBlock, spellProvider } from '@clay/parser';
 
-import { ModuleCall, scopeOf } from '../keys';
+import { ModuleCall } from '../keys';
 import { Queue } from '../Queue';
 import { Declared } from '../values/declared';
 
@@ -49,8 +49,7 @@ export function spellNode(key: string, node: GraphNode): string {
   if (node.kind === 'data') return new DataAddress(node.module, node.block.dataSourceType, node.block.name).toString();
   if (node.kind === 'provider') return spellProvider(node.name, node.alias);
 
-  const scope = scopeOf(node.module);
-  return `${scope ? `${scope}.` : ''}${SPELLED[node.kind]}.${node.name}`;
+  return node.module.qualify(`${SPELLED[node.kind]}.${node.name}`);
 }
 
 /** The resource blocks `key` reads, looking through the variables, locals, outputs and data sources in between. */

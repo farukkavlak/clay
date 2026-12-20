@@ -56,23 +56,21 @@ export function contextIn(context: ModuleAddress | ModuleCall, instance: ModuleA
  * The graph holds one node per block, not per module instance; a plan walks each node once per instance, pairing the key with the instance's scope.
  * A resource's key is its block address, `type.name`, so other kinds use a `:`, which no name can contain.
  */
-export function variableKey(scope: string, name: string): string {
-  return scope ? `${scope}.vars:${name}` : `vars:${name}`;
+export function variableKey(module: ModuleAddress, name: string): string {
+  return module.qualify(`vars:${name}`);
 }
 
-export function localKey(scope: string, name: string): string {
-  return scope ? `${scope}.locals:${name}` : `locals:${name}`;
+export function localKey(module: ModuleAddress, name: string): string {
+  return module.qualify(`locals:${name}`);
 }
 
-export function outputKey(scope: string, name: string): string {
-  return scope ? `${scope}.outputs:${name}` : `outputs:${name}`;
+export function outputKey(module: ModuleAddress, name: string): string {
+  return module.qualify(`outputs:${name}`);
 }
 
 /** Runs before anything inside the module. */
 export function callKey(module: ModuleAddress): string {
-  const scope = scopeOf(module.caller);
-
-  return scope ? `${scope}.module:${module.name}` : `module:${module.name}`;
+  return module.caller.qualify(`module:${module.name}`);
 }
 
 /** Left out for the default instance, as state and the plan leave it out. */
@@ -89,13 +87,13 @@ export function blockKey(address: Address): string {
 }
 
 /** Apart from a resource's key, since a data source and a resource may share a type and a name. */
-export function dataSourceKey(scope: string, type: string, name: string): string {
-  return scope ? `${scope}.data:${type}.${name}` : `data:${type}.${name}`;
+export function dataSourceKey(module: ModuleAddress, type: string, name: string): string {
+  return module.qualify(`data:${type}.${name}`);
 }
 
 /** A data source's block in its module instance, where its count or for_each is read; shared by every instance it makes there. */
 export function dataBlockIn(at: DataAddress): string {
-  return dataSourceKey(scopeOf(at), at.type, at.name);
+  return dataSourceKey(at.module, at.type, at.name);
 }
 
 /** One instance of the data source at `at` for each key its count or for_each gave. */

@@ -6,7 +6,7 @@ import { PlanAction } from '@clay/planner';
 import { GraphNode, resourceDependencies, spellNode } from '../graph/nodes';
 import { ConfiguredResource } from './DesiredStateBuilder';
 import { append } from '../append';
-import { blockKey, dataSourceKey, scopeOf } from '../keys';
+import { blockKey, dataSourceKey } from '../keys';
 import { withPlace } from '../place';
 import { Queue } from '../Queue';
 
@@ -260,7 +260,7 @@ function readsAfter(config: Graph<GraphNode>, going: Map<string, Going>, nodeOf:
   const dataBlocks = new Set(
     readAtApply.map((address) => {
       const { module, type, name } = DataAddress.parse(address);
-      return dataSourceKey(scopeOf(module.withoutKeys()), type, name);
+      return dataSourceKey(module.withoutKeys(), type, name);
     })
   );
 

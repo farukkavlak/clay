@@ -92,6 +92,11 @@ export class ModuleAddress {
     return new ModuleAddress(this.path.map(({ name }) => ({ name })));
   }
 
+  /** `name` as this module holds it: `module.app.x` for `x`, and `x` itself at the root. */
+  qualify(name: string): string {
+    return this.isRoot() ? name : `${this}.${name}`;
+  }
+
   /** `module.app.module.db[0]`, and nothing at the root. */
   toString(): string {
     return this.path.map((step) => `module.${step.name}${spellKey(step.key)}`).join('.');

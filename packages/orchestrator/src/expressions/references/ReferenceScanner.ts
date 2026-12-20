@@ -67,7 +67,7 @@ export class ReferenceScanner {
   }
 
   private referenceOf(reference: ParsedReference, context: Context): Reference | undefined {
-    const scope = scopeOf(context);
+    const module = moduleOf(context);
 
     switch (reference.kind) {
       // Paths and the workspace are known at load, so they are not graph nodes.
@@ -76,8 +76,8 @@ export class ReferenceScanner {
         return undefined;
       }
       case 'data': {
-        const block = dataSourceKey(scope, reference.type, reference.name);
-        const key = dataSourceKey(scopeOf(moduleOf(context).withoutKeys()), reference.type, reference.name);
+        const block = dataSourceKey(module, reference.type, reference.name);
+        const key = dataSourceKey(module.withoutKeys(), reference.type, reference.name);
 
         return { kind: 'data', key, block, name: `data.${reference.type}.${reference.name}`, reference };
       }
@@ -92,10 +92,10 @@ export class ReferenceScanner {
         return { kind: 'self' };
       }
       case 'variable': {
-        return { kind: 'variable', key: variableKey(scope, reference.name), name: reference.name };
+        return { kind: 'variable', key: variableKey(module, reference.name), name: reference.name };
       }
       case 'local': {
-        return { kind: 'local', key: localKey(scopeOf(moduleOf(context).withoutKeys()), reference.name), name: reference.name };
+        return { kind: 'local', key: localKey(module.withoutKeys(), reference.name), name: reference.name };
       }
       case 'module': {
         return { kind: 'output', ...this.outputOf(reference, context) };
@@ -110,20 +110,20 @@ export class ReferenceScanner {
   private outputOf(reference: ModuleOutputReference, context: Context): Omit<Extract<Reference, { kind: 'output' }>, 'kind' | 'position'> {
     const caller = moduleOf(context);
     const call = caller.child(reference.module);
+    const block = call.withoutKeys();
     const first = instanceKeyIn(reference.path);
-    const repetition = this.modules.repetitionOf(call.withoutKeys());
+    const repetition = this.modules.repetitionOf(block);
     const instanceKey = repetition === repetitionOfKey(first) ? first : undefined;
     const step = reference.path.at(instanceKey !== undefined || keyedByValue(reference.path, repetition) ? 1 : 0);
     const named = step && stepKey(step);
-    const scope = scopeOf(call.withoutKeys());
     // A number where the output goes is refused once the graph knows the module exists.
     const output = named === undefined ? undefined : String(named);
 
     return {
-      key: output === undefined ? callKey(call.withoutKeys()) : outputKey(scope, output),
+      key: output === undefined ? callKey(block) : outputKey(block, output),
       call,
       ...(instanceKey !== undefined && { instanceKey }),
-      scope,
+      scope: scopeOf(block),
       module: reference.module,
       ...(output !== undefined && { name: output }),
       reference,
