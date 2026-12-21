@@ -1,13 +1,18 @@
 import { CreateRequest, Identity, planFromSchema, PlannedChange, PlanRequest, Provider, Schema, types, UpdateRequest } from '@clay/provider';
-import { State } from '@clay/core';
+import { emptyState, State } from '@clay/core';
 import { LocalBackend, StateManager } from '@clay/state';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { SameObjects } from '../../src/checks/sameObject';
+import { Limit } from '../../src/providers/Limit';
+import { ProviderInstances } from '../../src/providers/ProviderInstances';
+import { ProviderRegistry } from '../../src/providers/ProviderRegistry';
 import { apply } from '../apply';
 import { engineOn, TestEngine } from '../engine';
+import { tableOf } from '../schemas';
 
 /** A thing named by `place` in any case, which a change of `label` replaces. */
 class PlacedProvider implements Provider {
@@ -183,5 +188,17 @@ describe('a replace whose new object is its old one', () => {
     };
 
     await expect(run()).rejects.toThrow(/^the place is lost$/);
+  });
+});
+
+describe('the objects a plan destroys', () => {
+  it.each([
+    ['object', {}],
+    ['deposed object', { deposed: true as const }],
+  ])('are in the state, so a missing %s is refused as a bug', (missing, more) => {
+    const limit = new Limit(1);
+    const same = new SameObjects(new ProviderInstances(new ProviderRegistry(), tableOf([], 'provider'), limit), limit);
+
+    expect(() => same.expect([{ type: 'DELETE', resourceType: 'placed', name: 'a', ...more }], emptyState())).toThrow(`the state holds no ${missing} at placed.a, which is a bug`);
   });
 });

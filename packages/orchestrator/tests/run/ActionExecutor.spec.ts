@@ -1,6 +1,6 @@
 import { CreateRequest, ExactNumber, PlanRequest, Provider, Schema, types, UNKNOWN, UpdateRequest } from '@clay/provider';
 import { Address, emptyState, State, ModuleAddress } from '@clay/core';
-import { AttributeValue } from '@clay/parser';
+import { AttributeValue, spell } from '@clay/parser';
 import { PlanAction } from '@clay/planner';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -101,6 +101,7 @@ describe('ActionExecutor', () => {
   let mockState: State;
   let versions: Versions;
   let limit: Watched;
+  let provisioners: ProvisionerRunner;
 
   beforeEach(async () => {
     mockState = emptyState();
@@ -141,15 +142,8 @@ describe('ActionExecutor', () => {
     limit = new Watched(DEFAULT_PARALLELISM);
     const configured = new ProviderInstances(providers, tableOf([], 'provider'), limit);
     await configured.configure(mockProvider.name);
-    executor = new ActionExecutor(
-      configured,
-      new ProvisionerRunner(new Provisioning(new ProvisionerRegistry(), limit), resolver),
-      resolver,
-      new ResourcePlanner(configured, limit),
-      new SameObjects(configured, limit),
-      versions,
-      limit
-    );
+    provisioners = new ProvisionerRunner(new Provisioning(new ProvisionerRegistry(), limit), resolver);
+    executor = new ActionExecutor(configured, provisioners, resolver, new ResourcePlanner(configured, limit), new SameObjects(configured, limit), versions, limit);
   });
 
   afterEach(() => {
@@ -312,7 +306,7 @@ describe('ActionExecutor', () => {
         after: {},
       };
 
-      await expect(run(executor, action, mockState)).rejects.toThrow(/^state holds no object for it, so the plan was made from another state$/);
+      await expect(run(executor, action, mockState)).rejects.toThrow(/^the state holds no object at test\.missing, which is a bug$/);
     });
 
     it('sends only the config attributes and drops the ones the config no longer sets', async () => {
@@ -622,8 +616,31 @@ describe('ActionExecutor', () => {
         name: 'main',
       };
 
-      await expect(run(executor, action, mockState)).rejects.toThrow(/^state holds no object for it, so the plan was made from another state$/);
+      await expect(run(executor, action, mockState)).rejects.toThrow(/^the state holds no object at test\.main, which is a bug$/);
       expect(mockProvider.delete).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('an object the plan acts on that state does not hold', () => {
+    const replace: Step = { type: 'REPLACE', resourceType: 'test', name: 'main', attributes: { path: str('p') }, planned: { path: 'p' }, after: { path: 'p' } };
+
+    it.each<[string, Step, string]>([
+      ['a no-op', { type: 'NO_OP', resourceType: 'test', name: 'main' }, 'object'],
+      ['a replace that makes the new object first', { ...replace, createBeforeDestroy: true }, 'object'],
+      ['a replace that keeps a value as it was', { ...replace, ignored: [['path']] }, 'object'],
+      ['a delete of a deposed object', { type: 'DELETE', resourceType: 'test', name: 'main', deposed: true }, 'deposed object'],
+    ])('is refused as a bug in %s, and nothing is sent to the provider', async (_, action, missing) => {
+      await expect(run(executor, action, mockState)).rejects.toThrow(new RegExp(`^the state holds no ${missing} at test\\.main, which is a bug$`));
+      expect(mockProvider.create).not.toHaveBeenCalled();
+      expect(mockProvider.delete).not.toHaveBeenCalled();
+    });
+
+    it('is refused as a bug when its provisioners run, and when those that run before its destroy are kept', async () => {
+      const block = resourceBlock('test', 'main');
+      const message = /^the state holds no object at test\.main, which is a bug$/;
+
+      await expect(provisioners.provision({ address: context, declaration: spell(block) }, block, mockState)).rejects.toThrow(message);
+      await expect(provisioners.keepForDestroy(context, block, mockState)).rejects.toThrow(message);
     });
   });
 

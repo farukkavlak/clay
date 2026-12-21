@@ -1494,7 +1494,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [x] `ModuleLoader.loadModuleTree` is `async` with nothing to await, and walks the same
       statements as `loadChildModule` does
 - [x] The root address is spelled three ways
-- [ ] `applyGraph` reads `?.dependencies ?? []` in two places, which reads a missing state
+- [x] `applyGraph` reads `?.dependencies ?? []` in two places, which reads a missing state
       entry as one with no dependencies
 - [ ] The CLI rebuilds the module file layout that `RecordingFiles` already snapshotted
 - [ ] A `state show` test feeds a resource with no `attributes`, which `parseState` now

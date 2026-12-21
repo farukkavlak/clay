@@ -6,6 +6,7 @@ import { StateManager } from '@clay/state';
 
 import { asError } from './asError';
 import { GraphNode } from '../graph/nodes';
+import { objectAt } from '../held';
 import { Instances } from '../instances/Instances';
 import { blockKey } from '../keys';
 import { withPlace } from '../place';
@@ -178,8 +179,8 @@ export class PlanRunner {
   private destroyApart({ action, block }: DestroyNode, state: State, signal: AbortSignal | undefined, destroyed: Map<string, Resource>): AsyncGenerator<RunEvent, boolean> {
     if (action.type === 'DELETE') return this.step(action, state, signal, { resource: block });
 
-    const key = Address.of(action).toString();
-    destroyed.set(key, state.resources[key]);
+    const address = Address.of(action);
+    destroyed.set(address.toString(), objectAt(address, state));
     return this.destroyFirst(action, block, state, signal);
   }
 

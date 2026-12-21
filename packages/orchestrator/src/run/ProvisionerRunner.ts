@@ -2,6 +2,7 @@ import { Address, DestroyProvisioner, Resource, State } from '@clay/core';
 import { ProvisionerBlock, ResourceBlock, spell } from '@clay/parser';
 
 import { ReferenceResolver } from '../expressions/ReferenceResolver';
+import { objectAt } from '../held';
 import { tryAt, withPlace } from '../place';
 import { keptFor, ProvisionerConfig, ProvisionerFailed, Provisioning } from '../providers/Provisioning';
 
@@ -16,7 +17,7 @@ interface Provisioned {
 }
 
 function taint(state: State, address: Address): void {
-  state.resources[address.toString()].tainted = true;
+  objectAt(address, state).tainted = true;
 }
 
 const destroyTime = (provisioner: ProvisionerBlock) => provisioner.when === 'destroy';
@@ -82,7 +83,7 @@ export class ProvisionerRunner {
   async keepForDestroy(address: Address, resource: ResourceBlock | undefined, currentState: State): Promise<void> {
     if (!resource) return;
 
-    const object = currentState.resources[address.toString()];
+    const object = objectAt(address, currentState);
     delete object.destroyProvisioners;
     const on = { address, declaration: spell(resource) };
     const provisioners: DestroyProvisioner[] = [];

@@ -4,6 +4,7 @@ import { spell } from '@clay/parser';
 import { PlanAction } from '@clay/planner';
 
 import { append } from '../append';
+import { deposedAt, objectAt } from '../held';
 import { ConfiguredResource } from '../plan/DesiredStateBuilder';
 import { withPlace } from '../place';
 import { checkIdentity, hidingReason } from '../providers/providerResult';
@@ -60,9 +61,10 @@ const named = (address: string) => (error: unknown) => new Error(`${address}: ${
 
 function goingIn(actions: PlanAction[], state: State): Going[] {
   return actions.flatMap<Going>((action) => {
-    const address = Address.of(action).toString();
+    const at = Address.of(action);
+    const address = at.toString();
     if (action.deposed)
-      return (state.deposed?.[address] ?? []).map(({ alias, attributes, sensitive = [] }) => ({
+      return deposedAt(at, state).map(({ alias, attributes, sensitive = [] }) => ({
         action,
         of: { resourceType: action.resourceType, alias },
         address,
@@ -71,7 +73,7 @@ function goingIn(actions: PlanAction[], state: State): Going[] {
         sensitive,
       }));
     if (action.type === 'DELETE' || action.type === 'REPLACE') {
-      const held = state.resources[address];
+      const held = objectAt(at, state);
       return [{ action, of: held, address, deposed: false, values: held.attributes, sensitive: held.sensitive ?? [] }];
     }
 

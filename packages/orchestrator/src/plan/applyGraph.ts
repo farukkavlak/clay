@@ -1,4 +1,4 @@
-import { Address, covers, DataAddress, State } from '@clay/core';
+import { Address, covers, DataAddress, DeposedObject, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { ResourceBlock, spell } from '@clay/parser';
 import { PlanAction } from '@clay/planner';
@@ -6,6 +6,7 @@ import { PlanAction } from '@clay/planner';
 import { GraphNode, resourceDependencies, spellNode } from '../graph/nodes';
 import { ConfiguredResource } from './DesiredStateBuilder';
 import { append } from '../append';
+import { deposedAt, objectAt } from '../held';
 import { blockKey, dataSourceKey } from '../keys';
 import { withPlace } from '../place';
 import { Queue } from '../Queue';
@@ -45,19 +46,21 @@ interface Going {
 
 const isPlainReplace = (action: PlanAction) => action.type === 'REPLACE' && !action.createBeforeDestroy;
 
+const readsOf = (objects: DeposedObject[]) => objects.flatMap(({ dependencies = [] }) => dependencies);
+
 /** Its key, and what it read: a replace that makes the new object first leaves the current one deposed beside any left before. */
 function goingOf(action: PlanAction, state: State): [string, Going] | undefined {
   const address = Address.of(action);
   const key = address.toString();
-  const current = state.resources[key]?.dependencies ?? [];
-  const left = (state.deposed?.[key] ?? []).flatMap((object) => object.dependencies ?? []);
 
-  if (action.type === 'REPLACE' && action.createBeforeDestroy)
-    return [deposedKey(key), { action: { type: 'DELETE', deposed: true, ...address.fields() }, reads: [...left, ...current], madeBy: blockKey(address) }];
-  if (action.type === 'REPLACE') return [key, { action, reads: current }];
-  if (action.type !== 'DELETE') return undefined;
+  if (action.deposed) return [deposedKey(key), { action, reads: readsOf(deposedAt(address, state)) }];
+  if (action.type !== 'REPLACE' && action.type !== 'DELETE') return undefined;
 
-  return action.deposed ? [deposedKey(key), { action, reads: left }] : [key, { action, reads: current }];
+  const current = objectAt(address, state);
+  if (action.type === 'DELETE' || !action.createBeforeDestroy) return [key, { action, reads: readsOf([current]) }];
+
+  const left = state.deposed?.[key] ?? [];
+  return [deposedKey(key), { action: { type: 'DELETE', deposed: true, ...address.fields() }, reads: readsOf([...left, current]), madeBy: blockKey(address) }];
 }
 
 /** By its address, with ` (deposed)` for what replaces left behind, before this run or in it. */
@@ -172,8 +175,7 @@ function readersOfBlocks(actions: PlanAction[], state: State): Readers {
     if (action.type !== 'UPDATE' && action.type !== 'NO_OP') continue;
 
     const address = Address.of(action);
-    const held = state.resources[address.toString()]?.dependencies ?? [];
-    for (const read of [...(action.dependencies ?? []), ...held]) {
+    for (const read of [...(action.dependencies ?? []), ...readsOf([objectAt(address, state)])]) {
       const block = blockKey(Address.parse(read));
       const byDependency = readers.get(block) ?? new Map<string, Set<string>>();
       readers.set(block, byDependency.set(read, (byDependency.get(read) ?? new Set()).add(blockKey(address))));

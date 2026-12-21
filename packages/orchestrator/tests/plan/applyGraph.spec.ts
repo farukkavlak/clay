@@ -68,6 +68,17 @@ const dropped = () => [going('rec.a[1]'), act('NO_OP', 'b', { dependencies: ['re
 const dropState = () => holding(object('rec.a[0]'), object('rec.a[1]'), object('rec.b', 'rec.a'));
 
 describe('applyGraph', () => {
+  it.each<[string, PlanAction, string]>([
+    ['a delete', act('DELETE', 'a'), 'object'],
+    ['a replace', act('REPLACE', 'a'), 'object'],
+    ['a replace that makes the new object first', act('REPLACE', 'a', { createBeforeDestroy: true }), 'object'],
+    ['an update', act('UPDATE', 'a'), 'object'],
+    ['a no-op', act('NO_OP', 'a'), 'object'],
+    ['a delete of a deposed object', act('DELETE', 'a', { deposed: true }), 'deposed object'],
+  ])('refuses a missing object of %s as a bug', (_, action, missing) => {
+    expect(() => applyGraph(config(['a']), [action], stateOf([]), [])).toThrow(`the state holds no ${missing} at rec.a, which is a bug`);
+  });
+
   it('destroys an object after the provider of its type is configured', () => {
     const graph = config([]);
     graph.addNode('provider:rec', { kind: 'provider', name: 'rec', resources: ['rec'], module: ModuleAddress.root });

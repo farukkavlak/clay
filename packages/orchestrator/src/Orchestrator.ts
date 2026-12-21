@@ -126,7 +126,7 @@ export class Orchestrator {
       (address) => moves.originOf(address),
       (address) => imports.idOf(address)
     );
-    checkPreventDestroy(actions, desiredResources, currentState.resources);
+    checkPreventDestroy(actions, desiredResources, currentState);
     await checkSameObjects(actions, desiredResources, currentState, run.providers, limit);
     checkApplyOrder(graph, actions, currentState, desiredResources, readAtApply);
     // The refresh only drops resources, so prior has no type prevRun lacks.

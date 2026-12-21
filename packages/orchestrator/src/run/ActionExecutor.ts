@@ -4,6 +4,7 @@ import { ResourceBlock, spell } from '@clay/parser';
 import { offApply, offFinal, offPlan, PlanAction } from '@clay/planner';
 
 import { conformValues, writtenAt } from '../values/conformValues';
+import { deposedAt, objectAt } from '../held';
 import { tryAt, withPlace } from '../place';
 import { keepPrior } from '../plan/ignoredChanges';
 import { ConfiguredProvider } from '../providers/ConfigHiding';
@@ -36,15 +37,6 @@ function placedIn<T>(block: ResourceBlock, address: Address, work: () => T): T {
   } catch (error) {
     throw withPlace(error, writtenAt(error, block), spell(block), address);
   }
-}
-
-/** As state holds it, which is how the provider finds it. */
-function held(action: PlanAction, state: State): Resource {
-  const key = Address.of(action).toString();
-  const resource = Object.hasOwn(state.resources, key) ? state.resources[key] : undefined;
-  if (!resource) throw new Error('state holds no object for it, so the plan was made from another state');
-
-  return resource;
 }
 
 interface Sending {
@@ -186,7 +178,7 @@ export class ActionExecutor {
 
   /** The paths the plan left as the state has them. A replace is still held when this runs, unless it was destroyed first. */
   private ignoringFor(action: PlanAction, currentState: State, destroyed?: Resource): Ignoring | undefined {
-    return action.ignored ? { prior: destroyed ?? held(action, currentState), paths: action.ignored } : undefined;
+    return action.ignored ? { prior: destroyed ?? objectAt(Address.of(action), currentState), paths: action.ignored } : undefined;
   }
 
   /** A replace is planned as a create. The approved plan's known values must still hold. */
@@ -200,7 +192,7 @@ export class ActionExecutor {
     ignoring: Ignoring | undefined
   ): Promise<ResourcePlan> {
     const type = action.resourceType;
-    const current = action.type === 'UPDATE' ? held(action, currentState) : undefined;
+    const current = action.type === 'UPDATE' ? objectAt(Address.of(action), currentState) : undefined;
     const final = await this.planner.plan(this.providers.get(action), type, schema, current, inputs, ignoring);
     if (final.replace) throw new Error(`${type} planned at apply to replace what the plan changed in place, which is a bug in the provider`);
 
@@ -244,7 +236,7 @@ export class ActionExecutor {
     }
     if (action.createBeforeDestroy) {
       // The old object stays the current one until the new one exists, so a create that fails before it makes anything leaves it current.
-      await this.create(action, provider, currentState, sending, running, held(action, currentState));
+      await this.create(action, provider, currentState, sending, running, objectAt(Address.of(action), currentState));
       return;
     }
 
@@ -324,7 +316,7 @@ export class ActionExecutor {
   private async executeUpdate(action: PlanAction, provider: ConfiguredProvider, currentState: State, { resource }: Running = {}): Promise<void> {
     const sending = await this.sendingFor(action, resource, currentState);
 
-    const currentResource = held(action, currentState);
+    const currentResource = objectAt(Address.of(action), currentState);
     const request = { prior: currentResource.attributes, config: sending.inputs, planned: sending.after };
 
     const sent = [
@@ -344,7 +336,7 @@ export class ActionExecutor {
 
   /** Dependencies, which parts are sensitive, whether a destroy is prevented and what runs before it can change while values do not, so a no-op still updates them. */
   private async recordUnchanged(action: PlanAction, currentState: State, { resource }: Running): Promise<void> {
-    const object = held(action, currentState);
+    const object = objectAt(Address.of(action), currentState);
 
     object.dependencies = action.dependencies ?? [];
     mark(object, action.sensitive ?? []);
@@ -355,9 +347,8 @@ export class ActionExecutor {
 
   /** One at a time, oldest first, each after what it kept to run before its destroy, and gone from state once destroyed, so a failure leaves the rest to the next run. */
   private async executeDeleteDeposed(action: PlanAction, currentState: State, print?: ProvisionerPrint): Promise<void> {
-    const address = Address.of(action).toString();
-    const objects = currentState.deposed?.[address];
-    if (!objects) throw new Error('state holds no deposed object for it, so the plan was made from another state');
+    const address = Address.of(action);
+    const objects = deposedAt(address, currentState);
 
     while (objects.length > 0) {
       const [object] = objects;
@@ -373,14 +364,14 @@ export class ActionExecutor {
     }
 
     // Read again, as a replace may have left an object at another address meanwhile.
-    const { [address]: _destroyed, ...others } = currentState.deposed ?? {};
+    const { [address.toString()]: _destroyed, ...others } = currentState.deposed ?? {};
     if (Object.keys(others).length > 0) currentState.deposed = others;
     else delete currentState.deposed;
   }
 
   /** By the instance that made the object, which a replace may have moved to another. A replace that destroys first calls it on its own. */
   async destroy(action: PlanAction, currentState: State, print?: ProvisionerPrint): Promise<void> {
-    const object = held(action, currentState);
+    const object = objectAt(Address.of(action), currentState);
     const provider = this.providers.get(object);
     await this.provisioners.runBeforeDestroy(object, print);
     const { attributes, sensitive = [] } = object;
