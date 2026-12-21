@@ -26,7 +26,7 @@ const counted = (caller = root) => {
   if (!caller.isRoot()) runCall(calls, root, 'app', { count: 2 });
   calls.declare(parent.child('web'), 'count');
   runCall(calls, parent, 'web', { count: 2 });
-  scopes.declareOutputs(parent.child('web').toString(), new Map([['url', types.string]]), new Map());
+  scopes.declareOutputs(parent.child('web').module(), new Map([['url', types.string]]), new Map());
   const write = (key: number, url: string) => scopes.setOutput(caller.child('web', key), 'url', valueOf(types.string, url));
   write(0, 'zero');
   write(1, 'one');
@@ -114,9 +114,9 @@ describe('ModuleOutputResolver', () => {
       ['url', types.dynamic],
       ['port', types.dynamic],
     ]);
-    scopes.declareOutputs('module.app', outputs, new Map());
-    scopes.declareOutputs('module.web', outputs, new Map());
-    scopes.declareOutputs('module.db', outputs, new Map());
+    scopes.declareOutputs(root.child('app').module(), outputs, new Map());
+    scopes.declareOutputs(root.child('web').module(), outputs, new Map());
+    scopes.declareOutputs(root.child('db').module(), outputs, new Map());
     calls.declare(root.child('web'), 'count');
     calls.declare(root.child('db'), 'for_each');
     runCall(calls, root, 'web', { count: 2 });

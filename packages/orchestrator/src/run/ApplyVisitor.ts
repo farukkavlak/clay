@@ -10,7 +10,7 @@ import { countFrom } from '../instances/count';
 import { eachFrom } from '../instances/forEach';
 import { Instances } from '../instances/Instances';
 import { ModuleInstances } from '../instances/ModuleInstances';
-import { Context, contextIn, dataBlockIn, dataInstancesOf, moduleOf, resourceBlockIn, scopeOf } from '../keys';
+import { Context, contextIn, dataBlockIn, dataInstancesOf, moduleOf, resourceBlockIn } from '../keys';
 import { placeOf, tryAt } from '../place';
 import { DataSourceReader } from '../plan/DataSourceReader';
 import { shown } from '../shown';
@@ -179,7 +179,7 @@ export class ApplyVisitor {
   private resolveLocal(node: LocalNode, state: State): void {
     for (const instance of this.modules.of(node.module)) {
       const value = tryAt(node.position, node.declaration, instance, () => this.resolver.resolveValue(node.value, state, instance));
-      this.scopeManager.setLocal(scopeOf(instance), node.name, value);
+      this.scopeManager.setLocal(instance, node.name, value);
     }
   }
 

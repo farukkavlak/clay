@@ -19,6 +19,10 @@ describe('ModuleAddress', () => {
     expect(ModuleAddress.root.child('app', 0).child('db').child('web', 'a').withoutKeys().toString()).toBe('module.app.module.db.module.web');
   });
 
+  it('drops the key of every module for the module its instances are made from', () => {
+    expect(ModuleAddress.root.child('app', 0).child('db').child('web', 'a').module().toString()).toBe('module.app.module.db.module.web');
+  });
+
   it('gives the module instance that calls a module, and the name of its call', () => {
     const db = ModuleAddress.root.child('app', 0).child('db', 'x');
 

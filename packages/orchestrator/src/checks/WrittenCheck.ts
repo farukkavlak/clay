@@ -7,7 +7,7 @@ import { converted } from '../values/conformValues';
 import { countFrom } from '../instances/count';
 import { declaredOf, givenTo } from '../values/declared';
 import { eachFrom } from '../instances/forEach';
-import { Context, ModuleCall, NodeKey, scopeOf } from '../keys';
+import { Context, ModuleCall, NodeKey } from '../keys';
 import { NotKnownYet } from '../instances/NotKnownYet';
 import { tryAt, withPlace } from '../place';
 import { hidingReason } from '../providers/providerResult';
@@ -187,7 +187,7 @@ export class WrittenCheck {
 
   private checkGiven(name: string, value: AttributeValue, declaration: string, context: Context, module: ModuleAddress): void {
     const read = this.read(value, declaration, context);
-    const declared = this.scopeManager.getVariable(scopeOf(module), name) ?? {};
+    const declared = this.scopeManager.getVariable(module.module(), name) ?? {};
     tryAt(value.position, declaration, context, () => givenTo('variable', name, read, declared, (node) => this.read(node, declaration, module)));
   }
 

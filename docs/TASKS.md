@@ -1510,6 +1510,10 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       instance are both plain strings, built by hand in many places. The two are the same in
       the root module, so a mix-up passes the tests there. The variable and local keys a
       reference names already differ in this way
+- [ ] A module, resource or data source as the configuration writes it and an instance of
+      it are the same type (`ModuleAddress`, `Address`, `DataAddress`), so one passes where
+      the other is wanted. Code drops the keys by hand with `withoutKeys()` where it needs the
+      written one
 - [ ] The type of an object type is spelled out three times in the orchestrator, in
       `withLeftOut.ts`, `declared.ts` and `unify.ts`
 - [x] Comments that restate the code: the `// e.g., "my_file"` trailers in `ast.ts`, the

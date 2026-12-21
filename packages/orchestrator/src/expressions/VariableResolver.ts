@@ -3,7 +3,7 @@ import { ModuleAddress, State } from '@clay/core';
 import { AttributeValue, VariableReference } from '@clay/parser';
 import { SchemaMismatch } from '../values/conformValues';
 import { givenTo } from '../values/declared';
-import { Context, contextIn, moduleOf, scopeOf } from '../keys';
+import { Context, contextIn, moduleOf } from '../keys';
 import { withPlace } from '../place';
 import { ScopeManager, VariableValue } from '../config/ScopeManager';
 import { RuleReader, validate, ValidationFailed } from './validations';
@@ -19,8 +19,7 @@ export class VariableResolver {
   resolve(reference: VariableReference, context: Context, state: State): Value {
     const module = moduleOf(context);
 
-    const declared = this.scopeManager.getVariable(scopeOf(module.withoutKeys()), reference.name);
-    if (!declared) throw new Error(`variable "${reference.name}" is not defined`);
+    const declared = this.scopeManager.declaredVariable(module.module(), reference.name);
 
     const where = contextIn(declared.context, module);
     try {

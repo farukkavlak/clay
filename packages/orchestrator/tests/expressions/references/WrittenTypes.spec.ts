@@ -122,7 +122,7 @@ const NAME = outputBlock('name', str('n'));
 const outputOf = (repetition: 'count' | 'for_each' | undefined, ...path: (string | number)[]) => {
   const scopes = new ScopeManager(new Versions());
   scopes.declareOutputs(
-    'module.n',
+    ModuleAddress.root.child('n').module(),
     new Map<string, Type>([
       ['size', types.number],
       ['name', types.string],

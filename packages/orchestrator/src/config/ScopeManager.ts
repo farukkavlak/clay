@@ -1,8 +1,8 @@
 import { Type } from '@clay/provider';
-import { ModuleAddress } from '@clay/core';
+import { Module, ModuleAddress } from '@clay/core';
 import { AttributeValue, DataBlock, LocalBlock, ModuleBlock, OutputBlock, Position, ResourceBlock, TypeDefaults, Validation } from '@clay/parser';
 
-import { callIn, Context, ModuleCall, NodeKey, scopeOf } from '../keys';
+import { callIn, Context, ModuleCall, NodeKey } from '../keys';
 import { Value } from '../values/Value';
 import { Versions } from '../values/Versions';
 
@@ -27,9 +27,9 @@ export interface DeclaredBlock<B = ResourceBlock | DataBlock> {
   context: Context;
 }
 
-const named = (scope: string) => scope || 'the root module';
+const named = (module: Module) => module.toString() || 'the root module';
 
-/** Variables per module, since each instance reads the same values; locals and outputs per instance, since each has its own. */
+/** Declarations per module, since every instance has the same ones; the values of locals and outputs per instance, since each has its own. */
 export class ScopeManager {
   private readonly variables: Map<string, Map<string, VariableValue>> = new Map();
   private readonly outputs: Map<string, Map<string, Value>> = new Map();
@@ -42,65 +42,68 @@ export class ScopeManager {
 
   constructor(private readonly versions: Versions) {}
 
-  setVariable(scope: string, name: string, value: VariableValue): void {
+  setVariable(module: Module, name: string, value: VariableValue): void {
+    const scope = module.toString();
     if (!this.variables.has(scope)) this.variables.set(scope, new Map());
     this.variables.get(scope)!.set(name, value);
   }
 
-  getVariable(scope: string, name: string): VariableValue | undefined {
-    return this.variables.get(scope)?.get(name);
+  /** Undefined for a name the module declares no variable for. */
+  getVariable(module: Module, name: string): VariableValue | undefined {
+    return this.variables.get(module.toString())?.get(name);
   }
 
   /** The graph refuses an undeclared variable before anything reads one. */
-  declaredVariable(scope: string, name: string): VariableValue {
-    const variable = this.getVariable(scope, name);
-    if (variable === undefined) throw new Error(`variable "${name}" is not declared in ${named(scope)}, which is a bug`);
+  declaredVariable(module: Module, name: string): VariableValue {
+    const variable = this.getVariable(module, name);
+    if (variable === undefined) throw new Error(`variable "${name}" is not declared in ${named(module)}, which is a bug`);
 
     return variable;
   }
 
-  /** Per module, not per instance: every instance declares the same locals. */
-  declareLocal(scope: string, local: LocalBlock): void {
+  declareLocal(module: Module, local: LocalBlock): void {
+    const scope = module.toString();
     if (!this.declaredLocals.has(scope)) this.declaredLocals.set(scope, new Map());
     this.declaredLocals.get(scope)!.set(local.name, local);
   }
 
   /** The graph refuses an undeclared local before anything reads one. */
-  declaredLocal(scope: string, name: string): LocalBlock {
-    const local = this.declaredLocals.get(scope)?.get(name);
-    if (local === undefined) throw new Error(`local "${name}" is not declared in ${named(scope)}, which is a bug`);
+  declaredLocal(module: Module, name: string): LocalBlock {
+    const local = this.declaredLocals.get(module.toString())?.get(name);
+    if (local === undefined) throw new Error(`local "${name}" is not declared in ${named(module)}, which is a bug`);
 
     return local;
   }
 
-  setLocal(scope: string, name: string, value: Value): void {
+  setLocal(instance: ModuleAddress, name: string, value: Value): void {
+    const scope = instance.toString();
     if (!this.locals.has(scope)) this.locals.set(scope, new Map());
     this.locals.get(scope)!.set(name, value);
   }
 
-  getLocal(scope: string, name: string): Value | undefined {
-    return this.locals.get(scope)?.get(name);
+  getLocal(instance: ModuleAddress, name: string): Value | undefined {
+    return this.locals.get(instance.toString())?.get(name);
   }
 
   setOutput(instance: ModuleAddress, name: string, value: Value): void {
-    const scope = scopeOf(instance);
+    const scope = instance.toString();
     if (!this.outputs.has(scope)) this.outputs.set(scope, new Map());
     this.outputs.get(scope)!.set(name, value);
     // Nothing reads every instance of the root module.
     if (!instance.isRoot()) this.versions.changed(callIn(instance));
   }
 
-  getOutput(scope: string, name: string): Value | undefined {
-    return this.outputs.get(scope)?.get(name);
+  getOutput(instance: ModuleAddress, name: string): Value | undefined {
+    return this.outputs.get(instance.toString())?.get(name);
   }
 
-  /** Per module, not per instance: every instance declares the same outputs. */
-  declareOutputs(scope: string, outputs: ReadonlyMap<string, Type>, blocks: ReadonlyMap<string, OutputBlock>): void {
-    this.declaredOutputs.set(scope, { types: outputs, blocks });
+  /** Declared for each called module when it is loaded. */
+  declareOutputs(module: Module, outputs: ReadonlyMap<string, Type>, blocks: ReadonlyMap<string, OutputBlock>): void {
+    this.declaredOutputs.set(module.toString(), { types: outputs, blocks });
   }
 
-  outputBlocksOf(scope: string): ReadonlyMap<string, OutputBlock> {
-    return this.declaredOutputs.get(scope)?.blocks ?? new Map();
+  outputBlocksOf(module: Module): ReadonlyMap<string, OutputBlock> {
+    return this.outputsDeclaredIn(module).blocks;
   }
 
   /** Per block, not per instance: every instance is given the same values. */
@@ -130,18 +133,26 @@ export class ScopeManager {
   }
 
   /** Each output's type, `dynamic` where it names none. */
-  outputsOf(scope: string): ReadonlyMap<string, Type> {
-    return this.declaredOutputs.get(scope)?.types ?? new Map();
+  outputsOf(module: Module): ReadonlyMap<string, Type> {
+    return this.outputsDeclaredIn(module).types;
   }
 
-  setDirectory(scope: string, directory: string): void {
-    this.directories.set(scope, directory);
+  /** The graph refuses a call that does not exist before anything reads its outputs. */
+  private outputsDeclaredIn(module: Module): { types: ReadonlyMap<string, Type>; blocks: ReadonlyMap<string, OutputBlock> } {
+    const outputs = this.declaredOutputs.get(module.toString());
+    if (outputs === undefined) throw new Error(`the outputs of ${named(module)} are not declared, which is a bug`);
+
+    return outputs;
+  }
+
+  setDirectory(module: Module, directory: string): void {
+    this.directories.set(module.toString(), directory);
   }
 
   /** Every called module is loaded, with its directory, before anything in it is read. */
-  getDirectory(scope: string): string {
-    const directory = this.directories.get(scope);
-    if (directory === undefined) throw new Error(`the directory of ${named(scope)} is not loaded, which is a bug`);
+  getDirectory(module: Module): string {
+    const directory = this.directories.get(module.toString());
+    if (directory === undefined) throw new Error(`the directory of ${named(module)} is not loaded, which is a bug`);
 
     return directory;
   }

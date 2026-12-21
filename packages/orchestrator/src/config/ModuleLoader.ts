@@ -7,7 +7,7 @@ import path from 'node:path';
 import { ConfigFiles, moduleFiles } from './ConfigFiles';
 import { withGiven } from './givenValues';
 import { required } from '../values/declared';
-import { blockKey, callKey, dataBlockKey, ModuleCall, scopeOf } from '../keys';
+import { blockKey, callKey, dataBlockKey, ModuleCall } from '../keys';
 import { placeOf } from '../place';
 import { ScopeManager } from './ScopeManager';
 import { providerSlice } from './providerSlice';
@@ -104,7 +104,7 @@ export class ModuleLoader {
     const { address, program } = module;
 
     loaded.modules.push(module);
-    this.scopeManager.setDirectory(scopeOf(address), dirs.at(-1)!);
+    this.scopeManager.setDirectory(address.module(), dirs.at(-1)!);
     this.declareVariables(program, address, unset);
     this.declareLocals(program, address);
     this.declareBlocks(program, address);
@@ -121,7 +121,7 @@ export class ModuleLoader {
     const address = parent.child(stmt.name);
 
     this.declareInputs(stmt, moduleProgram, address, parent);
-    this.scopeManager.declareOutputs(scopeOf(address), outputsOf(moduleProgram), outputBlocksOf(moduleProgram));
+    this.scopeManager.declareOutputs(address.module(), outputsOf(moduleProgram), outputBlocksOf(moduleProgram));
     this.loadModule({ address, program: moduleProgram }, [...parentDirs, moduleDir], loaded);
   }
 
@@ -157,7 +157,7 @@ export class ModuleLoader {
 
   private declareInputs(stmt: ModuleBlock, program: Statement[], childAddress: ModuleAddress, parentAddress: ModuleAddress): void {
     const declared = new Map(program.filter((moduleStmt) => moduleStmt.type === 'Variable').map((variable) => [variable.name, variable]));
-    const childScope = scopeOf(childAddress);
+    const child = childAddress.module();
     const block = spell(stmt);
 
     for (const [key, value] of Object.entries(stmt.attributes)) {
@@ -170,7 +170,7 @@ export class ModuleLoader {
           placeOf(block, parentAddress)
         );
 
-      this.scopeManager.setVariable(childScope, key, {
+      this.scopeManager.setVariable(child, key, {
         value,
         position: value.position,
         context: new ModuleCall(childAddress),
@@ -184,7 +184,7 @@ export class ModuleLoader {
   }
 
   private declareLocals(program: Statement[], address: ModuleAddress): void {
-    for (const stmt of program) if (stmt.type === 'Local') this.scopeManager.declareLocal(scopeOf(address), stmt);
+    for (const stmt of program) if (stmt.type === 'Local') this.scopeManager.declareLocal(address.module(), stmt);
   }
 
   /** A block's values are read in the block, as its instances read them; a call's for_each in the module that makes it. */
@@ -204,15 +204,15 @@ export class ModuleLoader {
   }
 
   private declareVariables(program: Statement[], address: ModuleAddress, unset: RootValues['unset'] = 'refuse'): void {
-    const scope = scopeOf(address);
+    const module = address.module();
 
     // A variable with an input or a default is not missing.
     for (const stmt of program) {
-      if (stmt.type !== 'Variable' || this.scopeManager.getVariable(scope, stmt.name)) continue;
+      if (stmt.type !== 'Variable' || this.scopeManager.getVariable(module, stmt.name)) continue;
       const value = stmt.attributes.default;
       if (value === undefined && unset === 'refuse') throw noValue(stmt, address);
 
-      this.scopeManager.setVariable(scope, stmt.name, {
+      this.scopeManager.setVariable(module, stmt.name, {
         value,
         position: value?.position ?? stmt.position,
         context: address,

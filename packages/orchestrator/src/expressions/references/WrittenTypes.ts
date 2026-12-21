@@ -1,5 +1,5 @@
 import { AttributePath, Schema, Type, types, UNKNOWN } from '@clay/provider';
-import { Address, DataAddress, EVERY_ITEM, ModuleAddress } from '@clay/core';
+import { Address, DataAddress, EVERY_ITEM, Module, ModuleAddress } from '@clay/core';
 import {
   AttributeValue,
   CountReference,
@@ -21,7 +21,7 @@ import {
 import { converted } from '../../values/conformValues';
 import { declaredOf, givenTo } from '../../values/declared';
 import { Instances, Repetition } from '../../instances/Instances';
-import { blockKey, callKey, Context, dataBlockKey, ModuleCall, moduleOf, NodeKey, scopeOf } from '../../keys';
+import { blockKey, callKey, Context, dataBlockKey, ModuleCall, moduleOf, NodeKey } from '../../keys';
 import { ModuleInstances } from '../../instances/ModuleInstances';
 import { placed } from '../../place';
 import { DeclaredBlock, ScopeManager } from '../../config/ScopeManager';
@@ -96,7 +96,7 @@ export class WrittenTypes {
   typeOf(reference: Unread, where: Context, position: Position): Written {
     const module = moduleOf(where);
 
-    if (reference.kind === 'variable') return this.variableType(reference, scopeOf(module.withoutKeys()));
+    if (reference.kind === 'variable') return this.variableType(reference, module.module());
     if (reference.kind === 'count') return { type: types.number, sensitive: [], from: [], path: reference.path };
     if (reference.kind === 'each') return this.eachType(reference, where);
     if (reference.kind === 'module') return this.callType(reference, where, position);
@@ -107,8 +107,8 @@ export class WrittenTypes {
   }
 
   /** Each is declared once for all instances of its module. */
-  private variableType(reference: VariableReference, scope: string): Written {
-    const variable = this.scopeManager.declaredVariable(scope, reference.name);
+  private variableType(reference: VariableReference, module: Module): Written {
+    const variable = this.scopeManager.declaredVariable(module, reference.name);
     const { type = types.dynamic, sensitive, value, context, block } = variable;
     const held: Source['held'] = (read, readNode) => givenTo('variable', reference.name, read, variable, readNode);
 
@@ -149,8 +149,8 @@ export class WrittenTypes {
   private callType(reference: ModuleOutputReference, where: Context, position: Position): Written {
     const call = moduleOf(where).child(reference.module).withoutKeys();
     const { every, output, path } = readCall(reference, this.modules.repetitionOf(call), position);
-    const outputs = this.scopeManager.outputsOf(scopeOf(call));
-    const blocks = [...this.scopeManager.outputBlocksOf(scopeOf(call)).values()];
+    const outputs = this.scopeManager.outputsOf(call.module());
+    const blocks = [...this.scopeManager.outputBlocksOf(call.module()).values()];
     const sensitive = blocks.filter((block) => block.sensitive).map((block) => block.name);
     const from = sourcesOf(new Map(blocks.map((block) => [block.name, outputSource(block, call)])), every, output);
     if (every) return { type: everyOf(every, outputsType(outputs)), sensitive: marked(sensitive, every), from, path };

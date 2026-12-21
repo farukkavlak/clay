@@ -1,4 +1,5 @@
 import { jsonText } from './jsonText';
+import { Module } from './Module';
 
 /** A number under `count`, a string under `for_each`. */
 export type InstanceKey = number | string;
@@ -86,6 +87,11 @@ export class ModuleAddress {
   /** Every instance of its call: `module.a.module.b` for `module.a.module.b[0]`. */
   withoutKey(): ModuleAddress {
     return this.caller.child(this.name);
+  }
+
+  /** The module every instance of this one is made from. */
+  module(): Module {
+    return new Module(this.path.map(({ name }) => name));
   }
 
   withoutKeys(): ModuleAddress {

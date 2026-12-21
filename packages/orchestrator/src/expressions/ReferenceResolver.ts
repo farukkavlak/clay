@@ -24,7 +24,7 @@ import {
 
 import { Instances } from '../instances/Instances';
 import { functionCalled } from './functions';
-import { Context, dataBlockIn, ImportItem, instanceKeyOf, ModuleCall, moduleOf, resourceBlockIn, scopeOf } from '../keys';
+import { Context, dataBlockIn, ImportItem, instanceKeyOf, ModuleCall, moduleOf, resourceBlockIn } from '../keys';
 import { tryAt } from '../place';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { asBoolean } from './operators';
@@ -224,7 +224,7 @@ export class ReferenceResolver {
 
   /** The graph runs a local before anything that reads it, in every module instance. */
   private local(reference: LocalReference, where: Context): Value {
-    const value = this.scopeManager.getLocal(scopeOf(where), reference.name);
+    const value = this.scopeManager.getLocal(moduleOf(where), reference.name);
     if (value === undefined) throw new Error(`local.${reference.name} was read before it was worked out`);
 
     return value;
@@ -234,7 +234,7 @@ export class ReferenceResolver {
   private writtenLocal(reference: LocalReference, where: Context): Value {
     const module = moduleOf(where).withoutKeys();
     // The graph has already refused one that reads itself.
-    const local = this.scopeManager.declaredLocal(scopeOf(module), reference.name);
+    const local = this.scopeManager.declaredLocal(module.module(), reference.name);
     const read = this.writtenLocals.get(local.value) ?? tryAt(local.value.position, spell(local), module, () => this.readAsWritten(local.value, module));
 
     this.writtenLocals.set(local.value, read);
@@ -286,7 +286,7 @@ export class ReferenceResolver {
   private directory(reference: PathReference, where: Context): string {
     if (reference.name === 'root') return '.';
 
-    return this.scopeManager.getDirectory(scopeOf(moduleOf(where).withoutKeys()));
+    return this.scopeManager.getDirectory(moduleOf(where).module());
   }
 
   resolveValue(node: AttributeValue, state: State, context?: Context): Value {

@@ -3,7 +3,7 @@ import { InstanceKey, ModuleAddress } from '@clay/core';
 import { ModuleOutputReference, Position, spellReference, Step } from '@clay/parser';
 
 import { Repetition } from '../instances/Instances';
-import { BlockInKey, callIn, Context, moduleOf, scopeOf } from '../keys';
+import { BlockInKey, callIn, Context, moduleOf } from '../keys';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { placed } from '../place';
 import { ScopeManager } from '../config/ScopeManager';
@@ -41,19 +41,19 @@ export class ModuleOutputResolver {
   }
 
   private output(instance: ModuleAddress, name: string): Value {
-    const value = this.scopeManager.getOutput(scopeOf(instance), name);
-    if (value === undefined) throw new UnresolvedReferenceError(`Output "${name}" not found in module "${scopeOf(instance)}"`);
+    const value = this.scopeManager.getOutput(instance, name);
+    if (value === undefined) throw new UnresolvedReferenceError(`Output "${name}" not found in module "${instance}"`);
 
     return value;
   }
 
   private whole(instance: ModuleAddress): Value {
-    return objectOf([...this.scopeManager.outputsOf(scopeOf(instance.withoutKeys())).keys()].map((name) => [name, this.output(instance, name)]));
+    return objectOf([...this.scopeManager.outputsOf(instance.module()).keys()].map((name) => [name, this.output(instance, name)]));
   }
 
   private every(reference: ModuleOutputReference, caller: ModuleAddress, repetition: Repetition, position?: Position): Value {
     const call = caller.child(reference.module);
-    const written = outputsType(this.scopeManager.outputsOf(scopeOf(call.withoutKeys())));
+    const written = outputsType(this.scopeManager.outputsOf(call.module()));
     const spelled = spellReference([{ name: 'module' }, { name: reference.module }]);
     const keys = this.modules.keysOf(call);
     if (keys === undefined) throw new UnresolvedReferenceError(`${spelled} is known only once its ${repetition} is read`, everyOf(repetition, written));

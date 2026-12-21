@@ -8,7 +8,7 @@ import { writtenAt } from '../values/conformValues';
 import { givenTo, outputAs } from '../values/declared';
 import { ignoredPaths } from './ignoredChanges';
 import { Instances } from '../instances/Instances';
-import { aliasIn, blockKey, Context, contextIn, NodeKey, resourceBlockIn, scopeOf } from '../keys';
+import { aliasIn, blockKey, Context, contextIn, NodeKey, resourceBlockIn } from '../keys';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { Planned } from '../values/Planned';
 import { tryAt, withPlace } from '../place';
@@ -360,19 +360,19 @@ export class DesiredStateBuilder {
 
   /** Kept as it comes, UNKNOWN where only the apply makes it, so every reader in the instance sees one value. */
   private planLocal(node: LocalNode, instance: ModuleAddress, state: State): void {
-    this.scopeManager.setLocal(scopeOf(instance), node.name, this.resolveNode(node, node.value, instance, state));
+    this.scopeManager.setLocal(instance, node.name, this.resolveNode(node, node.value, instance, state));
   }
 
   /** Resolved so an error is found at plan even if nothing reads it; each reader resolves it again. */
   private planVariable(node: ValueNode, instance: ModuleAddress, state: State): void {
     if (node.value === undefined) return;
 
-    const declared = this.scopeManager.getVariable(scopeOf(node.module), node.name);
+    const declared = this.scopeManager.declaredVariable(node.module.module(), node.name);
     const value = this.resolveNode(node, node.value, instance, state);
     const read = (constant: AttributeValue) => this.resolveNode(node, constant, instance, state);
     tryAt(node.position, node.declaration, contextIn(node.context, instance), () => {
-      const typed = givenTo('variable', node.name, value, declared ?? {}, read);
-      if (declared) validate(node.name, declared, typed, { module: instance, state, reader: this.resolver });
+      const typed = givenTo('variable', node.name, value, declared, read);
+      validate(node.name, declared, typed, { module: instance, state, reader: this.resolver });
     });
   }
 
