@@ -127,7 +127,7 @@ export class WrittenTypes {
 
   /** The block `where` is in, and where its for_each is read; the graph refuses `each` anywhere else first. */
   private repeated(where: Context): DeclaredBlock<ResourceBlock | DataBlock | ModuleBlock> {
-    if (where instanceof ModuleCall) return this.scopeManager.declaredCall(callKey(where.call));
+    if (where instanceof ModuleCall) return this.scopeManager.declaredCall(callKey(where.call.module()));
     if (where instanceof DataAddress) return this.scopeManager.declaredBlock(dataBlockKey(where));
     if (where instanceof Address) return this.scopeManager.declaredBlock(blockKey(where));
 
@@ -148,9 +148,10 @@ export class WrittenTypes {
   /** An output that names no type is `dynamic`. */
   private callType(reference: ModuleOutputReference, where: Context, position: Position): Written {
     const call = moduleOf(where).child(reference.module).withoutKeys();
-    const { every, output, path } = readCall(reference, this.modules.repetitionOf(call), position);
-    const outputs = this.scopeManager.outputsOf(call.module());
-    const blocks = [...this.scopeManager.outputBlocksOf(call.module()).values()];
+    const written = call.module();
+    const { every, output, path } = readCall(reference, this.modules.repetitionOf(written), position);
+    const outputs = this.scopeManager.outputsOf(written);
+    const blocks = [...this.scopeManager.outputBlocksOf(written).values()];
     const sensitive = blocks.filter((block) => block.sensitive).map((block) => block.name);
     const from = sourcesOf(new Map(blocks.map((block) => [block.name, outputSource(block, call)])), every, output);
     if (every) return { type: everyOf(every, outputsType(outputs)), sensitive: marked(sensitive, every), from, path };

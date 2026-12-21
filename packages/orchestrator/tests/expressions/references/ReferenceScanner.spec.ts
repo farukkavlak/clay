@@ -50,23 +50,23 @@ describe('ReferenceScanner', () => {
   });
 
   // One graph node per output, shared by all instances; the plan reads the instance the index names.
-  it('keys an output read in an instance of a module by its node, and names the output of the instance read and the call that makes it', () => {
+  it('keys an output read in an instance of a module by its node, and names the output of the instance read and the call as written', () => {
     const modules = new ModuleInstances();
-    modules.declare(ModuleAddress.root.child('app').child('db'), 'count');
+    modules.declare(ModuleAddress.root.child('app').child('db').module(), 'count');
     const inInstance = new Address(ModuleAddress.root.child('app', 0), 'resource', 'main');
 
     const [found] = new ReferenceScanner(modules).referencesIn({ type: 'Reference', value: steps('module', 'db', 2, 'url') }, inInstance);
 
     expect(found).toMatchObject({
       key: 'module.app.module.db.outputs:url',
-      call: ModuleAddress.root.child('app', 0).child('db'),
+      call: ModuleAddress.root.child('app').child('db').module(),
       instanceKey: 2,
     });
   });
 
   it('reads the first step of a module called with for_each as its key when it is in brackets', () => {
     const modules = new ModuleInstances();
-    modules.declare(ModuleAddress.root.child('db'), 'for_each');
+    modules.declare(ModuleAddress.root.child('db').module(), 'for_each');
 
     const [found] = new ReferenceScanner(modules).referencesIn({ type: 'Reference', value: steps('module', 'db', { key: 'eu' }, 'url') }, context);
 
@@ -75,7 +75,7 @@ describe('ReferenceScanner', () => {
 
   it('reads a name after a dot as the output, never as the key of a module called with for_each', () => {
     const modules = new ModuleInstances();
-    modules.declare(ModuleAddress.root.child('db'), 'for_each');
+    modules.declare(ModuleAddress.root.child('db').module(), 'for_each');
 
     const [found] = new ReferenceScanner(modules).referencesIn({ type: 'Reference', value: steps('module', 'db', 'eu', 'url') }, context);
 
@@ -135,7 +135,7 @@ describe('ReferenceScanner', () => {
       {
         kind: 'output',
         key: 'module.vpc.outputs:subnet_id',
-        call: ModuleAddress.root.child('vpc'),
+        call: ModuleAddress.root.child('vpc').module(),
         scope: 'module.vpc',
         module: 'vpc',
         name: 'subnet_id',

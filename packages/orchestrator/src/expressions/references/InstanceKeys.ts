@@ -47,7 +47,7 @@ export class InstanceKeys {
   private call(module: string, path: Step[], context: Context, position?: Position): void {
     const call = moduleOf(context).child(module);
     const key = instanceKeyIn(path);
-    if (key === undefined || this.modules.repetitionOf(call) !== repetitionOfKey(key)) return;
+    if (key === undefined || this.modules.repetitionOf(call.module()) !== repetitionOfKey(key)) return;
 
     check(spellReference([{ name: 'module' }, { name: module }]), key, this.modules.keysOf(call), (each) => this.modules.hasKey(call, each), position);
   }

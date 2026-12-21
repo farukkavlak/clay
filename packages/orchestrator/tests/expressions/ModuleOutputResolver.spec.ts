@@ -24,7 +24,7 @@ const counted = (caller = root) => {
   const calls = new ModuleInstances();
   const parent = caller.withoutKeys();
   if (!caller.isRoot()) runCall(calls, root, 'app', { count: 2 });
-  calls.declare(parent.child('web'), 'count');
+  calls.declare(parent.child('web').module(), 'count');
   runCall(calls, parent, 'web', { count: 2 });
   scopes.declareOutputs(parent.child('web').module(), new Map([['url', types.string]]), new Map());
   const write = (key: number, url: string) => scopes.setOutput(caller.child('web', key), 'url', valueOf(types.string, url));
@@ -41,8 +41,8 @@ const fresh = () => {
   const versions = new Versions();
   const scopes = new ScopeManager(versions);
   const modules = new ModuleInstances();
-  modules.declare(root.child('web'), 'count');
-  modules.declare(root.child('db'), 'for_each');
+  modules.declare(root.child('web').module(), 'count');
+  modules.declare(root.child('db').module(), 'for_each');
 
   return { scopes, resolver: new ModuleOutputResolver(scopes, modules, versions) };
 };
@@ -117,8 +117,8 @@ describe('ModuleOutputResolver', () => {
     scopes.declareOutputs(root.child('app').module(), outputs, new Map());
     scopes.declareOutputs(root.child('web').module(), outputs, new Map());
     scopes.declareOutputs(root.child('db').module(), outputs, new Map());
-    calls.declare(root.child('web'), 'count');
-    calls.declare(root.child('db'), 'for_each');
+    calls.declare(root.child('web').module(), 'count');
+    calls.declare(root.child('db').module(), 'for_each');
     runCall(calls, root, 'web', { count: 2 });
     runCall(calls, root, 'db', { forEach: ['eu', 'us'] });
     site(root.child('app'), 'app-url', number('80'));

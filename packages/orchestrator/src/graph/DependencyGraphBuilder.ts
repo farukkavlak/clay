@@ -95,7 +95,7 @@ export class DependencyGraphBuilder {
     for (const resource of loadedResources) this.addResourceDependencies(resource, graph, moduleScopes);
     for (const loaded of loadedModules) this.addRuleDependencies(loaded, graph, moduleScopes);
     for (const loaded of loadedModules) this.addImportDependencies(loaded, graph, moduleScopes);
-    for (const [key, node] of graph.entries()) if (!node.module.isRoot()) graph.addEdge(callKey(node.module), key);
+    for (const [key, node] of graph.entries()) if (!node.module.isRoot()) graph.addEdge(callKey(node.module.module()), key);
 
     this.refuseCycle(graph);
     return graph;
@@ -137,7 +137,7 @@ export class DependencyGraphBuilder {
     const { value } = node;
     if (!value) return;
 
-    const repetition = node.context instanceof ModuleCall ? this.modules.repetitionOf(node.module) : undefined;
+    const repetition = node.context instanceof ModuleCall ? this.modules.repetitionOf(node.module.module()) : undefined;
     this.addDependenciesAt(value, graph, { key, declaration: node.declaration, context: node.context }, moduleScopes, repetition);
   }
 
@@ -159,7 +159,7 @@ export class DependencyGraphBuilder {
     for (const variable of program) {
       if (variable.type !== 'Variable') continue;
 
-      const key = variableKey(address, variable.name);
+      const key = variableKey(address.module(), variable.name);
       const dependent = { key, declaration: spell(variable), context: address, given: key };
       for (const { condition, errorMessage } of variable.validations ?? [])
         for (const value of [condition, errorMessage]) this.addDependenciesAt(value, graph, dependent, moduleScopes);
@@ -217,9 +217,10 @@ export class DependencyGraphBuilder {
 
   private setNodes(stmt: Statement, module: ModuleAddress, nodes: Map<NodeKey, GraphNode>, aliasOf: AliasOf): void {
     const declaration = spell(stmt);
+    const written = module.module();
 
     if (stmt.type === 'Output')
-      nodes.set(outputKey(module, stmt.name), {
+      nodes.set(outputKey(written, stmt.name), {
         kind: 'output',
         module,
         name: stmt.name,
@@ -230,8 +231,8 @@ export class DependencyGraphBuilder {
         position: stmt.value.position,
         declaration,
       });
-    if (stmt.type === 'Variable' && !nodes.has(variableKey(module, stmt.name)))
-      nodes.set(variableKey(module, stmt.name), {
+    if (stmt.type === 'Variable' && !nodes.has(variableKey(written, stmt.name)))
+      nodes.set(variableKey(written, stmt.name), {
         kind: 'variable',
         module,
         name: stmt.name,
@@ -241,7 +242,7 @@ export class DependencyGraphBuilder {
         declaration,
       });
     if (stmt.type === 'Local')
-      nodes.set(localKey(module, stmt.name), {
+      nodes.set(localKey(written, stmt.name), {
         kind: 'local',
         module,
         name: stmt.name,
@@ -268,10 +269,10 @@ export class DependencyGraphBuilder {
     const module = context.child(stmt.name);
     const declaration = spell(stmt);
 
-    nodes.set(callKey(module), { kind: 'module', module: context, block: stmt });
+    nodes.set(callKey(module.module()), { kind: 'module', module: context, block: stmt });
 
     for (const name of inputNames(stmt.attributes))
-      nodes.set(variableKey(module, name), {
+      nodes.set(variableKey(module.module(), name), {
         kind: 'variable',
         module,
         name,

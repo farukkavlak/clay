@@ -1,4 +1,4 @@
-import { Address, DataAddress, InstanceKey, ModuleAddress } from '@clay/core';
+import { Address, DataAddress, InstanceKey, Module, ModuleAddress } from '@clay/core';
 import { Position } from '@clay/parser';
 
 /** Module inputs are read in the caller, for one module instance, whose key is `count.index` or `each.key`. */
@@ -68,9 +68,12 @@ export function resourceBlockIn(address: Address): BlockInKey {
   return blockInKey(address.withoutKey().toString());
 }
 
-/** The call in one instance of its caller, as `module.a[1].module:b`; shared by every instance it makes there. */
+/** A call as its caller holds it, `module.a[1].module:b` in an instance or `module.a.module:b` as written. */
+const spellCall = (caller: Module | ModuleAddress, name: string) => caller.qualify(`module:${name}`);
+
+/** The call in one instance of its caller; shared by every instance it makes there. */
 export function callIn(module: ModuleAddress): BlockInKey {
-  return blockInKey(module.caller.qualify(`module:${module.name}`));
+  return blockInKey(spellCall(module.caller, module.name));
 }
 
 /** A data source's block in its module instance, where its count or for_each is read; shared by every instance it makes there. */
@@ -85,25 +88,25 @@ export function importBlockIn({ file, line, column }: Position): BlockInKey {
 
 /**
  * Dependency graph keys. They are built here and never parsed.
- * The graph holds one node per block, not per module instance, so each builder drops the keys of the instance it is given; a plan walks each
- * node once per instance, pairing the key with the instance's scope.
+ * The graph holds one node per block, not per module instance, so each builder takes the module as written; a plan walks each node once per
+ * instance, pairing the key with the instance's scope.
  * A resource's key is its block address, `type.name`, so other kinds use a `:`, which no name can contain.
  */
-export function variableKey(module: ModuleAddress, name: string): NodeKey {
-  return nodeKey(module.withoutKeys().qualify(`vars:${name}`));
+export function variableKey(module: Module, name: string): NodeKey {
+  return nodeKey(module.qualify(`vars:${name}`));
 }
 
-export function localKey(module: ModuleAddress, name: string): NodeKey {
-  return nodeKey(module.withoutKeys().qualify(`locals:${name}`));
+export function localKey(module: Module, name: string): NodeKey {
+  return nodeKey(module.qualify(`locals:${name}`));
 }
 
-export function outputKey(module: ModuleAddress, name: string): NodeKey {
-  return nodeKey(module.withoutKeys().qualify(`outputs:${name}`));
+export function outputKey(module: Module, name: string): NodeKey {
+  return nodeKey(module.qualify(`outputs:${name}`));
 }
 
 /** Runs before anything inside the module. */
-export function callKey(module: ModuleAddress): NodeKey {
-  return nodeKey(callIn(module.withoutKeys()));
+export function callKey(module: Module): NodeKey {
+  return nodeKey(spellCall(module.caller, module.name));
 }
 
 /** Left out for the default instance, as state and the plan leave it out. */

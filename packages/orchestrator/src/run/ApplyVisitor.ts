@@ -106,7 +106,7 @@ export class ApplyVisitor {
     state: State
   ): AsyncGenerator<RunEvent> {
     const { module, block } = node;
-    const made = this.modules.of(module).flatMap((instance) => this.dataInstances(block, instance, state));
+    const made = this.modules.of(module.module()).flatMap((instance) => this.dataInstances(block, instance, state));
     const making = new Set(made.map((at) => at.toString()));
 
     // An instance the module or the count does not make would otherwise be silently skipped.
@@ -150,12 +150,14 @@ export class ApplyVisitor {
 
   /** Read again at apply, as a resource's count and for_each are. */
   private expandCall({ module, block }: Extract<GraphNode, { kind: 'module' }>, state: State): void {
-    this.modules.expandCall(module, block, (value, parse, caller) => tryAt(value.position, spell(block), caller, () => parse(this.resolver.resolveValue(value, state, caller))));
+    this.modules.expandCall(module.module(), block, (value, parse, caller) =>
+      tryAt(value.position, spell(block), caller, () => parse(this.resolver.resolveValue(value, state, caller)))
+    );
   }
 
   /** A saved plan may name a module instance the configuration no longer makes, which would otherwise be silently skipped. */
   private actionsOf(block: ResourceBlock, module: ModuleAddress, actions: PlanAction[], state: State): PlanAction[] {
-    const blocks = this.modules.of(module).map((instance) => new Address(instance, block.resourceType, block.name));
+    const blocks = this.modules.of(module.module()).map((instance) => new Address(instance, block.resourceType, block.name));
     const byInstance = groupBy(actions, (address) => address.withoutKey().toString());
 
     const declared = new Set(blocks.map((at) => at.toString()));
@@ -172,19 +174,19 @@ export class ApplyVisitor {
 
   /** Read again, after what it reads has run, so its type and rules check a value the plan did not know even where nothing reads it. */
   private checkVariable(node: ValueNode, state: State): void {
-    for (const instance of this.modules.of(node.module)) this.resolver.resolveVariable(node.name, instance, state);
+    for (const instance of this.modules.of(node.module.module())) this.resolver.resolveVariable(node.name, instance, state);
   }
 
   /** Worked out again, after what it reads has run. */
   private resolveLocal(node: LocalNode, state: State): void {
-    for (const instance of this.modules.of(node.module)) {
+    for (const instance of this.modules.of(node.module.module())) {
       const value = tryAt(node.position, node.declaration, instance, () => this.resolver.resolveValue(node.value, state, instance));
       this.scopeManager.setLocal(instance, node.name, value);
     }
   }
 
   private resolveInEvery(node: OutputNode, { outputs, resolved }: Pick<Applying, 'outputs' | 'resolved'>, state: State): void {
-    for (const instance of this.modules.of(node.module)) {
+    for (const instance of this.modules.of(node.module.module())) {
       const value = this.resolveOutput(node, instance, state);
       if (!instance.isRoot()) continue;
 

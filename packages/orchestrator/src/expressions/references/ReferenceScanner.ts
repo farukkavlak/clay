@@ -1,10 +1,10 @@
-import { Address, DataAddress, InstanceKey, ModuleAddress } from '@clay/core';
+import { Address, DataAddress, InstanceKey, Module } from '@clay/core';
 import { DataReference, ModuleOutputReference, ParsedReference, parseReference, Position, ResourceReference, Step, stepKey } from '@clay/parser';
 
 import { Repetition, repetitionOfKey } from '../../instances/Instances';
 import { instanceKeyIn } from './instance';
 import { ModuleInstances } from '../../instances/ModuleInstances';
-import { blockKey, callKey, Context, dataBlockKey, localKey, moduleOf, NodeKey, outputKey, scopeOf, variableKey } from '../../keys';
+import { blockKey, callKey, Context, dataBlockKey, localKey, moduleOf, NodeKey, outputKey, variableKey } from '../../keys';
 
 /** It also walks plain objects, which may have no position. */
 function positionOf(value: unknown): Position | undefined {
@@ -24,7 +24,7 @@ export type Reference = (
   | { kind: 'variable'; key: NodeKey; name: string }
   | { kind: 'local'; key: NodeKey; name: string }
   | { kind: 'data'; key: NodeKey; name: string; reference: DataReference }
-  | { kind: 'output'; key: NodeKey; call: ModuleAddress; instanceKey?: InstanceKey; scope: string; module: string; name?: string; reference: ModuleOutputReference }
+  | { kind: 'output'; key: NodeKey; call: Module; instanceKey?: InstanceKey; scope: string; module: string; name?: string; reference: ModuleOutputReference }
   | { kind: 'count' }
   | { kind: 'each'; name: 'key' | 'value' }
   | { kind: 'self' }
@@ -91,10 +91,10 @@ export class ReferenceScanner {
         return { kind: 'self' };
       }
       case 'variable': {
-        return { kind: 'variable', key: variableKey(module, reference.name), name: reference.name };
+        return { kind: 'variable', key: variableKey(module.module(), reference.name), name: reference.name };
       }
       case 'local': {
-        return { kind: 'local', key: localKey(module, reference.name), name: reference.name };
+        return { kind: 'local', key: localKey(module.module(), reference.name), name: reference.name };
       }
       case 'module': {
         return { kind: 'output', ...this.outputOf(reference, context) };
@@ -107,9 +107,7 @@ export class ReferenceScanner {
 
   /** The graph checks the steps later, once it knows the module exists. */
   private outputOf(reference: ModuleOutputReference, context: Context): Omit<Extract<Reference, { kind: 'output' }>, 'kind' | 'position'> {
-    const caller = moduleOf(context);
-    const call = caller.child(reference.module);
-    const block = call.withoutKeys();
+    const call = moduleOf(context).child(reference.module).module();
     const first = instanceKeyIn(reference.path);
     const repetition = this.modules.repetitionOf(call);
     const instanceKey = repetition === repetitionOfKey(first) ? first : undefined;
@@ -122,7 +120,7 @@ export class ReferenceScanner {
       key: output === undefined ? callKey(call) : outputKey(call, output),
       call,
       ...(instanceKey !== undefined && { instanceKey }),
-      scope: scopeOf(block),
+      scope: call.toString(),
       module: reference.module,
       ...(output !== undefined && { name: output }),
       reference,

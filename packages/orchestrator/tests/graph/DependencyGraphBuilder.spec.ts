@@ -115,7 +115,11 @@ describe('DependencyGraphBuilder', () => {
     const graph = builder.buildExecutionGraph([resource('a'), resource('b', {}, ['m']), resource('c', {}, ['m', 'n'])], [root, child, grandchild]);
 
     expect(graph.topologicalSort()).toEqual([['resource.a', 'module:m'], ['module.m.resource.b', 'module.m.module:n', 'module.m.vars:v'], ['module.m.module.n.resource.c']]);
-    expect(graph.getNode(callKey(ModuleAddress.root.child('m').child('n')))).toMatchObject({ kind: 'module', module: ModuleAddress.root.child('m'), block: { name: 'n' } });
+    expect(graph.getNode(callKey(ModuleAddress.root.child('m').child('n').module()))).toMatchObject({
+      kind: 'module',
+      module: ModuleAddress.root.child('m'),
+      block: { name: 'n' },
+    });
   });
 
   it('reads a module input where the module is called and hands it to the resource inside', () => {
@@ -126,7 +130,7 @@ describe('DependencyGraphBuilder', () => {
     const graph = builder.buildExecutionGraph([resource('dep'), inner], [root, child]);
 
     expect(graph.topologicalSort()).toEqual([['resource.dep', 'module:m'], ['module.m.vars:text'], ['module.m.resource.inner']]);
-    expect(graph.getNode(variableKey(ModuleAddress.root.child('m'), 'text'))).toMatchObject({ kind: 'variable', context: new ModuleCall(ModuleAddress.root.child('m')) });
+    expect(graph.getNode(variableKey(ModuleAddress.root.child('m').module(), 'text'))).toMatchObject({ kind: 'variable', context: new ModuleCall(ModuleAddress.root.child('m')) });
   });
 
   it('lists the resources a resource reads from, looking through a module input', () => {
@@ -149,7 +153,7 @@ describe('DependencyGraphBuilder', () => {
 
     const graph = builder.buildExecutionGraph([], [child, root]);
 
-    expect(graph.getNode(variableKey(ModuleAddress.root.child('m'), 'text'))).toMatchObject({ value: passed });
+    expect(graph.getNode(variableKey(ModuleAddress.root.child('m').module(), 'text'))).toMatchObject({ value: passed });
   });
 
   it('names the module and the output when the output does not exist', () => {

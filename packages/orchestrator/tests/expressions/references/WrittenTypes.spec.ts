@@ -133,7 +133,7 @@ const outputOf = (repetition: 'count' | 'for_each' | undefined, ...path: (string
     ])
   );
   const modules = new ModuleInstances();
-  if (repetition) modules.declare(ModuleAddress.root.child('n'), repetition);
+  if (repetition) modules.declare(ModuleAddress.root.child('n').module(), repetition);
 
   return new WrittenTypes(scopes, schemasOf(), new Instances(), modules).typeOf(
     parseReference(steps('module', 'n', ...path)) as ModuleOutputReference,

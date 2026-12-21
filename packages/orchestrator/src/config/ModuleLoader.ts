@@ -199,7 +199,7 @@ export class ModuleLoader {
           block: stmt,
           context: new DataAddress(address, stmt.dataSourceType, stmt.name),
         });
-      if (stmt.type === 'Module') this.scopeManager.declareCall(callKey(address.child(stmt.name)), { block: stmt, context: address });
+      if (stmt.type === 'Module') this.scopeManager.declareCall(callKey(address.module().child(stmt.name)), { block: stmt, context: address });
     }
   }
 

@@ -1,4 +1,4 @@
-import { InstanceKey, ModuleAddress } from '@clay/core';
+import { InstanceKey, Module, ModuleAddress } from '@clay/core';
 import { AttributeValue, ModuleBlock } from '@clay/parser';
 
 import { countFrom, indexesOf } from './count';
@@ -23,16 +23,16 @@ export class ModuleInstances {
   /** Repetition by the call's node, keys and values by the call in one caller instance. */
   private readonly calls = new KeyedBlocks();
 
-  declare(module: ModuleAddress, repetition: Repetition): void {
+  declare(module: Module, repetition: Repetition): void {
     this.calls.declare(callKey(module), repetition);
   }
 
-  repetitionOf(module: ModuleAddress): Repetition | undefined {
+  repetitionOf(module: Module): Repetition | undefined {
     return this.calls.repetitionOf(callKey(module));
   }
 
   /** `keysIn` returns undefined for a call with neither count nor for_each. */
-  private expand(caller: ModuleAddress, name: string, keysIn: (instance: ModuleAddress) => InstanceKey[] | typeof LATER | undefined): void {
+  private expand(caller: Module, name: string, keysIn: (instance: ModuleAddress) => InstanceKey[] | typeof LATER | undefined): void {
     const made = this.of(caller).flatMap((instance) => {
       const keys = keysIn(instance);
       if (keys === undefined) return [instance.child(name)];
@@ -45,7 +45,7 @@ export class ModuleInstances {
     this.instances.set(caller.child(name).toString(), made);
   }
 
-  expandCall(caller: ModuleAddress, block: ModuleBlock, read: ReadIn): void {
+  expandCall(caller: Module, block: ModuleBlock, read: ReadIn): void {
     const { count, forEach } = block;
 
     this.expand(caller, block.name, (instance) => {
@@ -63,8 +63,8 @@ export class ModuleInstances {
   }
 
   /** The graph runs a module's call before anything in it, so its instances already exist. */
-  of(module: ModuleAddress): ModuleAddress[] {
-    if (module.isRoot()) return [module];
+  of(module: Module): ModuleAddress[] {
+    if (module.isRoot()) return [ModuleAddress.root];
 
     const instances = this.instances.get(module.toString());
     if (instances === undefined) throw new Error(`the instances of ${module} are asked for before its call is run, which is a bug`);

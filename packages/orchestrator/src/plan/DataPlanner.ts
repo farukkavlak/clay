@@ -40,7 +40,7 @@ export class DataPlanner {
   /** Each module instance reads its own, and waits for the apply on its own. A check reads none. */
   async plan(key: NodeKey, node: DataNode, graph: Graph<GraphNode, NodeKey>, state: State, walk: Walk): Promise<DataRead[]> {
     const blocks = resourceDependencies(graph, key);
-    const reads = await inOrder(this.modules.of(node.module).map((instance) => this.readIn(node, blocks, instance, state, walk)));
+    const reads = await inOrder(this.modules.of(node.module.module()).map((instance) => this.readIn(node, blocks, instance, state, walk)));
 
     return reads.flat();
   }
@@ -94,7 +94,7 @@ export class DataPlanner {
       const dependency = dependencyOn(read, reader);
 
       return this.modules
-        .of(read.module)
+        .of(read.module.module())
         .map((instance) => new Address(instance, read.resourceType, read.name))
         .filter((instance) => covers(dependency, instance))
         .flatMap((instance) => this.instancesIn(instance));

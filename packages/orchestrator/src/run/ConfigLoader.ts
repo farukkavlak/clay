@@ -77,8 +77,8 @@ export class ConfigLoader {
   private declareCalls(loadedModules: LoadedModule[]): void {
     for (const { address, program } of loadedModules)
       for (const stmt of program) {
-        if (stmt.type === 'Module' && stmt.count) this.modules.declare(address.child(stmt.name), 'count');
-        if (stmt.type === 'Module' && stmt.forEach) this.modules.declare(address.child(stmt.name), 'for_each');
+        if (stmt.type === 'Module' && stmt.count) this.modules.declare(address.module().child(stmt.name), 'count');
+        if (stmt.type === 'Module' && stmt.forEach) this.modules.declare(address.module().child(stmt.name), 'for_each');
       }
   }
 }

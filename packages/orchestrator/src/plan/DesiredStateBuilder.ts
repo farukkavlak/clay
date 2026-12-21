@@ -155,11 +155,11 @@ export class DesiredStateBuilder {
       }
       case 'output': {
         // A module's own output never reaches the plan, so only the root's one instance gives one.
-        const outputs = this.modules.of(node.module).map((instance) => this.planOutput(node, instance, state));
+        const outputs = this.modules.of(node.module.module()).map((instance) => this.planOutput(node, instance, state));
         return { output: outputs.find((output) => output !== undefined) };
       }
       default: {
-        for (const instance of this.modules.of(node.module)) this.planValue(node, instance, state);
+        for (const instance of this.modules.of(node.module.module())) this.planValue(node, instance, state);
         return {};
       }
     }
@@ -200,7 +200,7 @@ export class DesiredStateBuilder {
   }
 
   private planCall({ module, block }: Extract<GraphNode, { kind: 'module' }>, state: State): void {
-    this.modules.expandCall(module, block, (value, parse, caller) => this.reads.readAt(this.walk, value, block, caller, state, parse));
+    this.modules.expandCall(module.module(), block, (value, parse, caller) => this.reads.readAt(this.walk, value, block, caller, state, parse));
   }
 
   private async planResource(key: NodeKey, { module, block, alias }: ResourceNode, graph: Graph<GraphNode, NodeKey>, state: State): Promise<ConfiguredResource[]> {
@@ -211,7 +211,9 @@ export class DesiredStateBuilder {
     this.needImports(address, state);
 
     const planned = await inOrder(
-      this.modules.of(module).map(async (instance) => this.planBlock(new Address(instance, block.resourceType, block.name), block, alias, dependenciesOf(blocks, instance), state))
+      this.modules
+        .of(module.module())
+        .map(async (instance) => this.planBlock(new Address(instance, block.resourceType, block.name), block, alias, dependenciesOf(blocks, instance), state))
     );
 
     return planned.flat();

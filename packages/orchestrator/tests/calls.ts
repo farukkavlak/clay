@@ -24,9 +24,9 @@ const readsNothing: ReadIn = () => {
 export function runCall(modules: ModuleInstances, caller: ModuleAddress, name: string, repeat?: Repeat): void {
   const block = moduleBlock(name, {});
   if (!repeat) {
-    modules.expandCall(caller, block, readsNothing);
+    modules.expandCall(caller.module(), block, readsNothing);
     return;
   }
 
-  modules.expandCall(caller, { ...block, ...('forEach' in repeat ? { forEach: str('each') } : { count: str('count') }) }, readerOf(repeat));
+  modules.expandCall(caller.module(), { ...block, ...('forEach' in repeat ? { forEach: str('each') } : { count: str('count') }) }, readerOf(repeat));
 }

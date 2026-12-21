@@ -33,7 +33,7 @@ export class ModuleOutputResolver {
   /** Returns the output and the steps still to take into it, the whole instance where the reference names no output, or every instance where it names no instance. */
   resolve(reference: ModuleOutputReference, context: Context, position?: Position): { value: Value; path: Step[] } {
     const caller = moduleOf(context);
-    const { every, key, output, path } = readCall(reference, this.modules.repetitionOf(caller.child(reference.module)), position);
+    const { every, key, output, path } = readCall(reference, this.modules.repetitionOf(caller.child(reference.module).module()), position);
     if (every) return { value: this.every(reference, caller, every, position), path };
 
     const instance = caller.child(reference.module, key);
