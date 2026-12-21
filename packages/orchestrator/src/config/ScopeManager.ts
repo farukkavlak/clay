@@ -2,7 +2,7 @@ import { Type } from '@clay/provider';
 import { ModuleAddress } from '@clay/core';
 import { AttributeValue, DataBlock, LocalBlock, ModuleBlock, OutputBlock, Position, ResourceBlock, TypeDefaults, Validation } from '@clay/parser';
 
-import { callKey, Context, ModuleCall, scopeOf } from '../keys';
+import { callIn, Context, ModuleCall, scopeOf } from '../keys';
 import { Value } from '../values/Value';
 import { Versions } from '../values/Versions';
 
@@ -87,7 +87,7 @@ export class ScopeManager {
     if (!this.outputs.has(scope)) this.outputs.set(scope, new Map());
     this.outputs.get(scope)!.set(name, value);
     // Nothing reads every instance of the root module.
-    if (!instance.isRoot()) this.versions.changed(callKey(instance));
+    if (!instance.isRoot()) this.versions.changed(callIn(instance));
   }
 
   getOutput(scope: string, name: string): Value | undefined {

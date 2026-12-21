@@ -1,11 +1,11 @@
-import { Address, ModuleAddress, Resource, State, STATE_VERSION } from '@clay/core';
+import { Address, DataAddress, ModuleAddress, Resource, State, STATE_VERSION } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { ActionType, PlanAction } from '@clay/planner';
 import { describe, expect, it } from 'vitest';
 
 import { ApplyNode, applyGraph, checkApplyOrder } from '../../src/plan/applyGraph';
 import { GraphNode } from '../../src/graph/nodes';
-import { blockKey, dataSourceKey, NodeKey, providerKey } from '../../src/keys';
+import { blockKey, dataBlockKey, NodeKey, providerKey } from '../../src/keys';
 import { dataBlock, resourceBlock } from '../ast';
 
 const rec = (name: string) => blockKey(new Address(ModuleAddress.root, 'rec', name));
@@ -62,7 +62,7 @@ const waitsForItself = () => ({
 /** Blocks a and b, b reading a, and a data source in `module` reading a. */
 const reading = (module: ModuleAddress) => {
   const graph = config(['a', 'b'], [['a', 'b']]);
-  const key = dataSourceKey(module, 'rec', 'd');
+  const key = dataBlockKey(new DataAddress(module, 'rec', 'd'));
   graph.addNode(key, { kind: 'data', module, block: dataBlock('rec', 'd') });
   graph.addEdge(rec('a'), key);
   return graph;
@@ -313,7 +313,7 @@ describe('applyGraph', () => {
 
     it('updates what stays and reads the data source after the destroy, where the wait to update it first would close a loop', () => {
       const graph = config(['a', 'r']);
-      const data = dataSourceKey(ModuleAddress.root, 'rec', 'd');
+      const data = dataBlockKey(new DataAddress(ModuleAddress.root, 'rec', 'd'));
       graph.addNode(data, { kind: 'data', module: ModuleAddress.root, block: dataBlock('rec', 'd') });
       graph.addEdge(rec('a'), data);
       graph.addEdge(data, rec('r'));
@@ -327,7 +327,7 @@ describe('applyGraph', () => {
 
     it('reads before the old object of a create-first replace is destroyed, where what stays reads the data source and waits for that destroy', () => {
       const graph = config(['a', 'b']);
-      const data = dataSourceKey(ModuleAddress.root, 'rec', 'd');
+      const data = dataBlockKey(new DataAddress(ModuleAddress.root, 'rec', 'd'));
       graph.addNode(data, { kind: 'data', module: ModuleAddress.root, block: dataBlock('rec', 'd') });
       graph.addEdge(rec('a'), data);
       graph.addEdge(data, rec('b'));

@@ -1,10 +1,10 @@
-import { Address, InstanceKey, ModuleAddress } from '@clay/core';
+import { Address, DataAddress, InstanceKey, ModuleAddress } from '@clay/core';
 import { DataReference, ModuleOutputReference, ParsedReference, parseReference, Position, ResourceReference, Step, stepKey } from '@clay/parser';
 
 import { Repetition, repetitionOfKey } from '../../instances/Instances';
 import { instanceKeyIn } from './instance';
 import { ModuleInstances } from '../../instances/ModuleInstances';
-import { blockKey, callKey, Context, dataSourceKey, localKey, moduleOf, NodeKey, outputKey, scopeOf, variableKey } from '../../keys';
+import { blockKey, callKey, Context, dataBlockKey, localKey, moduleOf, NodeKey, outputKey, scopeOf, variableKey } from '../../keys';
 
 /** It also walks plain objects, which may have no position. */
 function positionOf(value: unknown): Position | undefined {
@@ -20,10 +20,10 @@ function positionOf(value: unknown): Position | undefined {
  * With no `name` it reads the whole module, and its `key` is the call, since the module may have no output.
  */
 export type Reference = (
-  | { kind: 'resource'; key: NodeKey; block: string; reference: ResourceReference }
+  | { kind: 'resource'; key: NodeKey; reference: ResourceReference }
   | { kind: 'variable'; key: NodeKey; name: string }
   | { kind: 'local'; key: NodeKey; name: string }
-  | { kind: 'data'; key: NodeKey; block: string; name: string; reference: DataReference }
+  | { kind: 'data'; key: NodeKey; name: string; reference: DataReference }
   | { kind: 'output'; key: NodeKey; call: ModuleAddress; instanceKey?: InstanceKey; scope: string; module: string; name?: string; reference: ModuleOutputReference }
   | { kind: 'count' }
   | { kind: 'each'; name: 'key' | 'value' }
@@ -76,10 +76,9 @@ export class ReferenceScanner {
         return undefined;
       }
       case 'data': {
-        const block = dataSourceKey(module, reference.type, reference.name);
-        const key = dataSourceKey(module.withoutKeys(), reference.type, reference.name);
+        const key = dataBlockKey(new DataAddress(module, reference.type, reference.name));
 
-        return { kind: 'data', key, block, name: `data.${reference.type}.${reference.name}`, reference };
+        return { kind: 'data', key, name: `data.${reference.type}.${reference.name}`, reference };
       }
       case 'count': {
         return { kind: 'count' };
@@ -95,7 +94,7 @@ export class ReferenceScanner {
         return { kind: 'variable', key: variableKey(module, reference.name), name: reference.name };
       }
       case 'local': {
-        return { kind: 'local', key: localKey(module.withoutKeys(), reference.name), name: reference.name };
+        return { kind: 'local', key: localKey(module, reference.name), name: reference.name };
       }
       case 'module': {
         return { kind: 'output', ...this.outputOf(reference, context) };
@@ -120,7 +119,7 @@ export class ReferenceScanner {
     const output = named === undefined ? undefined : String(named);
 
     return {
-      key: output === undefined ? callKey(block) : outputKey(block, output),
+      key: output === undefined ? callKey(call) : outputKey(call, output),
       call,
       ...(instanceKey !== undefined && { instanceKey }),
       scope: scopeOf(block),
@@ -131,9 +130,9 @@ export class ReferenceScanner {
   }
 
   /** The graph checks the steps later. */
-  private addressesOf(reference: ResourceReference, context: Context): { key: NodeKey; block: string } {
+  private addressesOf(reference: ResourceReference, context: Context): { key: NodeKey } {
     const block = new Address(moduleOf(context), reference.type, reference.name);
 
-    return { key: blockKey(block), block: block.toString() };
+    return { key: blockKey(block) };
   }
 }

@@ -1,11 +1,11 @@
-import { ModuleAddress, State } from '@clay/core';
+import { DataAddress, ModuleAddress, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { AttributeValue, callsIn, DataBlock, MetaArguments, ModuleBlock, Position, ProviderBlock, ReferenceNode, ResourceBlock, spell, Statement } from '@clay/parser';
 
 import { Instances, Repetition } from '../instances/Instances';
 import { declaredOf } from '../values/declared';
 import { functionCalled } from '../expressions/functions';
-import { aliasIn, blockKey, callKey, Context, dataSourceKey, localKey, ModuleCall, NodeKey, outputKey, providerKey, scopeOf, variableKey } from '../keys';
+import { aliasIn, blockKey, callKey, Context, dataBlockKey, localKey, ModuleCall, NodeKey, outputKey, providerKey, scopeOf, variableKey } from '../keys';
 import { ProviderRegistry } from '../providers/ProviderRegistry';
 import { addProviders } from './providerNodes';
 import { GraphNode, spellNode, ValueNode } from './nodes';
@@ -255,7 +255,7 @@ export class DependencyGraphBuilder {
 
   private setBlockNodes(stmt: Statement, module: ModuleAddress, nodes: Map<NodeKey, GraphNode>, aliasOf: AliasOf): void {
     if (stmt.type === 'Module') this.setCallNodes(stmt, nodes, module);
-    if (stmt.type === 'Data') nodes.set(dataSourceKey(module, stmt.dataSourceType, stmt.name), { kind: 'data', module, block: stmt, ...aliasOf(module, stmt) });
+    if (stmt.type === 'Data') nodes.set(dataBlockKey(new DataAddress(module, stmt.dataSourceType, stmt.name)), { kind: 'data', module, block: stmt, ...aliasOf(module, stmt) });
     if (stmt.type === 'Provider') {
       const alias = stmt.alias?.value;
       const node = { kind: 'provider' as const, module, name: stmt.name, ...(alias !== undefined && { alias }), resources: this.providers.resourcesOf(stmt.name), block: stmt };
@@ -359,6 +359,6 @@ export class DependencyGraphBuilder {
   private readFrom(reference: Exclude<Reference, Unnamed>): NodeKey[] {
     if (reference.kind !== 'output' || reference.name !== undefined) return [reference.key];
 
-    return [reference.key, ...(this.outputs.get(reference.scope) ?? []).map((name) => outputKey(reference.call.withoutKeys(), name))];
+    return [reference.key, ...(this.outputs.get(reference.scope) ?? []).map((name) => outputKey(reference.call, name))];
   }
 }

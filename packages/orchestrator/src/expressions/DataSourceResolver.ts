@@ -3,7 +3,7 @@ import { DataAddress, InstanceKey, ModuleAddress } from '@clay/core';
 import { DataReference, Position, Step } from '@clay/parser';
 
 import { Instances, Repetition } from '../instances/Instances';
-import { Context, dataSourceKey, moduleOf } from '../keys';
+import { Context, dataBlockIn, dataBlockKey, moduleOf } from '../keys';
 import { objectOf, sensitiveOf, Value, valueOf, withSensitive } from '../values/Value';
 import { Versions } from '../values/Versions';
 import { everyType, readInstance } from './references/instance';
@@ -34,7 +34,7 @@ export class DataSourceResolver {
     const module = moduleOf(context);
     // No scope: the error's place names the module.
     const spelled = `data.${reference.type}.${reference.name}`;
-    const repetition = this.instances.repetitionOf(dataSourceKey(module.withoutKeys(), reference.type, reference.name));
+    const repetition = this.instances.repetitionOf(dataBlockKey(new DataAddress(module, reference.type, reference.name)));
     const { every, key, attribute, path } = readInstance(spelled, reference.path, repetition, position);
     if (every) return { value: this.every(reference, module, every, spelled), path };
 
@@ -53,7 +53,7 @@ export class DataSourceResolver {
   /** Not known until its count or for_each is; its type is known before then. */
   private every(reference: DataReference, module: ModuleAddress, repetition: Repetition, spelled: string): Value {
     const type = everyType(repetition, this.dataSchemas.get(reference.type));
-    const at = dataSourceKey(module, reference.type, reference.name);
+    const at = dataBlockIn(new DataAddress(module, reference.type, reference.name));
     const keys = this.instances.keysOf(at);
     if (keys === undefined) throw new UnresolvedReferenceError(`${spelled} is known only once its ${repetition} is read`, type);
 
@@ -75,7 +75,7 @@ export class DataSourceResolver {
   }
 
   private keysOf(reference: DataReference, module: ModuleAddress): InstanceKey[] | undefined {
-    return this.instances.keysOf(dataSourceKey(module, reference.type, reference.name));
+    return this.instances.keysOf(dataBlockIn(new DataAddress(module, reference.type, reference.name)));
   }
 
   private read(reference: DataReference, module: ModuleAddress, key: InstanceKey | undefined, spelled: string): Record<string, Value> {

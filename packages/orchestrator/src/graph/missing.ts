@@ -17,7 +17,7 @@ interface Sought {
 function sought(reference: Named, moduleScopes: Set<string>): Sought {
   if (reference.kind === 'resource' || reference.kind === 'data') return { key: reference.key, name: `${reference.reference.type}.${reference.reference.name}` };
   if (reference.kind !== 'output') return { key: reference.key, name: reference.name };
-  if (!moduleScopes.has(reference.scope)) return { key: callKey(reference.call.withoutKeys()), name: reference.module };
+  if (!moduleScopes.has(reference.scope)) return { key: callKey(reference.call), name: reference.module };
 
   return { key: reference.key, name: reference.name ?? '' };
 }

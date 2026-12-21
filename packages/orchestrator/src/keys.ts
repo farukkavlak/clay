@@ -57,26 +57,39 @@ export type NodeKey = string & { readonly [node]: true };
 
 const nodeKey = (key: string): NodeKey => key as NodeKey;
 
+// Keys of a block in one module instance, which keep the keys of that instance; the instance and version tables hold these.
+
+/** The call in one instance of its caller, as `module.a[1].module:b`; shared by every instance it makes there. */
+export function callIn(module: ModuleAddress): string {
+  return module.caller.qualify(`module:${module.name}`);
+}
+
+/** A data source's block in its module instance, where its count or for_each is read; shared by every instance it makes there. */
+export function dataBlockIn(at: DataAddress): string {
+  return at.module.qualify(`data:${at.type}.${at.name}`);
+}
+
 /**
  * Dependency graph keys. They are built here and never parsed.
- * The graph holds one node per block, not per module instance; a plan walks each node once per instance, pairing the key with the instance's scope.
+ * The graph holds one node per block, not per module instance, so each builder drops the keys of the instance it is given; a plan walks each
+ * node once per instance, pairing the key with the instance's scope.
  * A resource's key is its block address, `type.name`, so other kinds use a `:`, which no name can contain.
  */
 export function variableKey(module: ModuleAddress, name: string): NodeKey {
-  return nodeKey(module.qualify(`vars:${name}`));
+  return nodeKey(module.withoutKeys().qualify(`vars:${name}`));
 }
 
 export function localKey(module: ModuleAddress, name: string): NodeKey {
-  return nodeKey(module.qualify(`locals:${name}`));
+  return nodeKey(module.withoutKeys().qualify(`locals:${name}`));
 }
 
 export function outputKey(module: ModuleAddress, name: string): NodeKey {
-  return nodeKey(module.qualify(`outputs:${name}`));
+  return nodeKey(module.withoutKeys().qualify(`outputs:${name}`));
 }
 
 /** Runs before anything inside the module. */
 export function callKey(module: ModuleAddress): NodeKey {
-  return nodeKey(module.caller.qualify(`module:${module.name}`));
+  return nodeKey(callIn(module.withoutKeys()));
 }
 
 /** Left out for the default instance, as state and the plan leave it out. */
@@ -93,13 +106,8 @@ export function blockKey(address: Address): NodeKey {
 }
 
 /** Apart from a resource's key, since a data source and a resource may share a type and a name. */
-export function dataSourceKey(module: ModuleAddress, type: string, name: string): NodeKey {
-  return nodeKey(module.qualify(`data:${type}.${name}`));
-}
-
-/** A data source's block in its module instance, where its count or for_each is read; shared by every instance it makes there. */
-export function dataBlockIn(at: DataAddress): string {
-  return dataSourceKey(at.module, at.type, at.name);
+export function dataBlockKey(at: DataAddress): NodeKey {
+  return nodeKey(dataBlockIn(new DataAddress(at.module.withoutKeys(), at.type, at.name)));
 }
 
 /** One instance of the data source at `at` for each key its count or for_each gave. */

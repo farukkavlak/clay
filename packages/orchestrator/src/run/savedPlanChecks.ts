@@ -5,7 +5,7 @@ import { Plan, PlanAction } from '@clay/planner';
 
 import { GraphNode } from '../graph/nodes';
 import { Instances, repetitionOfKey } from '../instances/Instances';
-import { blockKey, dataSourceKey, NodeKey } from '../keys';
+import { blockKey, dataBlockKey, NodeKey } from '../keys';
 import { withPlace } from '../place';
 
 export type Approved = Pick<Plan, 'actions' | 'imported' | 'outputs' | 'dataSources' | 'dataSensitive' | 'readAtApply'>;
@@ -112,8 +112,7 @@ export function dataNamed({ dataSources, readAtApply }: Approved, graph: Graph<G
   const named = new Map<string, Set<string>>();
 
   for (const address of [...Object.keys(dataSources), ...readAtApply]) {
-    const { module, type, name } = DataAddress.parse(address);
-    const block = dataSourceKey(module.withoutKeys(), type, name);
+    const block = dataBlockKey(DataAddress.parse(address));
     if (!graph.hasNode(block)) throw undeclared(address);
 
     named.set(block, (named.get(block) ?? new Set()).add(address));

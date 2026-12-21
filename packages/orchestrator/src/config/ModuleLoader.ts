@@ -7,7 +7,7 @@ import path from 'node:path';
 import { ConfigFiles, moduleFiles } from './ConfigFiles';
 import { withGiven } from './givenValues';
 import { required } from '../values/declared';
-import { blockKey, callKey, dataSourceKey, ModuleCall, scopeOf } from '../keys';
+import { blockKey, callKey, dataBlockKey, ModuleCall, scopeOf } from '../keys';
 import { placeOf } from '../place';
 import { ScopeManager } from './ScopeManager';
 import { providerSlice } from './providerSlice';
@@ -195,7 +195,7 @@ export class ModuleLoader {
         this.scopeManager.declareBlock(blockKey(context), { block: stmt, context });
       }
       if (stmt.type === 'Data')
-        this.scopeManager.declareBlock(dataSourceKey(address, stmt.dataSourceType, stmt.name), {
+        this.scopeManager.declareBlock(dataBlockKey(new DataAddress(address, stmt.dataSourceType, stmt.name)), {
           block: stmt,
           context: new DataAddress(address, stmt.dataSourceType, stmt.name),
         });

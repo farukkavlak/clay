@@ -7,7 +7,7 @@ import { GraphNode, resourceDependencies, spellNode } from '../graph/nodes';
 import { ConfiguredResource } from './DesiredStateBuilder';
 import { append } from '../append';
 import { deposedAt, objectAt } from '../held';
-import { blockKey, dataSourceKey, NodeKey } from '../keys';
+import { blockKey, dataBlockKey, NodeKey } from '../keys';
 import { withPlace } from '../place';
 import { Queue } from '../Queue';
 
@@ -259,12 +259,7 @@ function addOpen(graph: Graph<ApplyNode>, edges: Edges): void {
 /** Each data source read at apply waits for every object going away of a block it reads, so it sees what the apply leaves. */
 function readsAfter(config: Graph<GraphNode, NodeKey>, going: Map<string, Going>, nodeOf: (key: string) => string, readAtApply: readonly string[]): Edges {
   const byBlock = goingByBlock(going);
-  const dataBlocks = new Set(
-    readAtApply.map((address) => {
-      const { module, type, name } = DataAddress.parse(address);
-      return dataSourceKey(module.withoutKeys(), type, name);
-    })
-  );
+  const dataBlocks = new Set(readAtApply.map((address) => dataBlockKey(DataAddress.parse(address))));
 
   const edges: Edges = new Map();
   for (const data of dataBlocks) for (const block of resourceDependencies(config, data)) for (const key of byBlock.get(blockKey(block)) ?? []) append(edges, nodeOf(key), data);

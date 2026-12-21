@@ -1,24 +1,33 @@
-import { Address, ModuleAddress } from '@clay/core';
+import { Address, DataAddress, ModuleAddress } from '@clay/core';
 import { describe, expect, it } from 'vitest';
 
-import { blockKey, callKey, dataSourceKey, localKey, outputKey, variableKey } from '../src/keys';
+import { blockKey, callIn, callKey, dataBlockIn, dataBlockKey, localKey, outputKey, variableKey } from '../src/keys';
 
 describe('keys', () => {
   it.each([
     ['at the root', ModuleAddress.root.child('app'), 'module:app'],
     ['in a module', ModuleAddress.root.child('app').child('db'), 'module.app.module:db'],
-  ])('keys the call of a module %s in the module that calls it', (_, module, key) => {
+    ['in an instance of a module', ModuleAddress.root.child('app', 0).child('db', 1), 'module.app.module:db'],
+  ])('keys the call of a module %s by the call as the configuration writes it', (_, module, key) => {
     expect(callKey(module)).toBe(key);
+  });
+
+  it('keys a call in one instance of the module that calls it, the same for every instance it makes there', () => {
+    expect(callIn(ModuleAddress.root.child('app', 0).child('db', 1))).toBe('module.app[0].module:db');
   });
 
   it.each([
     ['a variable', (module: ModuleAddress) => variableKey(module, 'x'), 'vars:x'],
     ['a local', (module: ModuleAddress) => localKey(module, 'x'), 'locals:x'],
     ['an output', (module: ModuleAddress) => outputKey(module, 'x'), 'outputs:x'],
-    ['a data source', (module: ModuleAddress) => dataSourceKey(module, 'local_file', 'x'), 'data:local_file.x'],
-  ])('keys %s by its kind and name, after its module where it is in one', (_, keyIn, key) => {
+    ['a data source', (module: ModuleAddress) => dataBlockKey(new DataAddress(module, 'local_file', 'x', 2)), 'data:local_file.x'],
+  ])('keys %s by its kind and name, after its module as the configuration writes it', (_, keyIn, key) => {
     expect(keyIn(ModuleAddress.root)).toBe(key);
-    expect(keyIn(ModuleAddress.root.child('app', 0).child('db'))).toBe(`module.app[0].module.db.${key}`);
+    expect(keyIn(ModuleAddress.root.child('app', 0).child('db'))).toBe(`module.app.module.db.${key}`);
+  });
+
+  it('keys a data source in one instance of its module, the same for every instance it makes there', () => {
+    expect(dataBlockIn(new DataAddress(ModuleAddress.root.child('app', 0), 'local_file', 'x', 2))).toBe('module.app[0].data:local_file.x');
   });
 
   it('keys a resource by its block as the configuration writes it, with no key of an instance or of a module', () => {

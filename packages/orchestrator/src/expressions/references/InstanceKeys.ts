@@ -1,8 +1,8 @@
-import { Address, InstanceKey } from '@clay/core';
+import { Address, DataAddress, InstanceKey } from '@clay/core';
 import { ParsedReference, Position, spellReference, Step } from '@clay/parser';
 
 import { Instances, repetitionOfKey } from '../../instances/Instances';
-import { blockKey, Context, dataSourceKey, moduleOf } from '../../keys';
+import { blockKey, Context, dataBlockIn, dataBlockKey, moduleOf } from '../../keys';
 import { ModuleInstances } from '../../instances/ModuleInstances';
 import { checkHasKey, checkInRange, instanceKeyIn } from './instance';
 
@@ -37,9 +37,9 @@ export class InstanceKeys {
   private data(type: string, name: string, path: Step[], context: Context, position?: Position): void {
     const module = moduleOf(context);
     const key = instanceKeyIn(path);
-    if (key === undefined || this.instances.repetitionOf(dataSourceKey(module.withoutKeys(), type, name)) !== repetitionOfKey(key)) return;
+    if (key === undefined || this.instances.repetitionOf(dataBlockKey(new DataAddress(module, type, name))) !== repetitionOfKey(key)) return;
 
-    const at = dataSourceKey(module, type, name);
+    const at = dataBlockIn(new DataAddress(module, type, name));
     check(`data.${type}.${name}`, key, this.instances.keysOf(at), (each) => this.instances.hasKey(at, each), position);
   }
 

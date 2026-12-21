@@ -26,25 +26,27 @@ describe('ReferenceScanner', () => {
       {
         kind: 'resource',
         key: 'resource.dep',
-        block: 'resource.dep',
         reference: { kind: 'resource', type: 'resource', name: 'dep', path: steps('id') },
       },
     ]);
   });
 
-  // The graph holds the block once for all module instances; the plan reads the one in its own instance.
-  it('keys a resource read in an instance of a module by its block, and names that block in the instance', () => {
+  // The graph holds the block once for all module instances.
+  it('keys a resource read in an instance of a module by its block', () => {
     const inInstance = new Address(ModuleAddress.root.child('app', 0), 'resource', 'main');
 
     const [found] = scanner.referencesIn({ type: 'Reference', value: steps('resource', 'dep', 1, 'id') }, inInstance);
 
-    expect(found).toMatchObject({ key: 'module.app.resource.dep', block: 'module.app[0].resource.dep' });
+    expect(found).toMatchObject({ key: 'module.app.resource.dep' });
   });
 
-  it('keys a variable read in an instance of a module in that instance', () => {
+  it.each([
+    ['a variable', 'var', 'module.app.vars:x'],
+    ['a local', 'local', 'module.app.locals:x'],
+  ])('keys %s read in an instance of a module by its node, which every instance shares', (_, kind, key) => {
     const inInstance = new Address(ModuleAddress.root.child('app', 0), 'resource', 'main');
 
-    expect(keysOf(scanner.referencesIn({ type: 'Reference', value: steps('var', 'x') }, inInstance))).toEqual(['module.app[0].vars:x']);
+    expect(keysOf(scanner.referencesIn({ type: 'Reference', value: steps(kind, 'x') }, inInstance))).toEqual([key]);
   });
 
   // One graph node per output, shared by all instances; the plan reads the instance the index names.
@@ -88,7 +90,6 @@ describe('ReferenceScanner', () => {
       {
         kind: 'data',
         key: 'data:aws_ami.ubuntu',
-        block: 'data:aws_ami.ubuntu',
         name: 'data.aws_ami.ubuntu',
         reference: { kind: 'data', type: 'aws_ami', name: 'ubuntu', path: steps('id') },
       },

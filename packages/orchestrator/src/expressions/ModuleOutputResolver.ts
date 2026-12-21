@@ -3,7 +3,7 @@ import { InstanceKey, ModuleAddress } from '@clay/core';
 import { ModuleOutputReference, Position, spellReference, Step } from '@clay/parser';
 
 import { Repetition } from '../instances/Instances';
-import { callKey, Context, moduleOf, scopeOf } from '../keys';
+import { callIn, Context, moduleOf, scopeOf } from '../keys';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { placed } from '../place';
 import { ScopeManager } from '../config/ScopeManager';
@@ -58,7 +58,7 @@ export class ModuleOutputResolver {
     const keys = this.modules.keysOf(call);
     if (keys === undefined) throw new UnresolvedReferenceError(`${spelled} is known only once its ${repetition} is read`, everyOf(repetition, written));
 
-    const at = callKey(call);
+    const at = callIn(call);
     const version = this.versions.of(at);
     const read = this.everyReads.get(at);
     if (read && read.keys === keys && read.version === version) return read.value;
