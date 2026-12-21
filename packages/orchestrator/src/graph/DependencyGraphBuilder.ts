@@ -257,7 +257,8 @@ export class DependencyGraphBuilder {
 
   private setBlockNodes(stmt: Statement, module: ModuleAddress, nodes: Map<NodeKey, GraphNode>, aliasOf: AliasOf): void {
     if (stmt.type === 'Module') this.setCallNodes(stmt, nodes, module);
-    if (stmt.type === 'Data') nodes.set(dataBlockKey(new DataAddress(module, stmt.dataSourceType, stmt.name)), { kind: 'data', module, block: stmt, ...aliasOf(module, stmt) });
+    if (stmt.type === 'Data')
+      nodes.set(dataBlockKey(new DataAddress(module, stmt.dataSourceType, stmt.name).block()), { kind: 'data', module, block: stmt, ...aliasOf(module, stmt) });
     if (stmt.type === 'Provider') {
       const alias = stmt.alias?.value;
       const node = { kind: 'provider' as const, module, name: stmt.name, ...(alias !== undefined && { alias }), resources: this.providers.resourcesOf(stmt.name), block: stmt };

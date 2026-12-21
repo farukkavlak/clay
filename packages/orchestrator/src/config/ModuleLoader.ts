@@ -194,11 +194,10 @@ export class ModuleLoader {
         const context = new Address(address, stmt.resourceType, stmt.name);
         this.scopeManager.declareBlock(blockKey(context.block()), { block: stmt, context });
       }
-      if (stmt.type === 'Data')
-        this.scopeManager.declareBlock(dataBlockKey(new DataAddress(address, stmt.dataSourceType, stmt.name)), {
-          block: stmt,
-          context: new DataAddress(address, stmt.dataSourceType, stmt.name),
-        });
+      if (stmt.type === 'Data') {
+        const context = new DataAddress(address, stmt.dataSourceType, stmt.name);
+        this.scopeManager.declareBlock(dataBlockKey(context.block()), { block: stmt, context });
+      }
       if (stmt.type === 'Module') this.scopeManager.declareCall(callKey(address.module().child(stmt.name)), { block: stmt, context: address });
     }
   }

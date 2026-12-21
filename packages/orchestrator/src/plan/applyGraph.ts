@@ -259,7 +259,7 @@ function addOpen(graph: Graph<ApplyNode>, edges: Edges): void {
 /** Each data source read at apply waits for every object going away of a block it reads, so it sees what the apply leaves. */
 function readsAfter(config: Graph<GraphNode, NodeKey>, going: Map<string, Going>, nodeOf: (key: string) => string, readAtApply: readonly string[]): Edges {
   const byBlock = goingByBlock(going);
-  const dataBlocks = new Set(readAtApply.map((address) => dataBlockKey(DataAddress.parse(address))));
+  const dataBlocks = new Set(readAtApply.map((address) => dataBlockKey(DataAddress.parse(address).block())));
 
   const edges: Edges = new Map();
   for (const data of dataBlocks)

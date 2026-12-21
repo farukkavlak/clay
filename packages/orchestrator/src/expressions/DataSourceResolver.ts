@@ -34,7 +34,7 @@ export class DataSourceResolver {
     const module = moduleOf(context);
     // No scope: the error's place names the module.
     const spelled = `data.${reference.type}.${reference.name}`;
-    const repetition = this.instances.repetitionOf(dataBlockKey(new DataAddress(module, reference.type, reference.name)));
+    const repetition = this.instances.repetitionOf(dataBlockKey(new DataAddress(module, reference.type, reference.name).block()));
     const { every, key, attribute, path } = readInstance(spelled, reference.path, repetition, position);
     if (every) return { value: this.every(reference, module, every, spelled), path };
 

@@ -25,7 +25,7 @@ describe('keys', () => {
   });
 
   it('keys a data source by its kind and name, after its module as the configuration writes it', () => {
-    const keyIn = (module: ModuleAddress) => dataBlockKey(new DataAddress(module, 'local_file', 'x', 2));
+    const keyIn = (module: ModuleAddress) => dataBlockKey(new DataAddress(module, 'local_file', 'x', 2).block());
 
     expect(keyIn(ModuleAddress.root)).toBe('data:local_file.x');
     expect(keyIn(ModuleAddress.root.child('app', 0).child('db'))).toBe('module.app.module.db.data:local_file.x');

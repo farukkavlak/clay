@@ -1,3 +1,4 @@
+import { DataBlockAddress } from './DataBlockAddress';
 import { InstanceKey, ModuleAddress, spellKey } from './ModuleAddress';
 import { checkNames, invalid, readModules, readSegments, Refuse } from './readAddress';
 
@@ -13,6 +14,11 @@ export class DataAddress {
     this.type = type;
     this.name = name;
     this.key = key;
+  }
+
+  /** The block every instance of this one is made from. */
+  block(): DataBlockAddress {
+    return new DataBlockAddress(this.module.module(), this.type, this.name);
   }
 
   /** A caller's `refuse` says why the input is not a data source, in its own words. */

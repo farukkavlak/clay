@@ -26,7 +26,7 @@ const counted = (module = ModuleAddress.root) => {
   const dataSources = new Map<string, Record<string, Value>>();
   const instances = new Instances();
   const versions = new Versions();
-  instances.declare(dataBlockKey(new DataAddress(module, 'src', 's')), 'count');
+  instances.declare(dataBlockKey(new DataAddress(module, 'src', 's').block()), 'count');
   instances.setCount(dataBlockIn(new DataAddress(module, 'src', 's')), 2);
   const reader = new DataSourceReader(
     new ProviderInstances(new ProviderRegistry(), tableOf(), new Limit(DEFAULT_PARALLELISM)),

@@ -90,7 +90,7 @@ describe('the marks a data source reference will have, read before any instance 
   const marked = schemasOf([], [['secret_file', { value: { type: types.string, computed: true, sensitive: true }, path: { type: types.string, required: true } }]]);
 
   const scopes = new ScopeManager(new Versions());
-  scopes.declareBlock(dataBlockKey(new DataAddress(ModuleAddress.root, 'secret_file', 'f')), { block: dataBlock('secret_file', 'f'), context: ModuleAddress.root });
+  scopes.declareBlock(dataBlockKey(new DataAddress(ModuleAddress.root, 'secret_file', 'f').block()), { block: dataBlock('secret_file', 'f'), context: ModuleAddress.root });
 
   const marksOf = (instances: Instances, ...path: (string | number)[]) =>
     new WrittenTypes(scopes, marked, instances, new ModuleInstances()).typeOf(
@@ -110,7 +110,7 @@ describe('the marks a data source reference will have, read before any instance 
 
   it.each(['count', 'for_each'] as const)('is the attribute the schema marks under every instance, with %s, where the reference names none', (repetition) => {
     const instances = new Instances();
-    instances.declare(dataBlockKey(new DataAddress(ModuleAddress.root, 'secret_file', 'f')), repetition);
+    instances.declare(dataBlockKey(new DataAddress(ModuleAddress.root, 'secret_file', 'f').block()), repetition);
 
     expect(marksOf(instances)).toEqual([[EVERY_ITEM, 'value']]);
   });

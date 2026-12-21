@@ -4,6 +4,7 @@ export { isInstanceKey, isModulePath, ModuleAddress, spellKey } from './ModuleAd
 export { Module } from './Module';
 export { BlockAddress } from './BlockAddress';
 export { DataAddress } from './DataAddress';
+export { DataBlockAddress } from './DataBlockAddress';
 export type { InstanceKey, ModuleStep } from './ModuleAddress';
 export { covers, dependenciesCovering, dependencyOn, movedDependency } from './dependency';
 export { checkFields, optional } from './fields';

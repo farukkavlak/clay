@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { DataAddress, ModuleAddress } from '../src/index';
+import { DataAddress, DataBlockAddress, ModuleAddress } from '../src/index';
 
 describe('DataAddress.parse', () => {
   it('reads a data source at the root', () => {
@@ -58,4 +58,13 @@ describe('DataAddress.toString', () => {
       expect(DataAddress.parse(written).toString()).toBe(written);
     }
   );
+});
+
+describe('DataAddress.block', () => {
+  it('gives the block of an instance in a module instance, with no key', () => {
+    const block = new DataAddress(ModuleAddress.root.child('app', 0).child('db', 'x'), 'local_file', 'f', 2).block();
+
+    expect(block).toEqual(new DataBlockAddress(ModuleAddress.root.child('app').child('db').module(), 'local_file', 'f'));
+    expect(block.module.toString()).toBe('module.app.module.db');
+  });
 });

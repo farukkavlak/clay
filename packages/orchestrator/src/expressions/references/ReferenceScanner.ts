@@ -76,7 +76,7 @@ export class ReferenceScanner {
         return undefined;
       }
       case 'data': {
-        const key = dataBlockKey(new DataAddress(module, reference.type, reference.name));
+        const key = dataBlockKey(new DataAddress(module, reference.type, reference.name).block());
 
         return { kind: 'data', key, name: `data.${reference.type}.${reference.name}`, reference };
       }

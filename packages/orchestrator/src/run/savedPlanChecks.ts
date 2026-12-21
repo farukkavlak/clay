@@ -112,7 +112,7 @@ export function dataNamed({ dataSources, readAtApply }: Approved, graph: Graph<G
   const named = new Map<string, Set<string>>();
 
   for (const address of [...Object.keys(dataSources), ...readAtApply]) {
-    const block = dataBlockKey(DataAddress.parse(address));
+    const block = dataBlockKey(DataAddress.parse(address).block());
     if (!graph.hasNode(block)) throw undeclared(address);
 
     named.set(block, (named.get(block) ?? new Set()).add(address));

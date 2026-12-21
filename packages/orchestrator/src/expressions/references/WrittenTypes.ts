@@ -128,7 +128,7 @@ export class WrittenTypes {
   /** The block `where` is in, and where its for_each is read; the graph refuses `each` anywhere else first. */
   private repeated(where: Context): DeclaredBlock<ResourceBlock | DataBlock | ModuleBlock> {
     if (where instanceof ModuleCall) return this.scopeManager.declaredCall(callKey(where.call.module()));
-    if (where instanceof DataAddress) return this.scopeManager.declaredBlock(dataBlockKey(where));
+    if (where instanceof DataAddress) return this.scopeManager.declaredBlock(dataBlockKey(where.block()));
     if (where instanceof Address) return this.scopeManager.declaredBlock(blockKey(where.block()));
 
     throw new Error('each.value was read outside a block');
@@ -137,7 +137,7 @@ export class WrittenTypes {
   /** The graph has already refused undeclared data sources, and every one has its schema. */
   private dataType(reference: DataReference, where: Context, position: Position): Written {
     const spelled = `data.${reference.type}.${reference.name}`;
-    const key = dataBlockKey(new DataAddress(moduleOf(where), reference.type, reference.name));
+    const key = dataBlockKey(new DataAddress(moduleOf(where), reference.type, reference.name).block());
     const { every, attribute, path } = readInstance(spelled, reference.path, this.instances.repetitionOf(key), position);
     const schema = this.schemas.dataSources.get(reference.type);
     if (attribute !== undefined && !Object.hasOwn(schema, attribute)) throw placed(`Attribute "${attribute}" not found on data source "${spelled}"`, position);
