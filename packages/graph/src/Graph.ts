@@ -1,7 +1,7 @@
 import { walk } from './walk';
 
 /** Where `id` goes in `sorted` so it stays sorted by `before`. */
-function insertionPoint(sorted: string[], id: string, before: (one: string, other: string) => number): number {
+function insertionPoint<K>(sorted: K[], id: K, before: (one: K, other: K) => number): number {
   let [low, high] = [0, sorted.length];
   while (low < high) {
     const middle = Math.floor((low + high) / 2);
@@ -12,20 +12,21 @@ function insertionPoint(sorted: string[], id: string, before: (one: string, othe
   return low;
 }
 
-export class Graph<T> {
-  private readonly nodes = new Map<string, T>();
-  private readonly dependents = new Map<string, Set<string>>();
+/** `K` is the type of a node's id, so a graph keyed by one kind of key accepts no other kind. */
+export class Graph<T, K extends string = string> {
+  private readonly nodes = new Map<K, T>();
+  private readonly dependents = new Map<K, Set<K>>();
   /** The edges turned around, so what a node depends on is read without scanning every node. */
-  private readonly dependencies = new Map<string, Set<string>>();
+  private readonly dependencies = new Map<K, Set<K>>();
 
-  addNode(id: string, data: T): void {
+  addNode(id: K, data: T): void {
     if (this.nodes.has(id)) throw new Error(`Node ${id} already exists`);
     this.nodes.set(id, data);
     this.dependents.set(id, new Set());
     this.dependencies.set(id, new Set());
   }
 
-  addEdge(from: string, to: string): void {
+  addEdge(from: K, to: K): void {
     if (!this.nodes.has(from)) throw new Error(`Node ${from} does not exist`);
     if (!this.nodes.has(to)) throw new Error(`Node ${to} does not exist`);
 
@@ -33,30 +34,30 @@ export class Graph<T> {
     this.dependencies.get(to)!.add(from);
   }
 
-  getNode(id: string): T {
+  getNode(id: K): T {
     if (!this.nodes.has(id)) throw new Error(`Node ${id} does not exist`);
 
     // Held, so the data is a T even where it is itself empty.
     return this.nodes.get(id) as T;
   }
 
-  hasNode(id: string): boolean {
+  hasNode(id: K): boolean {
     return this.nodes.has(id);
   }
 
-  entries(): IterableIterator<[string, T]> {
+  entries(): IterableIterator<[K, T]> {
     return this.nodes.entries();
   }
 
   /** Nodes with an edge into this one. */
-  dependenciesOf(id: string): string[] {
+  dependenciesOf(id: K): K[] {
     if (!this.nodes.has(id)) throw new Error(`Node ${id} does not exist`);
 
     return [...this.dependencies.get(id)!];
   }
 
   /** Nodes this one has an edge into. */
-  dependentsOf(id: string): string[] {
+  dependentsOf(id: K): K[] {
     if (!this.nodes.has(id)) throw new Error(`Node ${id} does not exist`);
 
     return [...this.dependents.get(id)!];
@@ -66,18 +67,18 @@ export class Graph<T> {
    * Layers in dependency order; the nodes of one layer could run in parallel.
    * A node `takesNoLayer` names is in the layer of the first node after it, so what follows it is not held back a layer.
    */
-  topologicalSort(takesNoLayer: (id: string) => boolean = () => false): string[][] {
+  topologicalSort(takesNoLayer: (id: K) => boolean = () => false): K[][] {
     const { order, layerOf } = this.layered(takesNoLayer);
     if (order.length !== this.nodes.size) throw new Error(`Dependency cycle detected: ${this.findCycle()!.join(' -> ')}`);
 
-    const result: string[][] = [];
+    const result: K[][] = [];
     for (const node of order) (result[layerOf.get(node) ?? 0] ??= []).push(node);
 
     return result;
   }
 
   /** Visits the nodes as `walk` says, in the order `topologicalSort` gives, or `passing` gives where `passed` is given. */
-  async walk(visit: (id: string) => Promise<void> | void, passed?: (id: string) => boolean): Promise<void> {
+  async walk(visit: (id: K) => Promise<void> | void, passed?: (id: K) => boolean): Promise<void> {
     await walk(passed ? this.passing(passed) : this.topologicalSort().flat(), this, visit);
   }
 
@@ -85,9 +86,9 @@ export class Graph<T> {
    * Every node, in the order `topologicalSort` gives the graph without the nodes `passed` names, as if each path through them were an edge.
    * Each of those goes just before the first node that waits for it, or after the last it waits for where nothing waits for it.
    */
-  passing(passed: (id: string) => boolean): string[] {
-    const through = (id: string, step: (at: string) => string[]) => this.beyond(id, step, passed);
-    const kept = new Graph<null>();
+  passing(passed: (id: K) => boolean): K[] {
+    const through = (id: K, step: (at: K) => K[]) => this.beyond(id, step, passed);
+    const kept = new Graph<null, K>();
     for (const id of this.nodes.keys()) if (!passed(id)) kept.addNode(id, null);
     for (const id of kept.nodes.keys()) for (const dependency of through(id, (at) => this.dependenciesOf(at))) kept.addEdge(dependency, id);
 
@@ -98,7 +99,7 @@ export class Graph<T> {
         .flat()
         .map((id, index) => [id, index])
     );
-    const placeOf = (id: string) => {
+    const placeOf = (id: K) => {
       const waiting = through(id, (step) => this.dependentsOf(step)).map((dependent) => at.get(dependent)!);
       if (waiting.length > 0) return Math.min(...waiting) - 0.5;
 
@@ -110,11 +111,11 @@ export class Graph<T> {
   }
 
   /** A topological order that takes, of the nodes ready, the one `before` puts first, so no edge is ever broken. */
-  private orderedBy(before: (one: string, other: string) => number): string[] {
+  private orderedBy(before: (one: K, other: K) => number): K[] {
     const inDegree = this.calculateInDegrees();
     const ready = [...inDegree].filter(([, degree]) => degree === 0).map(([id]) => id);
     ready.sort(before);
-    const order: string[] = [];
+    const order: K[] = [];
 
     for (let id = ready.shift(); id !== undefined; id = ready.shift()) {
       order.push(id);
@@ -128,9 +129,9 @@ export class Graph<T> {
   }
 
   /** The nodes `step` reaches from `id` that `passed` does not name, going on through those it does. */
-  private beyond(id: string, step: (at: string) => string[], passed: (id: string) => boolean): string[] {
-    const found = new Set<string>();
-    const seen = new Set<string>();
+  private beyond(id: K, step: (at: K) => K[], passed: (id: K) => boolean): K[] {
+    const found = new Set<K>();
+    const seen = new Set<K>();
     const stack = step(id);
 
     for (let at = stack.pop(); at !== undefined; at = stack.pop()) {
@@ -144,9 +145,9 @@ export class Graph<T> {
   }
 
   /** Each node once every node before it is placed, with its layer; a node in a cycle is never placed. */
-  private layered(takesNoLayer: (id: string) => boolean): { order: string[]; layerOf: Map<string, number> } {
+  private layered(takesNoLayer: (id: K) => boolean): { order: K[]; layerOf: Map<K, number> } {
     const inDegree = this.calculateInDegrees();
-    const layerOf = new Map<string, number>();
+    const layerOf = new Map<K, number>();
     const order = [...inDegree].filter(([, degree]) => degree === 0).map(([node]) => node);
 
     for (let index = 0; index < order.length; index++) {
@@ -164,8 +165,8 @@ export class Graph<T> {
   }
 
   /** The first cycle found, each node followed by one it depends on. */
-  findCycle(): string[] | undefined {
-    const visited = new Set<string>();
+  findCycle(): K[] | undefined {
+    const visited = new Set<K>();
 
     for (const node of this.nodes.keys())
       if (!visited.has(node)) {
@@ -178,7 +179,7 @@ export class Graph<T> {
   }
 
   /** Depth first with a stack of its own, since a chain can be longer than the call stack. */
-  private cycleFrom(start: string, visited: Set<string>): string[] | undefined {
+  private cycleFrom(start: K, visited: Set<K>): K[] | undefined {
     const path = [start];
     const visiting = new Set(path);
     const untried = [this.dependents.get(start)!.values()];
@@ -203,8 +204,8 @@ export class Graph<T> {
   }
 
   /** Each node to a node of its strongly connected component, the same for every node of it: two nodes share one when each reaches the other. */
-  components(): Map<string, string> {
-    const component = new Map<string, string>();
+  components(): Map<K, K> {
+    const component = new Map<K, K>();
 
     for (const root of this.finishOrder().reverse()) {
       if (component.has(root)) continue;
@@ -223,9 +224,9 @@ export class Graph<T> {
   }
 
   /** Every node, each after every node it reaches first; depth first with a stack of its own. */
-  private finishOrder(): string[] {
-    const finished: string[] = [];
-    const seen = new Set<string>();
+  private finishOrder(): K[] {
+    const finished: K[] = [];
+    const seen = new Set<K>();
 
     for (const start of this.nodes.keys()) {
       if (seen.has(start)) continue;
@@ -251,8 +252,8 @@ export class Graph<T> {
     return finished;
   }
 
-  private calculateInDegrees(): Map<string, number> {
-    const inDegree = new Map<string, number>();
+  private calculateInDegrees(): Map<K, number> {
+    const inDegree = new Map<K, number>();
 
     for (const node of this.nodes.keys()) inDegree.set(node, 0);
 
