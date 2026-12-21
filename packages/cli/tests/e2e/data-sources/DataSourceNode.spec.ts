@@ -152,6 +152,16 @@ describe('a data source in the graph', () => {
       expect(plan.dataSources['data.local_file.read'].content.value).toBe('same');
     });
 
+    it('is read at plan where the apply destroys what it reads only in another instance of its module', async () => {
+      await writeModule('site', site());
+      await apply(counted(2));
+
+      const plan = await newOrchestrator().plan(counted(1));
+
+      expect(plan.readAtApply).toEqual([]);
+      expect(plan.dataSources['module.site[0].data.local_file.read'].content.value).toBe('body of site-0');
+    });
+
     it('waits for the apply where a module instance that holds what it reads is gone', async () => {
       await writeModule('page', `variable "i" {}\nresource "local_file" "page" {\n  ${page('${var.i}')}\n}\noutput "path" { value = local_file.page.path }`);
       await apply(pageModules(2));
