@@ -159,18 +159,15 @@ interface ApplyOptions extends RunFlags {
 export async function applyFromDisk(cwd: string, recording: RecordingFiles, options: ApplyOptions): Promise<number> {
   const { workspace, backend } = await selectedState(cwd, recording);
   const manager = new StateManager(backend, lockWait(options.lockTimeout));
-  const packaged = await loadPackages(cwd, recording);
-  const planner = newOrchestrator(recording, manager, workspace, packaged, { root: cwd });
+  const orchestrator = newOrchestrator(recording, manager, workspace, await loadPackages(cwd, recording), { root: cwd });
 
   return releasedAfter(manager, async () => {
     console.log(styleText('blue', `Calculating plan${inWorkspace(workspace)}...`));
     const plan = await stoppedAtOnce([manager], async () => {
       await manager.lock(options.destroy ? 'destroy' : 'apply');
       const { refresh, parallelism, destroy, variables } = options;
-      return planner.plan({ refresh, parallelism, destroy, variables });
+      return orchestrator.plan({ refresh, parallelism, destroy, variables });
     });
-    // What the plan read, so the run does not see a file changed since; the disk only for one the plan did not read.
-    const files = new RecordingFiles(new PlannedFiles(recording.snapshot(), new DiskFiles(cwd)));
 
     displayPlan(plan);
     if (changesNothing(plan)) return 0;
@@ -180,7 +177,8 @@ export async function applyFromDisk(cwd: string, recording: RecordingFiles, opti
       return 1;
     }
 
-    return runAndReport((signal) => newOrchestrator(files, manager, workspace, packaged, { root: cwd }).runPlan(plan, { parallelism: options.parallelism, signal }), plan, files);
+    // The plan's own record, so the run sees each file as the plan showed it, even if a file changed while the question was open.
+    return runAndReport((signal) => orchestrator.runPlan(plan, { parallelism: options.parallelism, signal }), plan, recording);
   });
 }
 

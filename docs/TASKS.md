@@ -1496,7 +1496,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [x] The root address is spelled three ways
 - [x] `applyGraph` reads `?.dependencies ?? []` in two places, which reads a missing state
       entry as one with no dependencies
-- [ ] The CLI rebuilds the module file layout that `RecordingFiles` already snapshotted
+- [x] The CLI rebuilds the module file layout that `RecordingFiles` already snapshotted
 - [ ] A `state show` test feeds a resource with no `attributes`, which `parseState` now
       refuses to read; the branch it covers may be unreachable
 - [x] `ActionExecutor.executeUpdate` says "the plan resolved these against an older
