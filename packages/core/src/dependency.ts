@@ -1,4 +1,5 @@
 import { Address } from './Address';
+import { BlockAddress } from './BlockAddress';
 import { ModuleAddress, ModuleStep } from './ModuleAddress';
 
 /*
@@ -15,11 +16,12 @@ function sharedDepth(block: ModuleAddress, reader: ModuleAddress): number {
 }
 
 /** What a reader in module instance `reader` keeps on `block`: `module.a[1].x.y` read from `module.a[1]`, `module.a.x.y` from the root. */
-export function dependencyOn(block: Address, reader: ModuleAddress): Address {
-  const depth = sharedDepth(block.module, reader);
-  const path = block.module.path.map((step, index) => (index < depth ? reader.path[index] : { name: step.name }));
+export function dependencyOn(block: BlockAddress, reader: ModuleAddress): Address {
+  const { module, resourceType, name } = block.unkeyed();
+  const depth = sharedDepth(module, reader);
+  const path = module.path.map((step, index) => (index < depth ? reader.path[index] : { name: step.name }));
 
-  return new Address(new ModuleAddress(path), block.resourceType, block.name);
+  return new Address(new ModuleAddress(path), resourceType, name);
 }
 
 export function covers(dependency: Address, object: Address): boolean {

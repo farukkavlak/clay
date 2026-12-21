@@ -25,6 +25,11 @@ describe('Module', () => {
     expect(ask).toThrow(new Error('the root module has no call, which is a bug'));
   });
 
+  it('stands in for every instance with no key on any call', () => {
+    expect(db.unkeyed()).toEqual(ModuleAddress.root.child('app').child('db'));
+    expect(root.unkeyed()).toEqual(ModuleAddress.root);
+  });
+
   it.each([
     ['the root', root, 'x'],
     ['a module', db, 'module.app.module.db.x'],

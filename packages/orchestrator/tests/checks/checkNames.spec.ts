@@ -1,5 +1,5 @@
 import { Schema, types } from '@clay/provider';
-import { ModuleAddress } from '@clay/core';
+import { Module } from '@clay/core';
 import { parseModule, ResourceBlock } from '@clay/parser';
 import { describe, expect, it } from 'vitest';
 
@@ -20,19 +20,19 @@ const block = (ignore: string): ResourceBlock => {
 describe('ignore_changes names', () => {
   it.each(['all', '[]', '[name]', '[tags["a"]]', '[items[0]]', '[members]', '[name, tags["a"]]'])('accepts %s', (ignore) => {
     expect(() => {
-      checkNames(block(ignore), schema, ModuleAddress.root);
+      checkNames(block(ignore), schema, Module.root);
     }).not.toThrow();
   });
 
   it('refuses an attribute the type does not have, at its place in the list', () => {
     expect(() => {
-      checkNames(block('[name, nope]'), schema, ModuleAddress.root);
+      checkNames(block('[name, nope]'), schema, Module.root);
     }).toThrow('ignore_changes names "nope", which t does not have');
   });
 
   it.each(['[members[0]]', '[members["a"]]'])('refuses a path into a set, %s, whose items have no place to name', (ignore) => {
     expect(() => {
-      checkNames(block(ignore), schema, ModuleAddress.root);
+      checkNames(block(ignore), schema, Module.root);
     }).toThrow('ignore_changes cannot reach into "members", a set: its items have no place to name');
   });
 });

@@ -1,4 +1,4 @@
-import { Address, ModuleAddress, State } from '@clay/core';
+import { Address, Module, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { spellProvider } from '@clay/parser';
 
@@ -54,7 +54,7 @@ export function addProviders(graph: Graph<GraphNode, NodeKey>, registry: Provide
   // Loading holds every alias a block names to a provider block, so only an object in state can name a missing one.
   const add: Add = (name, alias, dependent) => {
     const key = providerKey(name, alias);
-    if (!graph.hasNode(key)) graph.addNode(key, { kind: 'provider', name, resources: registry.resourcesOf(name), module: ModuleAddress.root });
+    if (!graph.hasNode(key)) graph.addNode(key, { kind: 'provider', name, resources: registry.resourcesOf(name), module: Module.root });
     if (dependent) graph.addEdge(key, dependent);
   };
 

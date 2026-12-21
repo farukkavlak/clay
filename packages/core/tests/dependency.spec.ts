@@ -36,7 +36,7 @@ describe('the dependency a reader keeps', () => {
     ['in a module instance, on a block in a module below it', 'module.p.module.q.null_resource.a', 'module.p["x"]', 'module.p["x"].module.q.null_resource.a'],
     ['in a module instance, on a block in another module', 'module.n.null_resource.a', 'module.m[0]', 'module.n.null_resource.a'],
   ])('%s', (_, block, reader, dependency) => {
-    expect(dependencyOn(Address.parse(block), Address.parse(`${reader ? `${reader}.` : ''}null_resource.r`).module).toString()).toBe(dependency);
+    expect(dependencyOn(Address.parse(block).block(), Address.parse(`${reader ? `${reader}.` : ''}null_resource.r`).module).toString()).toBe(dependency);
   });
 });
 

@@ -1,4 +1,4 @@
-import { ModuleAddress } from '@clay/core';
+import { Module } from '@clay/core';
 import { ConfigError, DataBlock, ModuleBlock, ProviderChoice, ProviderPass, ResourceBlock, spell, spellProvider, Statement } from '@clay/parser';
 
 import { notKnown } from '../fromPackage';
@@ -9,7 +9,7 @@ import { LoadedModule } from './ModuleLoader';
 export type HandlerOf = (block: ResourceBlock | DataBlock) => string;
 
 /** The calls that make the modules, by the address of the module each makes. */
-function callsByModule(loadedModules: LoadedModule[]): (module: ModuleAddress) => ModuleBlock {
+function callsByModule(loadedModules: LoadedModule[]): (module: Module) => ModuleBlock {
   const calls = new Map<string, ModuleBlock>();
   for (const { address, program } of loadedModules) for (const stmt of program) if (stmt.type === 'Module') calls.set(address.child(stmt.name).toString(), stmt);
 
@@ -29,7 +29,7 @@ class Aliases {
   private readonly names: ReadonlySet<string>;
   private readonly call: ModuleBlock | undefined;
 
-  constructor({ address, program }: LoadedModule, callOf: (module: ModuleAddress) => ModuleBlock) {
+  constructor({ address, program }: LoadedModule, callOf: (module: Module) => ModuleBlock) {
     this.call = address.isRoot() ? undefined : callOf(address);
     this.names = aliased(this.call ? (this.call.providers ?? []) : program.flatMap((stmt) => (stmt.type === 'Provider' ? [{ name: stmt.name, alias: stmt.alias?.value }] : [])));
   }
@@ -128,7 +128,7 @@ export function checkProviderPasses(loadedModules: LoadedModule[], providers: Pr
 }
 
 /** The alias of the root instance a block in a module takes, left out for the default one. The provider is asked for only where a call passes one. */
-export type RootAlias = (module: ModuleAddress, provider: () => string, alias: string | undefined) => string | undefined;
+export type RootAlias = (module: Module, provider: () => string, alias: string | undefined) => string | undefined;
 
 /** Through each call on the way up: a default instance its call does not pass is the caller's. */
 export function rootAliases(loadedModules: LoadedModule[]): RootAlias {

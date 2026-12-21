@@ -1,5 +1,5 @@
 import { Type, types } from '@clay/provider';
-import { Address, DataAddress, didYouMean, ModuleAddress } from '@clay/core';
+import { Address, BlockAddress, DataAddress, didYouMean, Module } from '@clay/core';
 import { VariableInput } from '@clay/planner';
 import { ARGUMENTS_BESIDE, ConfigError, ModuleBlock, ModuleFile, OutputBlock, parseModule, ResourceBlock, Statement, spell, VariableBlock } from '@clay/parser';
 import path from 'node:path';
@@ -27,19 +27,19 @@ export interface RootValues {
 }
 
 /** A module's caller gives its variables their values; only the root's come from outside. */
-function noValue(variable: VariableBlock, address: ModuleAddress): ConfigError {
+function noValue(variable: VariableBlock, address: Module): ConfigError {
   const hint = address.isRoot() ? `; give it one with --var ${variable.name}=<value>, CLAY_VAR_${variable.name} or clay.clayvars` : '';
 
   return new ConfigError(`variable "${variable.name}" has no value${hint}`, variable.position, placeOf(spell(variable), address));
 }
 
 export interface LoadedResource {
-  address: Address;
+  address: BlockAddress;
   block: ResourceBlock;
 }
 
 export interface LoadedModule {
-  address: ModuleAddress;
+  address: Module;
   program: Statement[];
 }
 
@@ -82,7 +82,7 @@ export class ModuleLoader {
     this.contents.clear();
     const root = this.rootProgram(inputs, part);
 
-    this.loadModule({ address: ModuleAddress.root, program: root }, ['.'], loaded, unset);
+    this.loadModule({ address: Module.root, program: root }, ['.'], loaded, unset);
 
     return { ...loaded, root };
   }
@@ -104,28 +104,26 @@ export class ModuleLoader {
     const { address, program } = module;
 
     loaded.modules.push(module);
-    this.scopeManager.setDirectory(address.module(), dirs.at(-1)!);
+    this.scopeManager.setDirectory(address, dirs.at(-1)!);
     this.declareVariables(program, address, unset);
     this.declareLocals(program, address);
     this.declareBlocks(program, address);
 
     for (const stmt of program)
-      if (stmt.type === 'Resource') {
-        const resource = new Address(address, stmt.resourceType, stmt.name);
-        loaded.resources.push({ address: resource, block: stmt });
-      } else if (stmt.type === 'Module') this.loadChildModule(stmt, address, dirs, loaded);
+      if (stmt.type === 'Resource') loaded.resources.push({ address: new BlockAddress(address, stmt.resourceType, stmt.name), block: stmt });
+      else if (stmt.type === 'Module') this.loadChildModule(stmt, address, dirs, loaded);
   }
 
-  private loadChildModule(stmt: ModuleBlock, parent: ModuleAddress, parentDirs: string[], loaded: Loaded): void {
+  private loadChildModule(stmt: ModuleBlock, parent: Module, parentDirs: string[], loaded: Loaded): void {
     const { moduleDir, moduleProgram } = this.readModule(stmt, parent, parentDirs);
     const address = parent.child(stmt.name);
 
     this.declareInputs(stmt, moduleProgram, address, parent);
-    this.scopeManager.declareOutputs(address.module(), outputsOf(moduleProgram), outputBlocksOf(moduleProgram));
+    this.scopeManager.declareOutputs(address, outputsOf(moduleProgram), outputBlocksOf(moduleProgram));
     this.loadModule({ address, program: moduleProgram }, [...parentDirs, moduleDir], loaded);
   }
 
-  private readModule(stmt: ModuleBlock, parentAddress: ModuleAddress, parentDirs: string[]): { moduleDir: string; moduleProgram: Statement[] } {
+  private readModule(stmt: ModuleBlock, parentAddress: Module, parentDirs: string[]): { moduleDir: string; moduleProgram: Statement[] } {
     const source = stmt.attributes.source;
     const place = placeOf(spell(stmt), parentAddress);
 
@@ -155,9 +153,8 @@ export class ModuleLoader {
     return parseModule(files);
   }
 
-  private declareInputs(stmt: ModuleBlock, program: Statement[], childAddress: ModuleAddress, parentAddress: ModuleAddress): void {
+  private declareInputs(stmt: ModuleBlock, program: Statement[], child: Module, parentAddress: Module): void {
     const declared = new Map(program.filter((moduleStmt) => moduleStmt.type === 'Variable').map((variable) => [variable.name, variable]));
-    const child = childAddress.module();
     const block = spell(stmt);
 
     for (const [key, value] of Object.entries(stmt.attributes)) {
@@ -173,7 +170,7 @@ export class ModuleLoader {
       this.scopeManager.setVariable(child, key, {
         value,
         position: value.position,
-        context: new ModuleCall(childAddress),
+        context: new ModuleCall(child.unkeyed()),
         type: variable.valueType,
         defaults: variable.defaults,
         sensitive: variable.sensitive,
@@ -183,38 +180,38 @@ export class ModuleLoader {
     }
   }
 
-  private declareLocals(program: Statement[], address: ModuleAddress): void {
-    for (const stmt of program) if (stmt.type === 'Local') this.scopeManager.declareLocal(address.module(), stmt);
+  private declareLocals(program: Statement[], address: Module): void {
+    for (const stmt of program) if (stmt.type === 'Local') this.scopeManager.declareLocal(address, stmt);
   }
 
   /** A block's values are read in the block, as its instances read them; a call's for_each in the module that makes it. */
-  private declareBlocks(program: Statement[], address: ModuleAddress): void {
+  private declareBlocks(program: Statement[], address: Module): void {
+    const at = address.unkeyed();
+
     for (const stmt of program) {
       if (stmt.type === 'Resource') {
-        const context = new Address(address, stmt.resourceType, stmt.name);
+        const context = new Address(at, stmt.resourceType, stmt.name);
         this.scopeManager.declareBlock(blockKey(context.block()), { block: stmt, context });
       }
       if (stmt.type === 'Data') {
-        const context = new DataAddress(address, stmt.dataSourceType, stmt.name);
+        const context = new DataAddress(at, stmt.dataSourceType, stmt.name);
         this.scopeManager.declareBlock(dataBlockKey(context.block()), { block: stmt, context });
       }
-      if (stmt.type === 'Module') this.scopeManager.declareCall(callKey(address.module().child(stmt.name)), { block: stmt, context: address });
+      if (stmt.type === 'Module') this.scopeManager.declareCall(callKey(address.child(stmt.name)), { block: stmt, context: at });
     }
   }
 
-  private declareVariables(program: Statement[], address: ModuleAddress, unset: RootValues['unset'] = 'refuse'): void {
-    const module = address.module();
-
+  private declareVariables(program: Statement[], module: Module, unset: RootValues['unset'] = 'refuse'): void {
     // A variable with an input or a default is not missing.
     for (const stmt of program) {
       if (stmt.type !== 'Variable' || this.scopeManager.getVariable(module, stmt.name)) continue;
       const value = stmt.attributes.default;
-      if (value === undefined && unset === 'refuse') throw noValue(stmt, address);
+      if (value === undefined && unset === 'refuse') throw noValue(stmt, module);
 
       this.scopeManager.setVariable(module, stmt.name, {
         value,
         position: value?.position ?? stmt.position,
-        context: address,
+        context: module.unkeyed(),
         type: stmt.valueType,
         defaults: stmt.defaults,
         sensitive: stmt.sensitive,

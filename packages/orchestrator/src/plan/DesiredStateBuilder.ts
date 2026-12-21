@@ -1,5 +1,5 @@
 import { AttributePath, samePaths } from '@clay/provider';
-import { Address, DataAddress, dependencyOn, DestroyProvisioner, ModuleAddress, Output, Resource, State } from '@clay/core';
+import { Address, BlockAddress, DataAddress, dependencyOn, DestroyProvisioner, ModuleAddress, Output, Resource, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { AttributeValue, ImportBlock, ResourceBlock, spell } from '@clay/parser';
 import { DesiredResource, hasChanges } from '@clay/planner';
@@ -63,7 +63,7 @@ function changes(current: Resource | undefined, { after, replace }: ResourcePlan
 }
 
 /** One for each block read, so a delete can run after every object of it. */
-function dependenciesOf(blocks: Address[], reader: ModuleAddress): string[] {
+function dependenciesOf(blocks: BlockAddress[], reader: ModuleAddress): string[] {
   return blocks.map((block) => dependencyOn(block, reader).toString());
 }
 
@@ -96,16 +96,16 @@ export class DesiredStateBuilder {
   /** The blocks that say it, and every block they read, through any others. A module's block is one for all its instances. */
   private createFirst(loadedResources: LoadedResource[], graph: Graph<GraphNode, NodeKey>): Set<ResourceBlock> {
     const found = new Set<string>();
-    const queue = new Queue(loadedResources.filter(({ block }) => block.lifecycle?.createBeforeDestroy === true).map(({ address }) => blockKey(address.block())));
+    const queue = new Queue(loadedResources.filter(({ block }) => block.lifecycle?.createBeforeDestroy === true).map(({ address }) => blockKey(address)));
 
     for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
       if (found.has(next)) continue;
 
       found.add(next);
-      for (const dependency of resourceDependencies(graph, next)) queue.push(blockKey(dependency.block()));
+      for (const dependency of resourceDependencies(graph, next)) queue.push(blockKey(dependency));
     }
 
-    return new Set(loadedResources.filter(({ address }) => found.has(blockKey(address.block()))).map(({ block }) => block));
+    return new Set(loadedResources.filter(({ address }) => found.has(blockKey(address))).map(({ block }) => block));
   }
 
   /**
@@ -155,11 +155,11 @@ export class DesiredStateBuilder {
       }
       case 'output': {
         // A module's own output never reaches the plan, so only the root's one instance gives one.
-        const outputs = this.modules.of(node.module.module()).map((instance) => this.planOutput(node, instance, state));
+        const outputs = this.modules.of(node.module).map((instance) => this.planOutput(node, instance, state));
         return { output: outputs.find((output) => output !== undefined) };
       }
       default: {
-        for (const instance of this.modules.of(node.module.module())) this.planValue(node, instance, state);
+        for (const instance of this.modules.of(node.module)) this.planValue(node, instance, state);
         return {};
       }
     }
@@ -200,30 +200,28 @@ export class DesiredStateBuilder {
   }
 
   private planCall({ module, block }: Extract<GraphNode, { kind: 'module' }>, state: State): void {
-    this.modules.expandCall(module.module(), block, (value, parse, caller) => this.reads.readAt(this.walk, value, block, caller, state, parse));
+    this.modules.expandCall(module, block, (value, parse, caller) => this.reads.readAt(this.walk, value, block, caller, state, parse));
   }
 
   private async planResource(key: NodeKey, { module, block, alias }: ResourceNode, graph: Graph<GraphNode, NodeKey>, state: State): Promise<ConfiguredResource[]> {
-    const address = new Address(module, block.resourceType, block.name);
+    const resource = new BlockAddress(module, block.resourceType, block.name);
     const blocks = resourceDependencies(graph, key);
     // First, so an import goes where the object the state held is gone.
-    await this.refreshBlock(address, block, state);
-    this.needImports(address, state);
+    await this.refreshBlock(resource, block, state);
+    this.needImports(resource, state);
 
     const planned = await inOrder(
-      this.modules
-        .of(module.module())
-        .map(async (instance) => this.planBlock(new Address(instance, block.resourceType, block.name), block, alias, dependenciesOf(blocks, instance), state))
+      this.modules.of(module).map(async (instance) => this.planBlock(new Address(instance, block.resourceType, block.name), block, alias, dependenciesOf(blocks, instance), state))
     );
 
     return planned.flat();
   }
 
-  private async refreshBlock(address: Address, block: ResourceBlock, state: State): Promise<void> {
+  private async refreshBlock(resource: BlockAddress, block: ResourceBlock, state: State): Promise<void> {
     try {
-      await this.refresh?.block(address, state);
+      await this.refresh?.block(resource, state);
     } catch (error) {
-      throw withPlace(error, block.position, spell(block), address);
+      throw withPlace(error, block.position, spell(block), resource.module);
     }
   }
 
@@ -299,7 +297,7 @@ export class DesiredStateBuilder {
   }
 
   /** Before any instance of the resource is planned, so each finds whether an import goes to it. */
-  private needImports(resource: Address, state: State): void {
+  private needImports(resource: BlockAddress, state: State): void {
     const importsTo = this.imports?.importsTo(resource) ?? [];
     if (importsTo.length === 0) return;
 
@@ -369,7 +367,7 @@ export class DesiredStateBuilder {
   private planVariable(node: ValueNode, instance: ModuleAddress, state: State): void {
     if (node.value === undefined) return;
 
-    const declared = this.scopeManager.declaredVariable(node.module.module(), node.name);
+    const declared = this.scopeManager.declaredVariable(node.module, node.name);
     const value = this.resolveNode(node, node.value, instance, state);
     const read = (constant: AttributeValue) => this.resolveNode(node, constant, instance, state);
     tryAt(node.position, node.declaration, contextIn(node.context, instance), () => {

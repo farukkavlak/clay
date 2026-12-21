@@ -1,4 +1,4 @@
-import { Address, ModuleAddress, Resource, State } from '@clay/core';
+import { Address, BlockAddress, ModuleAddress, Resource, State } from '@clay/core';
 import { ImportBlock, spell } from '@clay/parser';
 import { DesiredResource, PlanAction } from '@clay/planner';
 
@@ -43,7 +43,7 @@ function pathOf(block: ImportBlock, { resources, modules }: Loaded): ImportTo['p
   }
 
   const { resourceType, name } = block.to;
-  const resource = resources.find(({ address }) => blockKey(address.block()) === blockKey(block.to.block()));
+  const resource = resources.find(({ address }) => blockKey(address) === blockKey(block.to.block()));
   if (!resource) throw refuseImport(block, `import to ${spelledTo(block)}, but ${declarer(module)} declares no resource "${resourceType}" "${name}"`);
 
   return [...path, resource.block];
@@ -93,8 +93,8 @@ export class Imports {
   }
 
   /** The imports to a resource, in every instance of its module; read as the walk reaches it, since a for_each may read what is planned before it. */
-  importsTo(resource: Address): ImportTo[] {
-    return this.imports.filter(({ block }) => blockKey(block.to.block()) === blockKey(resource.block()));
+  importsTo(resource: BlockAddress): ImportTo[] {
+    return this.imports.filter(({ block }) => blockKey(block.to.block()) === blockKey(resource));
   }
 
   /**

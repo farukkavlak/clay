@@ -1,9 +1,8 @@
-import { didYouMean } from '@clay/core';
+import { didYouMean, Module } from '@clay/core';
 import { Schema } from '@clay/provider';
 import { ARGUMENTS_BESIDE, ConfigError, DataBlock, Position, ProviderBlock, ProvisionerBlock, ResourceBlock, spell } from '@clay/parser';
 
 import { nameProblem, namesOf } from '../values/conformValues';
-import { Context } from '../keys';
 import { withPlace } from '../place';
 
 type Block = ResourceBlock | DataBlock | ProviderBlock;
@@ -49,13 +48,13 @@ function problemIn(block: Block, schema: Schema): { message: string; position: P
 }
 
 /** Runs before any value is resolved, once per block, so a block with no instance is checked too. */
-export function checkNames(block: Block, schema: Schema, address: Context): void {
+export function checkNames(block: Block, schema: Schema, address: Module): void {
   const problem = problemIn(block, schema);
   if (problem) throw withPlace(new ConfigError(problem.message, problem.position), problem.position, spell(block), address);
 }
 
 /** A provisioner takes only what its schema names, and needs what it requires; `within` is the resource block it is written in. */
-export function checkProvisionerNames({ provisionerType, attributes, names, position }: ProvisionerBlock, schema: Schema, within: ResourceBlock, address: Context): void {
+export function checkProvisionerNames({ provisionerType, attributes, names, position }: ProvisionerBlock, schema: Schema, within: ResourceBlock, address: Module): void {
   const named = nameProblem(provisionerType.value, namesOf(schema), Object.keys(attributes));
   if (!named) return;
 

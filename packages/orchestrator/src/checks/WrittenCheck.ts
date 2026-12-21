@@ -39,12 +39,15 @@ export class WrittenCheck {
   async check(loadedModules: LoadedModule[], graph: Graph<GraphNode, NodeKey>): Promise<void> {
     await this.checkBlocks(graph);
 
-    for (const { address, program } of loadedModules)
+    for (const { address, program } of loadedModules) {
+      const module = address.unkeyed();
+
       for (const stmt of program) {
-        if (stmt.type === 'Output') this.checkOutput(stmt, address);
-        if (stmt.type === 'Variable') this.checkVariable(stmt, address);
-        if (stmt.type === 'Module') this.checkCall(stmt, address.child(stmt.name));
+        if (stmt.type === 'Output') this.checkOutput(stmt, module);
+        if (stmt.type === 'Variable') this.checkVariable(stmt, module);
+        if (stmt.type === 'Module') this.checkCall(stmt, module.child(stmt.name));
       }
+    }
   }
 
   /**
@@ -63,15 +66,15 @@ export class WrittenCheck {
 
   /** The provider's answer, once the rest is checked. */
   private checkNode(node: GraphNode): Promise<unknown> {
-    if (node.kind === 'local') this.read(node.value, node.declaration, node.module);
+    if (node.kind === 'local') this.read(node.value, node.declaration, node.module.unkeyed());
     if (node.kind === 'resource') return this.checkResource(node);
-    if (node.kind === 'data') return this.checkData(node.block, node.module);
+    if (node.kind === 'data') return this.checkData(node.block, node.module.unkeyed());
 
     return Promise.resolve();
   }
 
   private checkResource({ module, block }: ResourceNode): Promise<unknown> {
-    const address = new Address(module, block.resourceType, block.name);
+    const address = new Address(module.unkeyed(), block.resourceType, block.name);
     const declaration = spell(block);
     const schema = this.schemas.resources.get(block.resourceType);
 

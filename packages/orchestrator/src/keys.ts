@@ -33,11 +33,6 @@ export function moduleOf(context: Context): ModuleAddress {
   return context instanceof ModuleCall ? context.caller : context;
 }
 
-/** `module.a.module.b` two modules deep, `''` at the root. */
-export function scopeOf(context: Context): string {
-  return moduleOf(context).toString();
-}
-
 /** Undefined for a module's own values, which belong to no instance. */
 export function instanceKeyOf(context: Context): InstanceKey | undefined {
   if (context instanceof ModuleCall) return context.instance.key;

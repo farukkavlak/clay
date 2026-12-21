@@ -1,4 +1,4 @@
-import { Address, DataAddress, ModuleAddress, Resource, State, STATE_VERSION } from '@clay/core';
+import { Address, DataAddress, Module, ModuleAddress, Resource, State, STATE_VERSION } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { ActionType, PlanAction } from '@clay/planner';
 import { describe, expect, it } from 'vitest';
@@ -13,7 +13,7 @@ const rec = (name: string) => blockKey(new Address(ModuleAddress.root, 'rec', na
 /** Resource blocks `rec.<name>`, each edge from what is read to what reads it. */
 function config(names: string[], reads: [string, string][] = []): Graph<GraphNode, NodeKey> {
   const graph = new Graph<GraphNode, NodeKey>();
-  for (const name of names) graph.addNode(rec(name), { kind: 'resource', module: ModuleAddress.root, block: resourceBlock('rec', name) });
+  for (const name of names) graph.addNode(rec(name), { kind: 'resource', module: Module.root, block: resourceBlock('rec', name) });
   for (const [read, reader] of reads) graph.addEdge(rec(read), rec(reader));
 
   return graph;
@@ -63,7 +63,7 @@ const waitsForItself = () => ({
 const reading = (module: ModuleAddress) => {
   const graph = config(['a', 'b'], [['a', 'b']]);
   const key = dataBlockKey(new DataAddress(module, 'rec', 'd').block());
-  graph.addNode(key, { kind: 'data', module, block: dataBlock('rec', 'd') });
+  graph.addNode(key, { kind: 'data', module: module.module(), block: dataBlock('rec', 'd') });
   graph.addEdge(rec('a'), key);
   return graph;
 };
@@ -85,7 +85,7 @@ describe('applyGraph', () => {
 
   it('destroys an object after the provider of its type is configured', () => {
     const graph = config([]);
-    graph.addNode(providerKey('rec', undefined), { kind: 'provider', name: 'rec', resources: ['rec'], module: ModuleAddress.root });
+    graph.addNode(providerKey('rec', undefined), { kind: 'provider', name: 'rec', resources: ['rec'], module: Module.root });
 
     expect(applyGraph(graph, [going('rec.a')], holding(object('rec.a')), []).dependentsOf('provider:rec')).toEqual(['destroy:rec.a']);
   });
@@ -93,8 +93,8 @@ describe('applyGraph', () => {
   // A move may have taken the object from the address it is destroyed at, so which instance made it is not looked up there.
   it('destroys an object after every instance of the provider of its type is configured', () => {
     const graph = config([]);
-    graph.addNode(providerKey('rec', undefined), { kind: 'provider', name: 'rec', resources: ['rec'], module: ModuleAddress.root });
-    graph.addNode(providerKey('rec', 'west'), { kind: 'provider', name: 'rec', alias: 'west', resources: ['rec'], module: ModuleAddress.root });
+    graph.addNode(providerKey('rec', undefined), { kind: 'provider', name: 'rec', resources: ['rec'], module: Module.root });
+    graph.addNode(providerKey('rec', 'west'), { kind: 'provider', name: 'rec', alias: 'west', resources: ['rec'], module: Module.root });
 
     const order = applyGraph(graph, [going('rec.a')], holding(object('rec.a')), []);
 
@@ -314,7 +314,7 @@ describe('applyGraph', () => {
     it('updates what stays and reads the data source after the destroy, where the wait to update it first would close a loop', () => {
       const graph = config(['a', 'r']);
       const data = dataBlockKey(new DataAddress(ModuleAddress.root, 'rec', 'd').block());
-      graph.addNode(data, { kind: 'data', module: ModuleAddress.root, block: dataBlock('rec', 'd') });
+      graph.addNode(data, { kind: 'data', module: Module.root, block: dataBlock('rec', 'd') });
       graph.addEdge(rec('a'), data);
       graph.addEdge(data, rec('r'));
 
@@ -328,7 +328,7 @@ describe('applyGraph', () => {
     it('reads before the old object of a create-first replace is destroyed, where what stays reads the data source and waits for that destroy', () => {
       const graph = config(['a', 'b']);
       const data = dataBlockKey(new DataAddress(ModuleAddress.root, 'rec', 'd').block());
-      graph.addNode(data, { kind: 'data', module: ModuleAddress.root, block: dataBlock('rec', 'd') });
+      graph.addNode(data, { kind: 'data', module: Module.root, block: dataBlock('rec', 'd') });
       graph.addEdge(rec('a'), data);
       graph.addEdge(data, rec('b'));
       const actions = [act('REPLACE', 'a', { createBeforeDestroy: true }), act('UPDATE', 'b', { dependencies: ['rec.a'] })];
@@ -393,7 +393,7 @@ describe('applyGraph', () => {
       const graph = new Graph<GraphNode, NodeKey>();
       graph.addNode(blockKey(new Address(ModuleAddress.root.child('p'), 'rec', 'r').block()), {
         kind: 'resource',
-        module: ModuleAddress.root.child('p'),
+        module: ModuleAddress.root.child('p').module(),
         block: resourceBlock('rec', 'r'),
       });
       const other = 'module.p[1].module.q[0].rec.a';

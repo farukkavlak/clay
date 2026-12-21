@@ -7,4 +7,8 @@ export class DataBlockAddress {
     readonly type: string,
     readonly name: string
   ) {}
+
+  toString(): string {
+    return this.module.qualify(`data.${this.type}.${this.name}`);
+  }
 }

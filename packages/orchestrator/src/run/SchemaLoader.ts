@@ -1,9 +1,8 @@
 import { Schema } from '@clay/provider';
-import { didYouMean, ModuleAddress } from '@clay/core';
+import { didYouMean, Module } from '@clay/core';
 import { ConfigError, DataBlock, ResourceBlock, spell, Statement } from '@clay/parser';
 
 import { checkNames, checkProvisionerNames } from '../checks/checkNames';
-import { Context } from '../keys';
 import { ProviderRegistry } from '../providers/ProviderRegistry';
 import { ProvisionerRegistry } from '../providers/ProvisionerRegistry';
 import { Limit, taken } from '../providers/Limit';
@@ -31,7 +30,7 @@ export class SchemaLoader {
   /** Loaded before any value is resolved, since resolving needs the schema's types. */
   async forBlocks(loadedResources: LoadedResource[], loadedModules: LoadedModule[]): Promise<void> {
     await this.loadChecked(
-      loadedResources,
+      loadedResources.map(({ address, block }) => ({ address: address.module, block })),
       ({ resourceType }) => resourceType,
       this.schemas.resources,
       (type) => this.providers.schema(type)
@@ -50,18 +49,18 @@ export class SchemaLoader {
   /** Only the root module has provider blocks. A name no provider has is refused at the block. */
   async forProviderBlocks(program: Statement[]): Promise<void> {
     const blocks = program.filter((stmt) => stmt.type === 'Provider');
-    const schemas = await Promise.allSettled(blocks.map((block) => this.asked(block, ModuleAddress.root, () => this.providers.configSchema(block.name))));
+    const schemas = await Promise.allSettled(blocks.map((block) => this.asked(block, Module.root, () => this.providers.configSchema(block.name))));
 
     for (const [index, block] of blocks.entries()) {
       const schema = taken(schemas[index]);
       this.schemas.configs.set(block.name, schema);
-      checkNames(block, schema, ModuleAddress.root);
+      checkNames(block, schema, Module.root);
     }
   }
 
   /** With each block's names checked; a type no provisioner has is refused at its label. */
   private async loadProvisionerSchemas(loaded: LoadedResource[]): Promise<void> {
-    const blocks = loaded.flatMap(({ block, address }) => (block.provisioners ?? []).map((provisioner) => ({ provisioner, block, address })));
+    const blocks = loaded.flatMap(({ block, address }) => (block.provisioners ?? []).map((provisioner) => ({ provisioner, block, address: address.module })));
     for (const { provisioner, block, address } of blocks) {
       const { value, position } = provisioner.provisionerType;
       if (this.provisioners.has(value)) continue;
@@ -83,7 +82,7 @@ export class SchemaLoader {
 
   /** Each type asked once, and each block's names checked, so a misspelled name is refused before anything is read. A failure names the first block of its type. */
   private async loadChecked<B extends ResourceBlock | DataBlock>(
-    blocks: { block: B; address: Context }[],
+    blocks: { block: B; address: Module }[],
     typeOf: (block: B) => string,
     table: SchemaTable,
     ask: (type: string) => Promise<Schema>
@@ -102,7 +101,7 @@ export class SchemaLoader {
   }
 
   /** Through the limit, and placed at the block that asked. */
-  private async asked(block: Statement, address: Context, ask: () => Promise<Schema>): Promise<Schema> {
+  private async asked(block: Statement, address: Module, ask: () => Promise<Schema>): Promise<Schema> {
     try {
       return await this.limit.run(ask);
     } catch (error) {

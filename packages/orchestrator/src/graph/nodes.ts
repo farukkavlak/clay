@@ -1,4 +1,4 @@
-import { Address, DataAddress, ModuleAddress } from '@clay/core';
+import { BlockAddress, DataBlockAddress, Module, ModuleAddress } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { AttributeValue, DataBlock, ModuleBlock, Position, ProviderBlock, ReferenceNode, ResourceBlock, spellProvider } from '@clay/parser';
 
@@ -8,7 +8,7 @@ import { Declared } from '../values/declared';
 
 /** The module as written, not an instance; a node runs once per instance. A module call sits in its caller. */
 interface InModule {
-  module: ModuleAddress;
+  module: Module;
 }
 
 /** `context` is where the value is read, not where it is declared: a module input is read in the call. */
@@ -42,22 +42,22 @@ export type GraphNode =
 export type ResourceNode = Extract<GraphNode, { kind: 'resource' }>;
 export type DataNode = Extract<GraphNode, { kind: 'data' }>;
 
-export function blockAddress({ module, block }: ResourceNode): Address {
-  return new Address(module, block.resourceType, block.name);
+export function blockAddress({ module, block }: ResourceNode): BlockAddress {
+  return new BlockAddress(module, block.resourceType, block.name);
 }
 
 /** `module.m.var.x`. */
 export function spellNode(node: GraphNode): string {
   if (node.kind === 'resource') return blockAddress(node).toString();
   if (node.kind === 'module') return node.module.child(node.block.name).toString();
-  if (node.kind === 'data') return new DataAddress(node.module, node.block.dataSourceType, node.block.name).toString();
+  if (node.kind === 'data') return new DataBlockAddress(node.module, node.block.dataSourceType, node.block.name).toString();
   if (node.kind === 'provider') return spellProvider(node.name, node.alias);
 
   return node.module.qualify(`${SPELLED[node.kind]}.${node.name}`);
 }
 
 /** The resource blocks `key` reads, looking through the variables, locals, outputs and data sources in between. */
-export function resourceDependencies(graph: Graph<GraphNode, NodeKey>, key: NodeKey): Address[] {
+export function resourceDependencies(graph: Graph<GraphNode, NodeKey>, key: NodeKey): BlockAddress[] {
   const found = new Map<NodeKey, ResourceNode>();
   const seen = new Set([key]);
   const queue = new Queue([key]);

@@ -1,6 +1,6 @@
-import { Address, State } from '@clay/core';
+import { Address, BlockAddress, State } from '@clay/core';
 
-import { blockKey } from '../keys';
+import { blockKey, NodeKey } from '../keys';
 import { inOrder, Limit } from '../providers/Limit';
 import { ReadBack } from './imports';
 import { Moves } from './moves';
@@ -11,7 +11,7 @@ import { Moves } from './moves';
  */
 export class Refresh {
   /** By the resource block each object is of. */
-  private pending = new Map<string, string[]>();
+  private pending = new Map<NodeKey, string[]>();
   /** By the address the state held each object at before the run; null where its provider no longer finds it. */
   private readonly found = new Map<string, Record<string, unknown> | null>();
 
@@ -33,9 +33,9 @@ export class Refresh {
   }
 
   /** Before any instance of the resource is planned, in every instance of its module. */
-  async block(resource: Address, state: State): Promise<void> {
-    const keys = this.pending.get(resource.toString()) ?? [];
-    this.pending.delete(resource.toString());
+  async block(resource: BlockAddress, state: State): Promise<void> {
+    const keys = this.pending.get(blockKey(resource)) ?? [];
+    this.pending.delete(blockKey(resource));
     await this.read(state, keys);
   }
 

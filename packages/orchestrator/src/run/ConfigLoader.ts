@@ -1,4 +1,4 @@
-import { DataAddress } from '@clay/core';
+import { DataBlockAddress } from '@clay/core';
 import { AttributeValue, spell, Statement } from '@clay/parser';
 
 import { checkDefaults } from '../values/declared';
@@ -33,8 +33,8 @@ export class ConfigLoader {
     this.checkDefaults(loadedModules);
 
     for (const { address, block } of loadedResources) {
-      if (block.count) this.instances.declare(blockKey(address.block()), 'count');
-      if (block.forEach) this.instances.declare(blockKey(address.block()), 'for_each');
+      if (block.count) this.instances.declare(blockKey(address), 'count');
+      if (block.forEach) this.instances.declare(blockKey(address), 'for_each');
     }
 
     this.declareData(loadedModules);
@@ -50,7 +50,7 @@ export class ConfigLoader {
   /** Before anything reads a variable or an output, so a bad default is reported at the default. */
   private checkDefaults(loadedModules: LoadedModule[]): void {
     for (const { address, program } of loadedModules) {
-      const read = (node: AttributeValue) => this.resolver.readAsWritten(node, address);
+      const read = (node: AttributeValue) => this.resolver.readAsWritten(node, address.unkeyed());
 
       for (const stmt of program) {
         if ((stmt.type !== 'Variable' && stmt.type !== 'Output') || !stmt.valueType || !stmt.defaults) continue;
@@ -68,7 +68,7 @@ export class ConfigLoader {
       for (const stmt of program) {
         if (stmt.type !== 'Data') continue;
 
-        const key = dataBlockKey(new DataAddress(address, stmt.dataSourceType, stmt.name).block());
+        const key = dataBlockKey(new DataBlockAddress(address, stmt.dataSourceType, stmt.name));
         if (stmt.count) this.instances.declare(key, 'count');
         if (stmt.forEach) this.instances.declare(key, 'for_each');
       }
@@ -77,8 +77,8 @@ export class ConfigLoader {
   private declareCalls(loadedModules: LoadedModule[]): void {
     for (const { address, program } of loadedModules)
       for (const stmt of program) {
-        if (stmt.type === 'Module' && stmt.count) this.modules.declare(address.module().child(stmt.name), 'count');
-        if (stmt.type === 'Module' && stmt.forEach) this.modules.declare(address.module().child(stmt.name), 'for_each');
+        if (stmt.type === 'Module' && stmt.count) this.modules.declare(address.child(stmt.name), 'count');
+        if (stmt.type === 'Module' && stmt.forEach) this.modules.declare(address.child(stmt.name), 'for_each');
       }
   }
 }

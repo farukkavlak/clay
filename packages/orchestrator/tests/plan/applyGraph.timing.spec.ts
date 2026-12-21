@@ -1,4 +1,4 @@
-import { Address, ModuleAddress, STATE_VERSION } from '@clay/core';
+import { Address, Module, ModuleAddress, STATE_VERSION } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { describe, expect, it } from 'vitest';
 
@@ -20,7 +20,7 @@ interface Read {
 /** How long ordering a replace of every object takes. */
 function ordered(objects: Read[]): number {
   const config = new Graph<GraphNode, NodeKey>();
-  for (const name of new Set(objects.map((object) => object.name))) config.addNode(rec(name), { kind: 'resource', module: ModuleAddress.root, block: resourceBlock('rec', name) });
+  for (const name of new Set(objects.map((object) => object.name))) config.addNode(rec(name), { kind: 'resource', module: Module.root, block: resourceBlock('rec', name) });
   for (const { name, reads } of objects) if (reads !== undefined) config.addEdge(rec(reads), rec(name));
 
   const actions = objects.map(({ name, key, reads }) => ({ type: 'REPLACE' as const, resourceType: 'rec', name, key, dependencies: reads === undefined ? [] : [`rec.${reads}`] }));
@@ -38,7 +38,7 @@ const numbered = (size: number, object: (index: number) => Read) => Array.from({
 /** How long ordering a replace of each of `size` instances of one block takes. */
 function replaced(size: number): number {
   const config = new Graph<GraphNode, NodeKey>();
-  config.addNode(rec('a'), { kind: 'resource', module: ModuleAddress.root, block: resourceBlock('rec', 'a') });
+  config.addNode(rec('a'), { kind: 'resource', module: Module.root, block: resourceBlock('rec', 'a') });
   const addresses = Array.from({ length: size }, (_, index) => Address.parse(`rec.a[${index}]`));
   const actions = addresses.map((address) => ({ type: 'REPLACE' as const, ...address.fields() }));
   const resources = Object.fromEntries(addresses.map((address) => [address.toString(), { ...address.fields(), attributes: {}, dependencies: [] }]));

@@ -51,7 +51,7 @@ export function copyForMoves(state: State): State {
 }
 
 export function movesIn(modules: LoadedModule[]): Move[] {
-  return modules.flatMap(({ address, program }) => program.flatMap((statement) => (statement.type === 'Moved' ? [{ block: statement, module: address }] : [])));
+  return modules.flatMap(({ address, program }) => program.flatMap((statement) => (statement.type === 'Moved' ? [{ block: statement, module: address.unkeyed() }] : [])));
 }
 
 const refuse = ({ block, module }: Move, message: string) => withPlace(new Error(message), block.position, spell(block), module);

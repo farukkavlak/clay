@@ -1,10 +1,10 @@
-import { ModuleAddress } from '@clay/core';
+import { Module } from '@clay/core';
 import { describe, expect, it } from 'vitest';
 
 import { rootAliases } from '../../src/config/providerChoices';
 import { moduleBlock } from '../ast';
 
-const root = ModuleAddress.root;
+const root = Module.root;
 const cfg = () => 'cfg';
 
 describe('rootAliases', () => {

@@ -1,4 +1,4 @@
-import { ModuleAddress, State, STATE_VERSION } from '@clay/core';
+import { Module, ModuleAddress, State, STATE_VERSION } from '@clay/core';
 import { describe, expect, it } from 'vitest';
 
 import { ScopeManager } from '../../src/config/ScopeManager';
@@ -52,7 +52,7 @@ const output: GraphNode = {
   name: 'o',
   value: str('a'),
   declared: {},
-  module: ModuleAddress.root,
+  module: Module.root,
   context: ModuleAddress.root,
   position,
   declaration: 'output "o"',

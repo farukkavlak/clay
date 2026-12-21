@@ -242,7 +242,7 @@ export class Orchestrator {
     applyMoves(moved, state, moves);
     imports.take(importsTo);
     const desired = await desiredStateBuilder.build(loadedResources, graph, state, walk, moves, imports, refresh);
-    const declared = loadedModules.flatMap(({ address }) => (address.isRoot() ? [] : modules.of(address.module())));
+    const declared = loadedModules.flatMap(({ address }) => (address.isRoot() ? [] : modules.of(address)));
     checkMovedAway(moved, desired.resources, declared);
     // A check may not know a count or for_each, so it makes no instance of the block.
     if (walk === 'plan') imports.checkPlanned(desired.resources);

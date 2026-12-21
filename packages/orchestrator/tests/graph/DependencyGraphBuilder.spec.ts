@@ -1,4 +1,4 @@
-import { Address, ModuleAddress } from '@clay/core';
+import { Address, BlockAddress, Module, ModuleAddress } from '@clay/core';
 import { AttributeValue, ReferenceNode, Statement } from '@clay/parser';
 import { describe, expect, it } from 'vitest';
 
@@ -17,12 +17,12 @@ function moduleAt(names: string[]): ModuleAddress {
 }
 
 function resource(name: string, attributes: Record<string, AttributeValue> = {}, modulePath: string[] = []): LoadedResource {
-  const address = new Address(moduleAt(modulePath), 'resource', name);
+  const address = new BlockAddress(moduleAt(modulePath).module(), 'resource', name);
   return { address, block: resourceBlock('resource', name, attributes) };
 }
 
 function module(modulePath: string[], program: Statement[]): LoadedModule {
-  return { address: moduleAt(modulePath), program };
+  return { address: moduleAt(modulePath).module(), program };
 }
 
 describe('DependencyGraphBuilder', () => {
@@ -48,7 +48,7 @@ describe('DependencyGraphBuilder', () => {
     const modules = [
       module([], [moduleBlock('app', { source: str('./app') })]),
       {
-        address: ModuleAddress.root.child('app'),
+        address: ModuleAddress.root.child('app').module(),
         program: [{ type: 'Output', name: 'ip', value: { type: 'Reference', value: steps('resource', 'instance', 'ip') } }],
       },
     ] as LoadedModule[];
@@ -91,7 +91,7 @@ describe('DependencyGraphBuilder', () => {
 
   // A resource's key is its address, so the keys must differ for a variable with a similar name.
   it('keeps a variable and a resource whose address reads like one apart', () => {
-    const address = new Address(ModuleAddress.root, 'vars', 'x');
+    const address = new BlockAddress(Module.root, 'vars', 'x');
     const named: LoadedResource = { address, block: resourceBlock('vars', 'x', {}) };
     const root = module([], [variableBlock('x', { default: str('1') })]);
 
@@ -117,7 +117,7 @@ describe('DependencyGraphBuilder', () => {
     expect(graph.topologicalSort()).toEqual([['resource.a', 'module:m'], ['module.m.resource.b', 'module.m.module:n', 'module.m.vars:v'], ['module.m.module.n.resource.c']]);
     expect(graph.getNode(callKey(ModuleAddress.root.child('m').child('n').module()))).toMatchObject({
       kind: 'module',
-      module: ModuleAddress.root.child('m'),
+      module: ModuleAddress.root.child('m').module(),
       block: { name: 'n' },
     });
   });

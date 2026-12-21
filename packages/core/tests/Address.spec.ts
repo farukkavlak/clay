@@ -146,6 +146,12 @@ describe('Address', () => {
     ])('gives the block of %s, with no key', (_, address, written) => {
       expect(address.block().toString()).toBe(written);
     });
+
+    it('stands its block in for every instance, with no key on it or on its module', () => {
+      const instance = new Address(ModuleAddress.root.child('app', 0), 'local_file', 'a', 2);
+
+      expect(instance.block().unkeyed()).toEqual(new Address(ModuleAddress.root.child('app'), 'local_file', 'a'));
+    });
   });
 
   describe('countCounterparts', () => {

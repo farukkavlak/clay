@@ -1,11 +1,11 @@
-import { DataAddress, ModuleAddress, State } from '@clay/core';
+import { DataBlockAddress, Module, ModuleAddress, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { AttributeValue, callsIn, DataBlock, MetaArguments, ModuleBlock, Position, ProviderBlock, ReferenceNode, ResourceBlock, spell, Statement } from '@clay/parser';
 
 import { Instances, Repetition } from '../instances/Instances';
 import { declaredOf } from '../values/declared';
 import { functionCalled } from '../expressions/functions';
-import { aliasIn, blockKey, callKey, Context, dataBlockKey, localKey, ModuleCall, NodeKey, outputKey, providerKey, scopeOf, variableKey } from '../keys';
+import { aliasIn, blockKey, callKey, Context, dataBlockKey, localKey, ModuleCall, NodeKey, outputKey, providerKey, variableKey } from '../keys';
 import { ProviderRegistry } from '../providers/ProviderRegistry';
 import { addProviders } from './providerNodes';
 import { GraphNode, spellNode, ValueNode } from './nodes';
@@ -61,12 +61,12 @@ interface Dependent {
 
 type ReferencePlace = Omit<Dependent, 'key' | 'given'> & { position: Position };
 
-type AliasOf = (module: ModuleAddress, block: ResourceBlock | DataBlock) => { alias?: string };
+type AliasOf = (module: Module, block: ResourceBlock | DataBlock) => { alias?: string };
 
 const edgeKey = (from: string, to: string) => `${from} -> ${to}`;
 
-const inside = (module: ModuleAddress, scope: string) => {
-  const at = scopeOf(module);
+const inside = (module: Module, scope: string) => {
+  const at = module.toString();
   return at === scope || at.startsWith(`${scope}.`);
 };
 
@@ -84,19 +84,18 @@ export class DependencyGraphBuilder {
   buildExecutionGraph(loadedResources: LoadedResource[], loadedModules: LoadedModule[]): Graph<GraphNode, NodeKey> {
     const graph = new Graph<GraphNode, NodeKey>();
     this.references.clear();
-    this.outputs = new Map(loadedModules.map((mod) => [scopeOf(mod.address), [...outputsOf(mod.program).keys()]]));
+    this.outputs = new Map(loadedModules.map((mod) => [mod.address.toString(), [...outputsOf(mod.program).keys()]]));
 
     const aliasOf = this.aliasesIn(loadedModules);
-    for (const { address, block } of loadedResources)
-      graph.addNode(blockKey(address.block()), { kind: 'resource', module: address.module, block, ...aliasOf(address.module, block) });
+    for (const { address, block } of loadedResources) graph.addNode(blockKey(address), { kind: 'resource', module: address.module, block, ...aliasOf(address.module, block) });
     for (const [key, node] of this.valueNodes(loadedModules, aliasOf)) graph.addNode(key, node);
 
-    const moduleScopes = new Set(loadedModules.map((mod) => scopeOf(mod.address)));
+    const moduleScopes = new Set(loadedModules.map((mod) => mod.address.toString()));
     for (const [key, node] of graph.entries()) this.addNodeDependencies(key, node, graph, moduleScopes);
     for (const resource of loadedResources) this.addResourceDependencies(resource, graph, moduleScopes);
     for (const loaded of loadedModules) this.addRuleDependencies(loaded, graph, moduleScopes);
     for (const loaded of loadedModules) this.addImportDependencies(loaded, graph, moduleScopes);
-    for (const [key, node] of graph.entries()) if (!node.module.isRoot()) graph.addEdge(callKey(node.module.module()), key);
+    for (const [key, node] of graph.entries()) if (!node.module.isRoot()) graph.addEdge(callKey(node.module), key);
 
     this.refuseCycle(graph);
     return graph;
@@ -138,17 +137,17 @@ export class DependencyGraphBuilder {
     const { value } = node;
     if (!value) return;
 
-    const repetition = node.context instanceof ModuleCall ? this.modules.repetitionOf(node.module.module()) : undefined;
+    const repetition = node.context instanceof ModuleCall ? this.modules.repetitionOf(node.module) : undefined;
     this.addDependenciesAt(value, graph, { key, declaration: node.declaration, context: node.context }, moduleScopes, repetition);
   }
 
   /** A call's meta-arguments are read in the caller; every node in the module waits for the call. */
-  private addCallDependencies(key: NodeKey, block: ModuleBlock, caller: ModuleAddress, graph: Graph<GraphNode, NodeKey>, moduleScopes: Set<string>): void {
-    this.addMetaDependencies(block, graph, { key, declaration: spell(block), context: caller }, moduleScopes);
+  private addCallDependencies(key: NodeKey, block: ModuleBlock, caller: Module, graph: Graph<GraphNode, NodeKey>, moduleScopes: Set<string>): void {
+    this.addMetaDependencies(block, graph, { key, declaration: spell(block), context: caller.unkeyed() }, moduleScopes);
   }
 
-  private addDataDependencies(key: NodeKey, block: DataBlock, module: ModuleAddress, graph: Graph<GraphNode, NodeKey>, moduleScopes: Set<string>): void {
-    const dependent = { key, declaration: spell(block), context: module };
+  private addDataDependencies(key: NodeKey, block: DataBlock, module: Module, graph: Graph<GraphNode, NodeKey>, moduleScopes: Set<string>): void {
+    const dependent = { key, declaration: spell(block), context: module.unkeyed() };
     const repetition = this.instances.repetitionOf(key);
 
     this.addMetaDependencies(block, graph, dependent, moduleScopes);
@@ -160,8 +159,8 @@ export class DependencyGraphBuilder {
     for (const variable of program) {
       if (variable.type !== 'Variable') continue;
 
-      const key = variableKey(address.module(), variable.name);
-      const dependent = { key, declaration: spell(variable), context: address, given: key };
+      const key = variableKey(address, variable.name);
+      const dependent = { key, declaration: spell(variable), context: address.unkeyed(), given: key };
       for (const { condition, errorMessage } of variable.validations ?? [])
         for (const value of [condition, errorMessage]) this.addDependenciesAt(value, graph, dependent, moduleScopes);
     }
@@ -177,7 +176,7 @@ export class DependencyGraphBuilder {
     for (const block of program) {
       if (block.type !== 'Import' || !graph.hasNode(blockKey(block.to.block()))) continue;
 
-      const dependent = { key: blockKey(block.to.block()), declaration: spell(block), context: address };
+      const dependent = { key: blockKey(block.to.block()), declaration: spell(block), context: address.unkeyed() };
       const each = block.forEach ? ('for_each' as const) : undefined;
       const read: [AttributeValue | undefined, Repetition | undefined][] = [
         [block.forEach, undefined],
@@ -189,7 +188,7 @@ export class DependencyGraphBuilder {
   }
 
   private addResourceDependencies({ address, block }: LoadedResource, graph: Graph<GraphNode, NodeKey>, moduleScopes: Set<string>): void {
-    const dependent = { key: blockKey(address.block()), declaration: spell(block), context: address };
+    const dependent = { key: blockKey(address), declaration: spell(block), context: address.unkeyed() };
     const repetition = this.instances.repetitionOf(dependent.key);
 
     this.addMetaDependencies(block, graph, dependent, moduleScopes);
@@ -216,49 +215,49 @@ export class DependencyGraphBuilder {
     return nodes;
   }
 
-  private setNodes(stmt: Statement, module: ModuleAddress, nodes: Map<NodeKey, GraphNode>, aliasOf: AliasOf): void {
+  private setNodes(stmt: Statement, module: Module, nodes: Map<NodeKey, GraphNode>, aliasOf: AliasOf): void {
     const declaration = spell(stmt);
-    const written = module.module();
+    const context = module.unkeyed();
 
     if (stmt.type === 'Output')
-      nodes.set(outputKey(written, stmt.name), {
+      nodes.set(outputKey(module, stmt.name), {
         kind: 'output',
         module,
         name: stmt.name,
         value: stmt.value,
         declared: declaredOf(stmt),
         ...(stmt.dependsOn && { dependsOn: stmt.dependsOn }),
-        context: module,
+        context,
         position: stmt.value.position,
         declaration,
       });
-    if (stmt.type === 'Variable' && !nodes.has(variableKey(written, stmt.name)))
-      nodes.set(variableKey(written, stmt.name), {
+    if (stmt.type === 'Variable' && !nodes.has(variableKey(module, stmt.name)))
+      nodes.set(variableKey(module, stmt.name), {
         kind: 'variable',
         module,
         name: stmt.name,
         value: stmt.attributes.default,
-        context: module,
+        context,
         position: stmt.attributes.default?.position ?? stmt.position,
         declaration,
       });
     if (stmt.type === 'Local')
-      nodes.set(localKey(written, stmt.name), {
+      nodes.set(localKey(module, stmt.name), {
         kind: 'local',
         module,
         name: stmt.name,
         value: stmt.value,
-        context: module,
+        context,
         position: stmt.value.position,
         declaration,
       });
     this.setBlockNodes(stmt, module, nodes, aliasOf);
   }
 
-  private setBlockNodes(stmt: Statement, module: ModuleAddress, nodes: Map<NodeKey, GraphNode>, aliasOf: AliasOf): void {
+  private setBlockNodes(stmt: Statement, module: Module, nodes: Map<NodeKey, GraphNode>, aliasOf: AliasOf): void {
     if (stmt.type === 'Module') this.setCallNodes(stmt, nodes, module);
     if (stmt.type === 'Data')
-      nodes.set(dataBlockKey(new DataAddress(module, stmt.dataSourceType, stmt.name).block()), { kind: 'data', module, block: stmt, ...aliasOf(module, stmt) });
+      nodes.set(dataBlockKey(new DataBlockAddress(module, stmt.dataSourceType, stmt.name)), { kind: 'data', module, block: stmt, ...aliasOf(module, stmt) });
     if (stmt.type === 'Provider') {
       const alias = stmt.alias?.value;
       const node = { kind: 'provider' as const, module, name: stmt.name, ...(alias !== undefined && { alias }), resources: this.providers.resourcesOf(stmt.name), block: stmt };
@@ -267,19 +266,19 @@ export class DependencyGraphBuilder {
   }
 
   // An input is read in the call and overrides the default.
-  private setCallNodes(stmt: ModuleBlock, nodes: Map<NodeKey, GraphNode>, context: ModuleAddress): void {
-    const module = context.child(stmt.name);
+  private setCallNodes(stmt: ModuleBlock, nodes: Map<NodeKey, GraphNode>, caller: Module): void {
+    const module = caller.child(stmt.name);
     const declaration = spell(stmt);
 
-    nodes.set(callKey(module.module()), { kind: 'module', module: context, block: stmt });
+    nodes.set(callKey(module), { kind: 'module', module: caller, block: stmt });
 
     for (const name of inputNames(stmt.attributes))
-      nodes.set(variableKey(module.module(), name), {
+      nodes.set(variableKey(module, name), {
         kind: 'variable',
         module,
         name,
         value: stmt.attributes[name],
-        context: new ModuleCall(module),
+        context: new ModuleCall(module.unkeyed()),
         position: stmt.attributes[name].position,
         declaration,
       });
