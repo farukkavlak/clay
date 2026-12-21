@@ -96,16 +96,16 @@ export class DesiredStateBuilder {
   /** The blocks that say it, and every block they read, through any others. A module's block is one for all its instances. */
   private createFirst(loadedResources: LoadedResource[], graph: Graph<GraphNode, NodeKey>): Set<ResourceBlock> {
     const found = new Set<string>();
-    const queue = new Queue(loadedResources.filter(({ block }) => block.lifecycle?.createBeforeDestroy === true).map(({ address }) => blockKey(address)));
+    const queue = new Queue(loadedResources.filter(({ block }) => block.lifecycle?.createBeforeDestroy === true).map(({ address }) => blockKey(address.block())));
 
     for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
       if (found.has(next)) continue;
 
       found.add(next);
-      for (const dependency of resourceDependencies(graph, next)) queue.push(blockKey(dependency));
+      for (const dependency of resourceDependencies(graph, next)) queue.push(blockKey(dependency.block()));
     }
 
-    return new Set(loadedResources.filter(({ address }) => found.has(blockKey(address))).map(({ block }) => block));
+    return new Set(loadedResources.filter(({ address }) => found.has(blockKey(address.block()))).map(({ block }) => block));
   }
 
   /**

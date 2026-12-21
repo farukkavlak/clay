@@ -1,4 +1,5 @@
 import { InstanceKey, ModuleAddress, ModuleStep, spellKey } from './ModuleAddress';
+import { BlockAddress } from './BlockAddress';
 import { AddressError, checkName, checkNames, invalid, readModules, readSegments, Refuse } from './readAddress';
 
 export class Address {
@@ -27,9 +28,9 @@ export class Address {
     return new Address(this.module, this.resourceType, this.name);
   }
 
-  /** The resource as the configuration writes it: no key on it or on any module it is in. */
-  withoutKeys(): Address {
-    return new Address(this.module.withoutKeys(), this.resourceType, this.name);
+  /** The block every instance of this one is made from. */
+  block(): BlockAddress {
+    return new BlockAddress(this.module.module(), this.resourceType, this.name);
   }
 
   /**

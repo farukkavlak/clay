@@ -27,11 +27,11 @@ export class InstanceKeys {
   }
 
   private resource(type: string, name: string, path: Step[], context: Context, position?: Position): void {
-    const block = new Address(moduleOf(context), type, name);
+    const resource = new Address(moduleOf(context), type, name);
     const key = instanceKeyIn(path);
-    if (key === undefined || this.instances.repetitionOf(blockKey(block)) !== repetitionOfKey(key)) return;
+    if (key === undefined || this.instances.repetitionOf(blockKey(resource.block())) !== repetitionOfKey(key)) return;
 
-    const at = resourceBlockIn(block);
+    const at = resourceBlockIn(resource);
     check(spellReference([{ name: type }, { name }]), key, this.instances.keysOf(at), (each) => this.instances.hasKey(at, each), position);
   }
 

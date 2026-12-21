@@ -37,7 +37,7 @@ export function undeclared(address: Address | string): Error {
 export function checkActionsMatch(actions: PlanAction[], graph: Graph<GraphNode, NodeKey>, instances: Instances): void {
   for (const action of actions) {
     const address = Address.of(action);
-    const block = blockKey(address);
+    const block = blockKey(address.block());
     const declared = graph.hasNode(block) && repetitionOfKey(action.key) === instances.repetitionOf(block);
 
     if (action.type !== 'DELETE' && !declared) throw undeclared(address);

@@ -129,7 +129,7 @@ export class WrittenTypes {
   private repeated(where: Context): DeclaredBlock<ResourceBlock | DataBlock | ModuleBlock> {
     if (where instanceof ModuleCall) return this.scopeManager.declaredCall(callKey(where.call.module()));
     if (where instanceof DataAddress) return this.scopeManager.declaredBlock(dataBlockKey(where));
-    if (where instanceof Address) return this.scopeManager.declaredBlock(blockKey(where));
+    if (where instanceof Address) return this.scopeManager.declaredBlock(blockKey(where.block()));
 
     throw new Error('each.value was read outside a block');
   }
@@ -166,7 +166,7 @@ export class WrittenTypes {
 
   /** The type of the attribute, of the whole instance where the reference names none, or of every instance where it names no instance. */
   private resourceType(reference: ResourceReference, where: Context, position: Position): Written {
-    const block = blockKey(new Address(moduleOf(where), reference.type, reference.name));
+    const block = blockKey(new Address(moduleOf(where), reference.type, reference.name).block());
     const { every, attribute, path } = readInstance(`${reference.type}.${reference.name}`, reference.path, this.instances.repetitionOf(block), position);
     const schema = this.schemas.resources.get(reference.type);
     if (attribute !== undefined && !Object.hasOwn(schema, attribute)) throw placed(noAttribute(reference.type, attribute, schema), position);
@@ -179,7 +179,7 @@ export class WrittenTypes {
     // The graph refuses `self` anywhere but in a provisioner, whose context is its resource.
     if (!(where instanceof Address)) throw placed(SELF_OUTSIDE, position);
 
-    const block = blockKey(where);
+    const block = blockKey(where.block());
     const { attribute, path } = readSelf(reference.path, position);
     const schema = this.schemas.resources.get(where.resourceType);
     if (attribute !== undefined && !Object.hasOwn(schema, attribute)) throw placed(noAttribute(where.resourceType, attribute, schema), position);

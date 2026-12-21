@@ -1,4 +1,4 @@
-import { Address, DataAddress, InstanceKey, Module, ModuleAddress } from '@clay/core';
+import { Address, BlockAddress, DataAddress, InstanceKey, Module, ModuleAddress } from '@clay/core';
 import { Position } from '@clay/parser';
 
 /** Module inputs are read in the caller, for one module instance, whose key is `count.index` or `each.key`. */
@@ -118,8 +118,8 @@ export function providerKey(name: string, alias: string | undefined): NodeKey {
 }
 
 /** Shared by every instance of the resource, in every instance of its module. */
-export function blockKey(address: Address): NodeKey {
-  return nodeKey(address.withoutKeys().toString());
+export function blockKey(block: BlockAddress): NodeKey {
+  return nodeKey(block.toString());
 }
 
 /** Apart from a resource's key, since a data source and a resource may share a type and a name. */

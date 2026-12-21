@@ -140,7 +140,7 @@ describe('DependencyGraphBuilder', () => {
 
     const graph = builder.buildExecutionGraph([resource('dep'), resource('peer', {}, ['m']), inner], [root, child]);
 
-    const read = (address: Address) => resourceDependencies(graph, blockKey(address)).map(String);
+    const read = (address: Address) => resourceDependencies(graph, blockKey(address.block())).map(String);
     expect(read(new Address(ModuleAddress.root.child('m'), 'resource', 'inner'))).toEqual(['module.m.resource.peer', 'resource.dep']);
     expect(read(new Address(ModuleAddress.root, 'resource', 'dep'))).toEqual([]);
   });

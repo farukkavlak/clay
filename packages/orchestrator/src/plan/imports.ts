@@ -43,7 +43,7 @@ function pathOf(block: ImportBlock, { resources, modules }: Loaded): ImportTo['p
   }
 
   const { resourceType, name } = block.to;
-  const resource = resources.find(({ address }) => blockKey(address) === blockKey(block.to));
+  const resource = resources.find(({ address }) => blockKey(address.block()) === blockKey(block.to.block()));
   if (!resource) throw refuseImport(block, `import to ${spelledTo(block)}, but ${declarer(module)} declares no resource "${resourceType}" "${name}"`);
 
   return [...path, resource.block];
@@ -94,7 +94,7 @@ export class Imports {
 
   /** The imports to a resource, in every instance of its module; read as the walk reaches it, since a for_each may read what is planned before it. */
   importsTo(resource: Address): ImportTo[] {
-    return this.imports.filter(({ block }) => blockKey(block.to) === blockKey(resource));
+    return this.imports.filter(({ block }) => blockKey(block.to.block()) === blockKey(resource.block()));
   }
 
   /**
@@ -185,13 +185,13 @@ export class Imports {
  */
 export function checkImportedFrom(actions: PlanAction[], imports: ImportBlock[]): void {
   const exact = new Set(imports.filter((block) => !block.forEach).map((block) => block.to.toString()));
-  const anyOf = new Set(imports.filter((block) => block.forEach).map((block) => blockKey(block.to)));
+  const anyOf = new Set(imports.filter((block) => block.forEach).map((block) => blockKey(block.to.block())));
 
   for (const { importedFrom, ...action } of actions) {
     if (importedFrom === undefined) continue;
 
     const address = Address.of(action);
-    if (!exact.has(address.toString()) && !anyOf.has(blockKey(address)))
+    if (!exact.has(address.toString()) && !anyOf.has(blockKey(address.block())))
       throw new Error(`The saved plan imports ${address.toString()} from "${importedFrom}", which the configuration does not. Plan again.`);
   }
 }

@@ -8,7 +8,7 @@ import { GraphNode } from '../../src/graph/nodes';
 import { blockKey, dataBlockKey, NodeKey, providerKey } from '../../src/keys';
 import { dataBlock, resourceBlock } from '../ast';
 
-const rec = (name: string) => blockKey(new Address(ModuleAddress.root, 'rec', name));
+const rec = (name: string) => blockKey(new Address(ModuleAddress.root, 'rec', name).block());
 
 /** Resource blocks `rec.<name>`, each edge from what is read to what reads it. */
 function config(names: string[], reads: [string, string][] = []): Graph<GraphNode, NodeKey> {
@@ -391,7 +391,7 @@ describe('applyGraph', () => {
 
     it('makes what stays wait only for the objects in the module instance it names', () => {
       const graph = new Graph<GraphNode, NodeKey>();
-      graph.addNode(blockKey(new Address(ModuleAddress.root.child('p'), 'rec', 'r')), {
+      graph.addNode(blockKey(new Address(ModuleAddress.root.child('p'), 'rec', 'r').block()), {
         kind: 'resource',
         module: ModuleAddress.root.child('p'),
         block: resourceBlock('rec', 'r'),

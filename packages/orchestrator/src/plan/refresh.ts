@@ -25,7 +25,7 @@ export class Refresh {
   begin(state: State): void {
     this.pending = new Map();
     for (const key of Object.keys(state.resources)) {
-      const block = blockKey(Address.parse(key));
+      const block = blockKey(Address.parse(key).block());
       const keys = this.pending.get(block);
       if (keys) keys.push(key);
       else this.pending.set(block, [key]);

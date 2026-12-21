@@ -66,11 +66,11 @@ export class ResourceResolver {
   /** Returns the attribute and the steps still to take into it, the whole instance where the reference names no attribute, or every instance where it names no instance. */
   resolve(reference: ResourceReference, context: Context, state: State, position?: Position): { value: Value; path: Step[] } {
     const schema = this.schemas.get(reference.type);
-    const block = new Address(moduleOf(context), reference.type, reference.name);
-    const { every, key, attribute, path } = readInstance(`${reference.type}.${reference.name}`, reference.path, this.instances.repetitionOf(blockKey(block)), position);
-    if (every) return { value: this.every(reference, block, every, schema, state, position), path };
+    const resource = new Address(moduleOf(context), reference.type, reference.name);
+    const { every, key, attribute, path } = readInstance(`${reference.type}.${reference.name}`, reference.path, this.instances.repetitionOf(blockKey(resource.block())), position);
+    if (every) return { value: this.every(reference, resource, every, schema, state, position), path };
 
-    const address = new Address(block.module, reference.type, reference.name, key);
+    const address = new Address(resource.module, reference.type, reference.name, key);
     const held = this.heldAt(address, reference.type, schema, state, position);
     const spelled = spellReference([{ name: reference.type }, { name: reference.name }, ...reference.path.slice(0, reference.path.length - path.length)]);
     if (!held) throw new UnresolvedReferenceError(notFound(spelled, address));

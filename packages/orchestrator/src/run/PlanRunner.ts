@@ -124,7 +124,7 @@ export class PlanRunner {
       read,
       byBlock: groupBy(
         actions.filter((action) => action.type !== 'DELETE'),
-        blockKey
+        (address) => blockKey(address.block())
       ),
       declared: config.mainProgram.flatMap((stmt) => (stmt.type === 'Output' ? [stmt.name] : [])),
       resolved: new Map(Object.entries(state.outputs ?? {})),

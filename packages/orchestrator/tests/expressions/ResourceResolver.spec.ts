@@ -19,7 +19,7 @@ const ref = (spelled: string) => parseReference(steps(...spelled.split('.'))) as
 
 const held = (id: string, tags: Record<string, unknown>) => ({ resourceType: 'item', name: 'a', attributes: { id, tags } });
 
-const itemNode = blockKey(new Address(ModuleAddress.root, 'item', 'a'));
+const itemNode = blockKey(new Address(ModuleAddress.root, 'item', 'a').block());
 const itemIn = resourceBlockIn(new Address(ModuleAddress.root, 'item', 'a'));
 
 describe('ResourceResolver', () => {

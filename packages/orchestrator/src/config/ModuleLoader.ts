@@ -192,7 +192,7 @@ export class ModuleLoader {
     for (const stmt of program) {
       if (stmt.type === 'Resource') {
         const context = new Address(address, stmt.resourceType, stmt.name);
-        this.scopeManager.declareBlock(blockKey(context), { block: stmt, context });
+        this.scopeManager.declareBlock(blockKey(context.block()), { block: stmt, context });
       }
       if (stmt.type === 'Data')
         this.scopeManager.declareBlock(dataBlockKey(new DataAddress(address, stmt.dataSourceType, stmt.name)), {

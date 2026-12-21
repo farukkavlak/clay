@@ -2,6 +2,7 @@ export { Address, isAddress, parseMovable } from './Address';
 export { inAddressOrder } from './addressOrder';
 export { isInstanceKey, isModulePath, ModuleAddress, spellKey } from './ModuleAddress';
 export { Module } from './Module';
+export { BlockAddress } from './BlockAddress';
 export { DataAddress } from './DataAddress';
 export type { InstanceKey, ModuleStep } from './ModuleAddress';
 export { covers, dependenciesCovering, dependencyOn, movedDependency } from './dependency';

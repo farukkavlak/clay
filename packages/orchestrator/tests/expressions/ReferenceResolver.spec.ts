@@ -447,7 +447,7 @@ describe('ReferenceResolver', () => {
   describe('in an instance of a module', () => {
     it('reads the instance of a resource in that instance of the module', () => {
       const instances = new Instances();
-      instances.declare(blockKey(new Address(ModuleAddress.root.child('app'), 'resource', 'dep')), 'count');
+      instances.declare(blockKey(new Address(ModuleAddress.root.child('app'), 'resource', 'dep').block()), 'count');
       const held: State = {
         version: STATE_VERSION,
         serial: 0,

@@ -33,8 +33,8 @@ export class ConfigLoader {
     this.checkDefaults(loadedModules);
 
     for (const { address, block } of loadedResources) {
-      if (block.count) this.instances.declare(blockKey(address), 'count');
-      if (block.forEach) this.instances.declare(blockKey(address), 'for_each');
+      if (block.count) this.instances.declare(blockKey(address.block()), 'count');
+      if (block.forEach) this.instances.declare(blockKey(address.block()), 'for_each');
     }
 
     this.declareData(loadedModules);

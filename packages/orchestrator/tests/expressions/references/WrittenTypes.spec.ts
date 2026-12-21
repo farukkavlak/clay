@@ -20,7 +20,7 @@ const schemas = schemasOf([['random_string', { id: { type: types.string, compute
 const declaring = (type: string, name: string, attributes = {}) => {
   const scopes = new ScopeManager(new Versions());
   const context = new Address(ModuleAddress.root, type, name);
-  scopes.declareBlock(blockKey(context), { block: resourceBlock(type, name, attributes), context });
+  scopes.declareBlock(blockKey(context.block()), { block: resourceBlock(type, name, attributes), context });
   return scopes;
 };
 
@@ -38,7 +38,7 @@ describe('the type a resource reference will have, read before any instance exis
 
   it('is the same object for one instance named by its index, with the steps after it left to take', () => {
     const instances = new Instances();
-    instances.declare(blockKey(new Address(ModuleAddress.root, 'random_string', 's')), 'count');
+    instances.declare(blockKey(new Address(ModuleAddress.root, 'random_string', 's').block()), 'count');
 
     expect(typeOf(instances, 0)).toEqual({ type: types.object({ id: types.string, length: types.number }), sensitive: [], from: [], path: [] });
     expect(typeOf(instances, 0, 'length', 'x')).toEqual({ type: types.number, sensitive: [], from: [], path: steps('x') });
@@ -49,7 +49,7 @@ describe('the type a resource reference will have, read before any instance exis
     ['for_each', types.map(types.object({ id: types.string, length: types.number }))],
   ] as const)('is every instance of that object, with %s, where the reference names no instance', (repetition, type) => {
     const instances = new Instances();
-    instances.declare(blockKey(new Address(ModuleAddress.root, 'random_string', 's')), repetition);
+    instances.declare(blockKey(new Address(ModuleAddress.root, 'random_string', 's').block()), repetition);
 
     expect(typeOf(instances)).toEqual({ type, sensitive: [], from: [], path: [] });
   });
@@ -80,7 +80,7 @@ describe('the marks a resource reference will have, read before any instance exi
 
   it.each(['count', 'for_each'] as const)('is the attribute the schema marks under every instance, with %s, where the reference names none', (repetition) => {
     const instances = new Instances();
-    instances.declare(blockKey(new Address(ModuleAddress.root, 'secret_string', 's')), repetition);
+    instances.declare(blockKey(new Address(ModuleAddress.root, 'secret_string', 's').block()), repetition);
 
     expect(marksOf(instances)).toEqual([[EVERY_ITEM, 'value']]);
   });
@@ -169,7 +169,7 @@ describe('the values whose marks a reference takes, read before any instance exi
 
   const sourcesOf = (repetition: 'count' | 'for_each' | undefined, ...path: (string | number)[]) => {
     const instances = new Instances();
-    if (repetition) instances.declare(blockKey(new Address(ModuleAddress.root, 'random_string', 's')), repetition);
+    if (repetition) instances.declare(blockKey(new Address(ModuleAddress.root, 'random_string', 's').block()), repetition);
 
     return new WrittenTypes(declaring('random_string', 's', { length: LENGTH }), schemas, instances, new ModuleInstances()).typeOf(
       parseReference(steps('random_string', 's', ...path)) as ResourceReference,

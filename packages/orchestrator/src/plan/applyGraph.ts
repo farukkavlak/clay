@@ -60,7 +60,7 @@ function goingOf(action: PlanAction, state: State): [string, Going] | undefined 
   if (action.type === 'DELETE' || !action.createBeforeDestroy) return [key, { action, reads: readsOf([current]) }];
 
   const left = state.deposed?.[key] ?? [];
-  return [deposedKey(key), { action: { type: 'DELETE', deposed: true, ...address.fields() }, reads: readsOf([...left, current]), madeBy: blockKey(address) }];
+  return [deposedKey(key), { action: { type: 'DELETE', deposed: true, ...address.fields() }, reads: readsOf([...left, current]), madeBy: blockKey(address.block()) }];
 }
 
 /** By its address, with ` (deposed)` for what replaces left behind, before this run or in it. */
@@ -96,7 +96,7 @@ function reaches(stepsFrom: (at: string) => string[], from: string, to: string):
 function goingByBlock(going: Map<string, Going>): Map<string, string[]> {
   const byBlock = new Map<string, string[]>();
   for (const [key, { action }] of going) {
-    const block = blockKey(Address.of(action));
+    const block = blockKey(Address.of(action).block());
     append(byBlock, block, key);
   }
 
@@ -108,7 +108,7 @@ function loopsAmong(going: Map<string, Going>, byBlock: Map<string, string[]>): 
   const blocks = new Graph<null>();
   for (const block of byBlock.keys()) blocks.addNode(block, null);
   for (const { action, reads } of going.values())
-    for (const read of reads.map((dependency) => blockKey(Address.parse(dependency)))) if (blocks.hasNode(read)) blocks.addEdge(blockKey(Address.of(action)), read);
+    for (const read of reads.map((dependency) => blockKey(Address.parse(dependency).block()))) if (blocks.hasNode(read)) blocks.addEdge(blockKey(Address.of(action).block()), read);
 
   const components = blocks.components();
   return (reader, read) => components.get(reader) === components.get(read);
@@ -128,12 +128,12 @@ function readsAmong(going: Map<string, Going>): Map<string, string[]> {
   const byBlock = goingByBlock(going);
   const loops = loopsAmong(going, byBlock);
   const next = new Map<string, string[]>();
-  const coveredBy = (dependency: Address) => (byBlock.get(blockKey(dependency)) ?? []).filter((read) => covers(dependency, Address.of(going.get(read)!.action)));
+  const coveredBy = (dependency: Address) => (byBlock.get(blockKey(dependency.block())) ?? []).filter((read) => covers(dependency, Address.of(going.get(read)!.action)));
 
   for (const [key, { action, reads }] of going)
     for (const dependency of reads) {
       const address = Address.parse(dependency);
-      if (loops(blockKey(Address.of(action)), blockKey(address))) readEach(next, key, coveredBy(address));
+      if (loops(blockKey(Address.of(action).block()), blockKey(address.block()))) readEach(next, key, coveredBy(address));
       else {
         if (!next.has(waitKey(dependency))) next.set(waitKey(dependency), coveredBy(address));
         append(next, key, waitKey(dependency));
@@ -176,9 +176,9 @@ function readersOfBlocks(actions: PlanAction[], state: State): Readers {
 
     const address = Address.of(action);
     for (const read of [...(action.dependencies ?? []), ...readsOf([objectAt(address, state)])]) {
-      const block = blockKey(Address.parse(read));
+      const block = blockKey(Address.parse(read).block());
       const byDependency = readers.get(block) ?? new Map<string, Set<string>>();
-      readers.set(block, byDependency.set(read, (byDependency.get(read) ?? new Set()).add(blockKey(address))));
+      readers.set(block, byDependency.set(read, (byDependency.get(read) ?? new Set()).add(blockKey(address.block()))));
     }
   }
 
@@ -188,13 +188,13 @@ function readersOfBlocks(actions: PlanAction[], state: State): Readers {
 /** The blocks of what stays and reads the object at `address`. */
 function readersOf(readers: Readers, address: Address): string[] {
   const found = new Set<string>();
-  for (const [dependency, blocks] of readers.get(blockKey(address)) ?? []) if (covers(Address.parse(dependency), address)) for (const block of blocks) found.add(block);
+  for (const [dependency, blocks] of readers.get(blockKey(address.block())) ?? []) if (covers(Address.parse(dependency), address)) for (const block of blocks) found.add(block);
 
   return [...found];
 }
 
 function blockOf(graph: Graph<ApplyNode>, action: PlanAction): ResourceBlock | undefined {
-  const key = blockKey(Address.of(action));
+  const key = blockKey(Address.of(action).block());
   const node = graph.hasNode(key) ? graph.getNode(key) : undefined;
 
   return node?.kind === 'resource' ? node.block : undefined;
@@ -203,7 +203,7 @@ function blockOf(graph: Graph<ApplyNode>, action: PlanAction): ResourceBlock | u
 function addDestroy(graph: Graph<ApplyNode>, key: string, { action, madeBy }: Going, providers: string[]): void {
   graph.addNode(destroyKey(key), { kind: 'destroy', action, block: blockOf(graph, action) });
   for (const provider of providers) graph.addEdge(provider, destroyKey(key));
-  if (isPlainReplace(action)) graph.addEdge(destroyKey(key), blockKey(Address.of(action)));
+  if (isPlainReplace(action)) graph.addEdge(destroyKey(key), blockKey(Address.of(action).block()));
   if (madeBy) graph.addEdge(madeBy, destroyKey(key));
 }
 
@@ -262,7 +262,8 @@ function readsAfter(config: Graph<GraphNode, NodeKey>, going: Map<string, Going>
   const dataBlocks = new Set(readAtApply.map((address) => dataBlockKey(DataAddress.parse(address))));
 
   const edges: Edges = new Map();
-  for (const data of dataBlocks) for (const block of resourceDependencies(config, data)) for (const key of byBlock.get(blockKey(block)) ?? []) append(edges, nodeOf(key), data);
+  for (const data of dataBlocks)
+    for (const block of resourceDependencies(config, data)) for (const key of byBlock.get(blockKey(block.block())) ?? []) append(edges, nodeOf(key), data);
 
   return edges;
 }
@@ -387,7 +388,7 @@ export function applyGraph(config: Graph<GraphNode, NodeKey>, actions: PlanActio
   const nodeOf = (key: string) => {
     if (isWait(key)) return key;
 
-    return byBlock(key) ? blockKey(Address.of(going.get(key)!.action)) : destroyKey(key);
+    return byBlock(key) ? blockKey(Address.of(going.get(key)!.action).block()) : destroyKey(key);
   };
 
   const providers = providersOf(config);

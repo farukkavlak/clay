@@ -36,6 +36,6 @@ describe('keys', () => {
   });
 
   it('keys a resource by its block as the configuration writes it, with no key of an instance or of a module', () => {
-    expect(blockKey(new Address(ModuleAddress.root.child('app', 0).child('db', 'x'), 'local_file', 'a', 2))).toBe('module.app.module.db.local_file.a');
+    expect(blockKey(new Address(ModuleAddress.root.child('app', 0).child('db', 'x'), 'local_file', 'a', 2).block())).toBe('module.app.module.db.local_file.a');
   });
 });

@@ -87,7 +87,8 @@ export class DependencyGraphBuilder {
     this.outputs = new Map(loadedModules.map((mod) => [scopeOf(mod.address), [...outputsOf(mod.program).keys()]]));
 
     const aliasOf = this.aliasesIn(loadedModules);
-    for (const { address, block } of loadedResources) graph.addNode(blockKey(address), { kind: 'resource', module: address.module, block, ...aliasOf(address.module, block) });
+    for (const { address, block } of loadedResources)
+      graph.addNode(blockKey(address.block()), { kind: 'resource', module: address.module, block, ...aliasOf(address.module, block) });
     for (const [key, node] of this.valueNodes(loadedModules, aliasOf)) graph.addNode(key, node);
 
     const moduleScopes = new Set(loadedModules.map((mod) => scopeOf(mod.address)));
@@ -174,9 +175,9 @@ export class DependencyGraphBuilder {
     if (!address.isRoot()) return;
 
     for (const block of program) {
-      if (block.type !== 'Import' || !graph.hasNode(blockKey(block.to))) continue;
+      if (block.type !== 'Import' || !graph.hasNode(blockKey(block.to.block()))) continue;
 
-      const dependent = { key: blockKey(block.to), declaration: spell(block), context: address };
+      const dependent = { key: blockKey(block.to.block()), declaration: spell(block), context: address };
       const each = block.forEach ? ('for_each' as const) : undefined;
       const read: [AttributeValue | undefined, Repetition | undefined][] = [
         [block.forEach, undefined],
@@ -188,7 +189,7 @@ export class DependencyGraphBuilder {
   }
 
   private addResourceDependencies({ address, block }: LoadedResource, graph: Graph<GraphNode, NodeKey>, moduleScopes: Set<string>): void {
-    const dependent = { key: blockKey(address), declaration: spell(block), context: address };
+    const dependent = { key: blockKey(address.block()), declaration: spell(block), context: address };
     const repetition = this.instances.repetitionOf(dependent.key);
 
     this.addMetaDependencies(block, graph, dependent, moduleScopes);

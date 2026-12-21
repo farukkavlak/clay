@@ -129,8 +129,6 @@ export class ReferenceScanner {
 
   /** The graph checks the steps later. */
   private addressesOf(reference: ResourceReference, context: Context): { key: NodeKey } {
-    const block = new Address(moduleOf(context), reference.type, reference.name);
-
-    return { key: blockKey(block) };
+    return { key: blockKey(new Address(moduleOf(context), reference.type, reference.name).block()) };
   }
 }

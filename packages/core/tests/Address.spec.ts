@@ -139,12 +139,12 @@ describe('Address', () => {
     });
   });
 
-  describe('withoutKeys', () => {
+  describe('block', () => {
     it.each([
       ['an instance in a module instance', new Address(ModuleAddress.root.child('app', 0).child('db', 'x'), 'local_file', 'a', 2), 'module.app.module.db.local_file.a'],
       ['a resource at the root with no key', new Address(ModuleAddress.root, 'local_file', 'a'), 'local_file.a'],
-    ])('drops every key of %s', (_, address, written) => {
-      expect(address.withoutKeys().toString()).toBe(written);
+    ])('gives the block of %s, with no key', (_, address, written) => {
+      expect(address.block().toString()).toBe(written);
     });
   });
 

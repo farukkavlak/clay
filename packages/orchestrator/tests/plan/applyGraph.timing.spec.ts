@@ -8,7 +8,7 @@ import { blockKey, NodeKey } from '../../src/keys';
 import { applyGraph } from '../../src/plan/applyGraph';
 import { resourceBlock } from '../ast';
 
-const rec = (name: string) => blockKey(new Address(ModuleAddress.root, 'rec', name));
+const rec = (name: string) => blockKey(new Address(ModuleAddress.root, 'rec', name).block());
 
 /** An object of block `name`, and the block it reads. */
 interface Read {
