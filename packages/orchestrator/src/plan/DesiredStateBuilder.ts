@@ -8,7 +8,7 @@ import { writtenAt } from '../values/conformValues';
 import { givenTo, outputAs } from '../values/declared';
 import { ignoredPaths } from './ignoredChanges';
 import { Instances } from '../instances/Instances';
-import { aliasIn, Context, contextIn, scopeOf } from '../keys';
+import { aliasIn, blockKey, Context, contextIn, scopeOf } from '../keys';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { Planned } from '../values/Planned';
 import { tryAt, withPlace } from '../place';
@@ -96,7 +96,7 @@ export class DesiredStateBuilder {
   /** The blocks that say it, and every block they read, through any others. A module's block is one for all its instances. */
   private createFirst(loadedResources: LoadedResource[], graph: Graph<GraphNode>): Set<ResourceBlock> {
     const found = new Set<string>();
-    const queue = new Queue(loadedResources.filter(({ block }) => block.lifecycle?.createBeforeDestroy === true).map(({ uniqueId }) => uniqueId));
+    const queue = new Queue(loadedResources.filter(({ block }) => block.lifecycle?.createBeforeDestroy === true).map(({ address }) => blockKey(address)));
 
     for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
       if (found.has(next)) continue;
@@ -105,7 +105,7 @@ export class DesiredStateBuilder {
       for (const dependency of resourceDependencies(graph, next)) queue.push(dependency);
     }
 
-    return new Set(loadedResources.filter(({ uniqueId }) => found.has(uniqueId)).map(({ block }) => block));
+    return new Set(loadedResources.filter(({ address }) => found.has(blockKey(address))).map(({ block }) => block));
   }
 
   /**

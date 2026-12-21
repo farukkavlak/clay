@@ -34,7 +34,6 @@ function noValue(variable: VariableBlock, address: ModuleAddress): ConfigError {
 }
 
 export interface LoadedResource {
-  uniqueId: string;
   address: Address;
   block: ResourceBlock;
 }
@@ -113,7 +112,7 @@ export class ModuleLoader {
     for (const stmt of program)
       if (stmt.type === 'Resource') {
         const resource = new Address(address, stmt.resourceType, stmt.name);
-        loaded.resources.push({ uniqueId: resource.toString(), address: resource, block: stmt });
+        loaded.resources.push({ address: resource, block: stmt });
       } else if (stmt.type === 'Module') this.loadChildModule(stmt, address, dirs, loaded);
   }
 

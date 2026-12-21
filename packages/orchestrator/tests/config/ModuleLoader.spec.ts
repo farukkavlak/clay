@@ -16,7 +16,7 @@ describe('ModuleLoader', () => {
 
     const { resources } = new ModuleLoader(files, new ScopeManager(new Versions())).loadModuleTree();
 
-    expect(resources.map((resource) => resource.uniqueId)).toEqual([
+    expect(resources.map((resource) => resource.address.toString())).toEqual([
       'null_resource.first',
       'module.a.null_resource.x',
       'module.a.module.b.null_resource.y',
@@ -35,7 +35,7 @@ describe('ModuleLoader', () => {
 
     const { resources } = new ModuleLoader(files, new ScopeManager(new Versions())).loadModuleTree();
 
-    expect(resources.map((resource) => resource.uniqueId)).toEqual(['null_resource.b', 'module.a.null_resource.y', 'module.a.null_resource.z']);
+    expect(resources.map((resource) => resource.address.toString())).toEqual(['null_resource.b', 'module.a.null_resource.y', 'module.a.null_resource.z']);
   });
 
   it('skips a hidden file and a file that is not .clay', () => {
@@ -47,7 +47,7 @@ describe('ModuleLoader', () => {
 
     const { resources } = new ModuleLoader(files, new ScopeManager(new Versions())).loadModuleTree();
 
-    expect(resources.map((resource) => resource.uniqueId)).toEqual(['null_resource.a']);
+    expect(resources.map((resource) => resource.address.toString())).toEqual(['null_resource.a']);
   });
 
   it.each([
@@ -167,8 +167,8 @@ describe('ModuleLoader', () => {
     const { resources } = new ModuleLoader(files, new ScopeManager(new Versions())).loadModuleTree();
 
     expect(resources).toHaveLength(count);
-    expect(resources[0].uniqueId).toBe('module.a.module.big.null_resource.r0');
-    expect(resources.at(-1)?.uniqueId).toBe(`module.a.module.big.null_resource.r${count - 1}`);
+    expect(resources[0].address.toString()).toBe('module.a.module.big.null_resource.r0');
+    expect(resources.at(-1)?.address.toString()).toBe(`module.a.module.big.null_resource.r${count - 1}`);
   }, 30_000);
 
   it('reads a module two blocks call once per load, so a file changed between them is loaded as it was first read', () => {
@@ -182,7 +182,7 @@ describe('ModuleLoader', () => {
     const first = loader.loadModuleTree();
     const second = loader.loadModuleTree();
 
-    expect(first.resources.map((resource) => resource.uniqueId)).toEqual(['module.a.null_resource.v1', 'module.b.null_resource.v1']);
-    expect(second.resources.map((resource) => resource.uniqueId)).toEqual(['module.a.null_resource.v2', 'module.b.null_resource.v2']);
+    expect(first.resources.map((resource) => resource.address.toString())).toEqual(['module.a.null_resource.v1', 'module.b.null_resource.v1']);
+    expect(second.resources.map((resource) => resource.address.toString())).toEqual(['module.a.null_resource.v2', 'module.b.null_resource.v2']);
   });
 });

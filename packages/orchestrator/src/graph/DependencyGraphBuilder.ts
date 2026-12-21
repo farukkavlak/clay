@@ -87,7 +87,7 @@ export class DependencyGraphBuilder {
     this.outputs = new Map(loadedModules.map((mod) => [scopeOf(mod.address), [...outputsOf(mod.program).keys()]]));
 
     const aliasOf = this.aliasesIn(loadedModules);
-    for (const { uniqueId, address, block } of loadedResources) graph.addNode(uniqueId, { kind: 'resource', module: address.module, block, ...aliasOf(address.module, block) });
+    for (const { address, block } of loadedResources) graph.addNode(blockKey(address), { kind: 'resource', module: address.module, block, ...aliasOf(address.module, block) });
     for (const [key, node] of this.valueNodes(loadedModules, aliasOf)) graph.addNode(key, node);
 
     const moduleScopes = new Set(loadedModules.map((mod) => scopeOf(mod.address)));

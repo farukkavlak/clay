@@ -1505,7 +1505,13 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [ ] Ordering an apply takes time that grows with the square of a block's instances where
       each instance of another block reads its own, as `rec.a[count.index]`: every dependency
       is held against every instance. 2000 replaces of each of two blocks take about 2.5 seconds
-- [ ] `LoadedResource.uniqueId` is `address.toString()` under a second name
+- [x] `LoadedResource.uniqueId` is `address.toString()` under a second name
+- [ ] A data source's key for all its module instances is built by hand as
+      `dataSourceKey(module.withoutKeys(), ...)` in seven places, while `blockKey` strips the
+      keys itself; one that forgets `withoutKeys` still works in the root module
+- [ ] A resource's key in one module instance has no builder in `keys.ts`, as `dataBlockIn`
+      is for a data source: it is spelled `withoutKey().toString()` or `toString()` by each
+      reader of the instance and version tables
 - [ ] The type of an object type is spelled out three times in the orchestrator, in
       `withLeftOut.ts`, `declared.ts` and `unify.ts`
 - [x] Comments that restate the code: the `// e.g., "my_file"` trailers in `ast.ts`, the

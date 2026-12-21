@@ -1,7 +1,7 @@
 import { AttributeValue, spell, Statement } from '@clay/parser';
 
 import { checkDefaults } from '../values/declared';
-import { dataSourceKey } from '../keys';
+import { blockKey, dataSourceKey } from '../keys';
 import { Instances } from '../instances/Instances';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { ProviderRegistry } from '../providers/ProviderRegistry';
@@ -31,9 +31,9 @@ export class ConfigLoader {
     const { resources: loadedResources, modules: loadedModules, root: mainProgram } = this.moduleLoader.loadModuleTree(values, part);
     this.checkDefaults(loadedModules);
 
-    for (const { uniqueId, block } of loadedResources) {
-      if (block.count) this.instances.declare(uniqueId, 'count');
-      if (block.forEach) this.instances.declare(uniqueId, 'for_each');
+    for (const { address, block } of loadedResources) {
+      if (block.count) this.instances.declare(blockKey(address), 'count');
+      if (block.forEach) this.instances.declare(blockKey(address), 'for_each');
     }
 
     this.declareData(loadedModules);

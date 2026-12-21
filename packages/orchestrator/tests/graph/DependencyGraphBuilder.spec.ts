@@ -18,7 +18,7 @@ function moduleAt(names: string[]): ModuleAddress {
 
 function resource(name: string, attributes: Record<string, AttributeValue> = {}, modulePath: string[] = []): LoadedResource {
   const address = new Address(moduleAt(modulePath), 'resource', name);
-  return { uniqueId: address.toString(), address, block: resourceBlock('resource', name, attributes) };
+  return { address, block: resourceBlock('resource', name, attributes) };
 }
 
 function module(modulePath: string[], program: Statement[]): LoadedModule {
@@ -92,7 +92,7 @@ describe('DependencyGraphBuilder', () => {
   // A resource's key is its address, so the keys must differ for a variable with a similar name.
   it('keeps a variable and a resource whose address reads like one apart', () => {
     const address = new Address(ModuleAddress.root, 'vars', 'x');
-    const named: LoadedResource = { uniqueId: address.toString(), address, block: resourceBlock('vars', 'x', {}) };
+    const named: LoadedResource = { address, block: resourceBlock('vars', 'x', {}) };
     const root = module([], [variableBlock('x', { default: str('1') })]);
 
     const graph = builder.buildExecutionGraph([named], [root]);

@@ -43,7 +43,7 @@ function pathOf(block: ImportBlock, { resources, modules }: Loaded): ImportTo['p
   }
 
   const { resourceType, name } = block.to;
-  const resource = resources.find(({ address }) => address.toString() === blockKey(block.to));
+  const resource = resources.find(({ address }) => blockKey(address) === blockKey(block.to));
   if (!resource) throw refuseImport(block, `import to ${spelledTo(block)}, but ${declarer(module)} declares no resource "${resourceType}" "${name}"`);
 
   return [...path, resource.block];
@@ -94,7 +94,7 @@ export class Imports {
 
   /** The imports to a resource, in every instance of its module; read as the walk reaches it, since a for_each may read what is planned before it. */
   importsTo(resource: Address): ImportTo[] {
-    return this.imports.filter(({ block }) => blockKey(block.to) === resource.toString());
+    return this.imports.filter(({ block }) => blockKey(block.to) === blockKey(resource));
   }
 
   /**
