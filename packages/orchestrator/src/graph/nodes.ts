@@ -1,8 +1,8 @@
-import { DataAddress, ModuleAddress } from '@clay/core';
+import { Address, DataAddress, ModuleAddress } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { AttributeValue, DataBlock, ModuleBlock, Position, ProviderBlock, ReferenceNode, ResourceBlock, spellProvider } from '@clay/parser';
 
-import { ModuleCall } from '../keys';
+import { ModuleCall, NodeKey } from '../keys';
 import { Queue } from '../Queue';
 import { Declared } from '../values/declared';
 
@@ -42,9 +42,13 @@ export type GraphNode =
 export type ResourceNode = Extract<GraphNode, { kind: 'resource' }>;
 export type DataNode = Extract<GraphNode, { kind: 'data' }>;
 
-/** `module.m.var.x`; a resource's key already is its address. */
-export function spellNode(key: string, node: GraphNode): string {
-  if (node.kind === 'resource') return key;
+export function blockAddress({ module, block }: ResourceNode): Address {
+  return new Address(module, block.resourceType, block.name);
+}
+
+/** `module.m.var.x`. */
+export function spellNode(node: GraphNode): string {
+  if (node.kind === 'resource') return blockAddress(node).toString();
   if (node.kind === 'module') return node.module.child(node.block.name).toString();
   if (node.kind === 'data') return new DataAddress(node.module, node.block.dataSourceType, node.block.name).toString();
   if (node.kind === 'provider') return spellProvider(node.name, node.alias);
@@ -53,9 +57,9 @@ export function spellNode(key: string, node: GraphNode): string {
 }
 
 /** The resource blocks `key` reads, looking through the variables, locals, outputs and data sources in between. */
-export function resourceDependencies(graph: Graph<GraphNode>, key: string): string[] {
-  const found = new Set<string>();
-  const seen = new Set<string>([key]);
+export function resourceDependencies(graph: Graph<GraphNode, NodeKey>, key: NodeKey): Address[] {
+  const found = new Map<NodeKey, ResourceNode>();
+  const seen = new Set([key]);
   const queue = new Queue([key]);
 
   for (let next = queue.shift(); next !== undefined; next = queue.shift())
@@ -63,9 +67,10 @@ export function resourceDependencies(graph: Graph<GraphNode>, key: string): stri
       if (seen.has(dependency)) continue;
       seen.add(dependency);
 
-      if (graph.getNode(dependency).kind === 'resource') found.add(dependency);
+      const node = graph.getNode(dependency);
+      if (node.kind === 'resource') found.set(dependency, node);
       else queue.push(dependency);
     }
 
-  return [...found].sort();
+  return [...found].sort(([one], [other]) => (one < other ? -1 : 1)).map(([, node]) => blockAddress(node));
 }

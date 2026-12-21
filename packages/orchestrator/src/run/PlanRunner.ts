@@ -8,7 +8,7 @@ import { asError } from './asError';
 import { GraphNode } from '../graph/nodes';
 import { objectAt } from '../held';
 import { Instances } from '../instances/Instances';
-import { blockKey } from '../keys';
+import { blockKey, NodeKey } from '../keys';
 import { withPlace } from '../place';
 import { ApplyNode, applyGraph, DestroyNode } from '../plan/applyGraph';
 import { copyResources, moveAsPlanned, movesIn, PlannedFrom } from '../plan/moves';
@@ -57,7 +57,7 @@ export class PlanRunner {
     private readonly instances: Instances
   ) {}
 
-  async *run(saved: Approved & PlannedFrom, config: LoadedConfig, graph: Graph<GraphNode>, state: State, pace: Pace): AsyncGenerator<RunEvent> {
+  async *run(saved: Approved & PlannedFrom, config: LoadedConfig, graph: Graph<GraphNode, NodeKey>, state: State, pace: Pace): AsyncGenerator<RunEvent> {
     const { actions } = saved;
     checkActedOnce(actions);
     checkActionsMatch(actions, graph, this.instances);

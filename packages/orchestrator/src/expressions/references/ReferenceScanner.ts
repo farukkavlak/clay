@@ -4,7 +4,7 @@ import { DataReference, ModuleOutputReference, ParsedReference, parseReference, 
 import { Repetition, repetitionOfKey } from '../../instances/Instances';
 import { instanceKeyIn } from './instance';
 import { ModuleInstances } from '../../instances/ModuleInstances';
-import { blockKey, callKey, Context, dataSourceKey, localKey, moduleOf, outputKey, scopeOf, variableKey } from '../../keys';
+import { blockKey, callKey, Context, dataSourceKey, localKey, moduleOf, NodeKey, outputKey, scopeOf, variableKey } from '../../keys';
 
 /** It also walks plain objects, which may have no position. */
 function positionOf(value: unknown): Position | undefined {
@@ -20,11 +20,11 @@ function positionOf(value: unknown): Position | undefined {
  * With no `name` it reads the whole module, and its `key` is the call, since the module may have no output.
  */
 export type Reference = (
-  | { kind: 'resource'; key: string; block: string; reference: ResourceReference }
-  | { kind: 'variable'; key: string; name: string }
-  | { kind: 'local'; key: string; name: string }
-  | { kind: 'data'; key: string; block: string; name: string; reference: DataReference }
-  | { kind: 'output'; key: string; call: ModuleAddress; instanceKey?: InstanceKey; scope: string; module: string; name?: string; reference: ModuleOutputReference }
+  | { kind: 'resource'; key: NodeKey; block: string; reference: ResourceReference }
+  | { kind: 'variable'; key: NodeKey; name: string }
+  | { kind: 'local'; key: NodeKey; name: string }
+  | { kind: 'data'; key: NodeKey; block: string; name: string; reference: DataReference }
+  | { kind: 'output'; key: NodeKey; call: ModuleAddress; instanceKey?: InstanceKey; scope: string; module: string; name?: string; reference: ModuleOutputReference }
   | { kind: 'count' }
   | { kind: 'each'; name: 'key' | 'value' }
   | { kind: 'self' }
@@ -131,7 +131,7 @@ export class ReferenceScanner {
   }
 
   /** The graph checks the steps later. */
-  private addressesOf(reference: ResourceReference, context: Context): { key: string; block: string } {
+  private addressesOf(reference: ResourceReference, context: Context): { key: NodeKey; block: string } {
     const block = new Address(moduleOf(context), reference.type, reference.name);
 
     return { key: blockKey(block), block: block.toString() };

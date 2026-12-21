@@ -7,7 +7,7 @@ import { converted } from '../values/conformValues';
 import { countFrom } from '../instances/count';
 import { declaredOf, givenTo } from '../values/declared';
 import { eachFrom } from '../instances/forEach';
-import { Context, ModuleCall, scopeOf } from '../keys';
+import { Context, ModuleCall, NodeKey, scopeOf } from '../keys';
 import { NotKnownYet } from '../instances/NotKnownYet';
 import { tryAt, withPlace } from '../place';
 import { hidingReason } from '../providers/providerResult';
@@ -36,7 +36,7 @@ export class WrittenCheck {
   ) {}
 
   /** Runs after names are checked, so each has a type in its schema. */
-  async check(loadedModules: LoadedModule[], graph: Graph<GraphNode>): Promise<void> {
+  async check(loadedModules: LoadedModule[], graph: Graph<GraphNode, NodeKey>): Promise<void> {
     await this.checkBlocks(graph);
 
     for (const { address, program } of loadedModules)
@@ -51,7 +51,7 @@ export class WrittenCheck {
    * Each after the locals and blocks it reads, so no check reads down a chain of them, which can be longer than the call stack.
    * The checks stop at the first that fails; providers are asked all at once, and an earlier refusal of theirs comes first.
    */
-  private async checkBlocks(graph: Graph<GraphNode>): Promise<void> {
+  private async checkBlocks(graph: Graph<GraphNode, NodeKey>): Promise<void> {
     const asked: Promise<unknown>[] = [];
 
     try {

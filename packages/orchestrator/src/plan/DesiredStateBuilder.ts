@@ -8,7 +8,7 @@ import { writtenAt } from '../values/conformValues';
 import { givenTo, outputAs } from '../values/declared';
 import { ignoredPaths } from './ignoredChanges';
 import { Instances } from '../instances/Instances';
-import { aliasIn, blockKey, Context, contextIn, scopeOf } from '../keys';
+import { aliasIn, blockKey, Context, contextIn, NodeKey, scopeOf } from '../keys';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { Planned } from '../values/Planned';
 import { tryAt, withPlace } from '../place';
@@ -63,8 +63,8 @@ function changes(current: Resource | undefined, { after, replace }: ResourcePlan
 }
 
 /** One for each block read, so a delete can run after every object of it. */
-function dependenciesOf(blocks: string[], reader: ModuleAddress): string[] {
-  return blocks.map((block) => dependencyOn(Address.parse(block), reader).toString());
+function dependenciesOf(blocks: Address[], reader: ModuleAddress): string[] {
+  return blocks.map((block) => dependencyOn(block, reader).toString());
 }
 
 /**
@@ -94,7 +94,7 @@ export class DesiredStateBuilder {
   ) {}
 
   /** The blocks that say it, and every block they read, through any others. A module's block is one for all its instances. */
-  private createFirst(loadedResources: LoadedResource[], graph: Graph<GraphNode>): Set<ResourceBlock> {
+  private createFirst(loadedResources: LoadedResource[], graph: Graph<GraphNode, NodeKey>): Set<ResourceBlock> {
     const found = new Set<string>();
     const queue = new Queue(loadedResources.filter(({ block }) => block.lifecycle?.createBeforeDestroy === true).map(({ address }) => blockKey(address)));
 
@@ -102,7 +102,7 @@ export class DesiredStateBuilder {
       if (found.has(next)) continue;
 
       found.add(next);
-      for (const dependency of resourceDependencies(graph, next)) queue.push(dependency);
+      for (const dependency of resourceDependencies(graph, next)) queue.push(blockKey(dependency));
     }
 
     return new Set(loadedResources.filter(({ address }) => found.has(blockKey(address))).map(({ block }) => block));
@@ -112,7 +112,15 @@ export class DesiredStateBuilder {
    * Applies count moves, and imports where `imports` is given, to `state`, a copy the plan never writes, records each in `moves` or
    * `imports`, and plans the actions against it. Where `refresh` is given, each object is read back as the walk reaches its block.
    */
-  async build(loadedResources: LoadedResource[], graph: Graph<GraphNode>, state: State, walk: Walk, moves: Moves, imports?: Imports, refresh?: Refresh): Promise<DesiredState> {
+  async build(
+    loadedResources: LoadedResource[],
+    graph: Graph<GraphNode, NodeKey>,
+    state: State,
+    walk: Walk,
+    moves: Moves,
+    imports?: Imports,
+    refresh?: Refresh
+  ): Promise<DesiredState> {
     this.planned.begin();
     this.moves = moves;
     this.imports = imports;
@@ -129,7 +137,7 @@ export class DesiredStateBuilder {
     return this.desiredFrom(graph, found);
   }
 
-  private async planNode(key: string, node: GraphNode, graph: Graph<GraphNode>, state: State): Promise<Found> {
+  private async planNode(key: NodeKey, node: GraphNode, graph: Graph<GraphNode, NodeKey>, state: State): Promise<Found> {
     switch (node.kind) {
       case 'module': {
         this.planCall(node, state);
@@ -165,7 +173,7 @@ export class DesiredStateBuilder {
   }
 
   /** In the graph's order, as a walk one node at a time would find them, so a plan lists the same however the provider answers. */
-  private desiredFrom(graph: Graph<GraphNode>, found: Map<string, Found>): DesiredState {
+  private desiredFrom(graph: Graph<GraphNode, NodeKey>, found: Map<string, Found>): DesiredState {
     const desired: DesiredState = { resources: [], outputs: {}, dataSources: {}, dataSensitive: {}, readAtApply: [] };
     // A map, so an output named `__proto__` is a key like any other.
     const rootOutputs = new Map<string, Output>();
@@ -195,7 +203,7 @@ export class DesiredStateBuilder {
     this.modules.expandCall(module, block, (value, parse, caller) => this.reads.readAt(this.walk, value, block, caller, state, parse));
   }
 
-  private async planResource(key: string, { module, block, alias }: ResourceNode, graph: Graph<GraphNode>, state: State): Promise<ConfiguredResource[]> {
+  private async planResource(key: NodeKey, { module, block, alias }: ResourceNode, graph: Graph<GraphNode, NodeKey>, state: State): Promise<ConfiguredResource[]> {
     const address = new Address(module, block.resourceType, block.name);
     const blocks = resourceDependencies(graph, key);
     // First, so an import goes where the object the state held is gone.

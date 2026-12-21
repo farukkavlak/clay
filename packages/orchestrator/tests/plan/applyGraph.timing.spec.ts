@@ -4,8 +4,11 @@ import { describe, expect, it } from 'vitest';
 
 import { growth, LINEAR } from '../../../../tests/growth';
 import { GraphNode } from '../../src/graph/nodes';
+import { blockKey, NodeKey } from '../../src/keys';
 import { applyGraph } from '../../src/plan/applyGraph';
 import { resourceBlock } from '../ast';
+
+const rec = (name: string) => blockKey(new Address(ModuleAddress.root, 'rec', name));
 
 /** An object of block `name`, and the block it reads. */
 interface Read {
@@ -16,10 +19,9 @@ interface Read {
 
 /** How long ordering a replace of every object takes. */
 function ordered(objects: Read[]): number {
-  const config = new Graph<GraphNode>();
-  for (const name of new Set(objects.map((object) => object.name)))
-    config.addNode(`rec.${name}`, { kind: 'resource', module: ModuleAddress.root, block: resourceBlock('rec', name) });
-  for (const { name, reads } of objects) if (reads !== undefined) config.addEdge(`rec.${reads}`, `rec.${name}`);
+  const config = new Graph<GraphNode, NodeKey>();
+  for (const name of new Set(objects.map((object) => object.name))) config.addNode(rec(name), { kind: 'resource', module: ModuleAddress.root, block: resourceBlock('rec', name) });
+  for (const { name, reads } of objects) if (reads !== undefined) config.addEdge(rec(reads), rec(name));
 
   const actions = objects.map(({ name, key, reads }) => ({ type: 'REPLACE' as const, resourceType: 'rec', name, key, dependencies: reads === undefined ? [] : [`rec.${reads}`] }));
   const resources = Object.fromEntries(
@@ -35,8 +37,8 @@ const numbered = (size: number, object: (index: number) => Read) => Array.from({
 
 /** How long ordering a replace of each of `size` instances of one block takes. */
 function replaced(size: number): number {
-  const config = new Graph<GraphNode>();
-  config.addNode('rec.a', { kind: 'resource', module: ModuleAddress.root, block: resourceBlock('rec', 'a') });
+  const config = new Graph<GraphNode, NodeKey>();
+  config.addNode(rec('a'), { kind: 'resource', module: ModuleAddress.root, block: resourceBlock('rec', 'a') });
   const addresses = Array.from({ length: size }, (_, index) => Address.parse(`rec.a[${index}]`));
   const actions = addresses.map((address) => ({ type: 'REPLACE' as const, ...address.fields() }));
   const resources = Object.fromEntries(addresses.map((address) => [address.toString(), { ...address.fields(), attributes: {}, dependencies: [] }]));

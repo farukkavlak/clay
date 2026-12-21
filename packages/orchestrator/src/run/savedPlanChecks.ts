@@ -5,7 +5,7 @@ import { Plan, PlanAction } from '@clay/planner';
 
 import { GraphNode } from '../graph/nodes';
 import { Instances, repetitionOfKey } from '../instances/Instances';
-import { blockKey, dataSourceKey } from '../keys';
+import { blockKey, dataSourceKey, NodeKey } from '../keys';
 import { withPlace } from '../place';
 
 export type Approved = Pick<Plan, 'actions' | 'imported' | 'outputs' | 'dataSources' | 'dataSensitive' | 'readAtApply'>;
@@ -34,7 +34,7 @@ export function undeclared(address: Address | string): Error {
 }
 
 /** A saved plan may hold an action with no block, which would be silently skipped, or a key unlike its block's, which would run another instance. */
-export function checkActionsMatch(actions: PlanAction[], graph: Graph<GraphNode>, instances: Instances): void {
+export function checkActionsMatch(actions: PlanAction[], graph: Graph<GraphNode, NodeKey>, instances: Instances): void {
   for (const action of actions) {
     const address = Address.of(action);
     const block = blockKey(address);
@@ -108,7 +108,7 @@ export function checkOutputsMatch(planned: PlannedOutputs, program: Statement[])
 }
 
 /** By block. A saved plan may name a data source with no block, whose value would be silently dropped. */
-export function dataNamed({ dataSources, readAtApply }: Approved, graph: Graph<GraphNode>): Map<string, Set<string>> {
+export function dataNamed({ dataSources, readAtApply }: Approved, graph: Graph<GraphNode, NodeKey>): Map<string, Set<string>> {
   const named = new Map<string, Set<string>>();
 
   for (const address of [...Object.keys(dataSources), ...readAtApply]) {

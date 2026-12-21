@@ -7,7 +7,7 @@ import { GraphNode, resourceDependencies, spellNode } from '../graph/nodes';
 import { ConfiguredResource } from './DesiredStateBuilder';
 import { append } from '../append';
 import { deposedAt, objectAt } from '../held';
-import { blockKey, dataSourceKey } from '../keys';
+import { blockKey, dataSourceKey, NodeKey } from '../keys';
 import { withPlace } from '../place';
 import { Queue } from '../Queue';
 
@@ -208,7 +208,7 @@ function addDestroy(graph: Graph<ApplyNode>, key: string, { action, madeBy }: Go
 }
 
 /** Each instance of the type's provider, since a move may have taken the object from the address it is destroyed at. */
-function providersOf(config: Graph<GraphNode>): (going: Going) => string[] {
+function providersOf(config: Graph<GraphNode, NodeKey>): (going: Going) => string[] {
   const byType = new Map<string, string[]>();
   for (const [key, node] of config.entries()) if (node.kind === 'provider') for (const type of node.resources) append(byType, type, key);
 
@@ -257,7 +257,7 @@ function addOpen(graph: Graph<ApplyNode>, edges: Edges): void {
 }
 
 /** Each data source read at apply waits for every object going away of a block it reads, so it sees what the apply leaves. */
-function readsAfter(config: Graph<GraphNode>, going: Map<string, Going>, nodeOf: (key: string) => string, readAtApply: readonly string[]): Edges {
+function readsAfter(config: Graph<GraphNode, NodeKey>, going: Map<string, Going>, nodeOf: (key: string) => string, readAtApply: readonly string[]): Edges {
   const byBlock = goingByBlock(going);
   const dataBlocks = new Set(
     readAtApply.map((address) => {
@@ -267,7 +267,7 @@ function readsAfter(config: Graph<GraphNode>, going: Map<string, Going>, nodeOf:
   );
 
   const edges: Edges = new Map();
-  for (const data of dataBlocks) for (const block of resourceDependencies(config, data)) for (const key of byBlock.get(block) ?? []) append(edges, nodeOf(key), data);
+  for (const data of dataBlocks) for (const block of resourceDependencies(config, data)) for (const key of byBlock.get(blockKey(block)) ?? []) append(edges, nodeOf(key), data);
 
   return edges;
 }
@@ -336,8 +336,8 @@ function addRemakeWaits(graph: Graph<ApplyNode>, ahead: Map<string, string[]>): 
   }
 }
 
-function spellApply(key: string, node: GraphNode | DestroyNode): string {
-  if (node.kind !== 'destroy') return spellNode(key, node);
+function spellApply(node: GraphNode | DestroyNode): string {
+  if (node.kind !== 'destroy') return spellNode(node);
 
   const address = Address.of(node.action).toString();
   return node.action.deposed ? `destroying the old ${address}` : `destroying ${address}`;
@@ -361,7 +361,7 @@ function refuseLoop(graph: Graph<ApplyNode>, going: Map<string, Going>): void {
 
   const steps = loop.slice(0, -1).flatMap((key) => {
     const node = graph.getNode(key);
-    return node.kind === 'wait' ? [] : [spellApply(key, node)];
+    return node.kind === 'wait' ? [] : [spellApply(node)];
   });
   const message = `No order applies this plan: ${steps[0]} waits for ${[...steps.slice(1), steps[0]].join(', which waits for ')}`;
   const createFirst = [...going].find(([key, { madeBy }]) => madeBy && loop.includes(destroyKey(key)));
@@ -378,7 +378,7 @@ function refuseLoop(graph: Graph<ApplyNode>, going: Map<string, Going>): void {
  * The old object of a replace that makes the new one first always waits for what stays and reads it. A loop there is refused before anything runs.
  * A data source `readAtApply` names reads after the objects going away of the blocks it reads, except where that would close a loop.
  */
-export function applyGraph(config: Graph<GraphNode>, actions: PlanAction[], state: State, readAtApply: readonly string[]): Graph<ApplyNode> {
+export function applyGraph(config: Graph<GraphNode, NodeKey>, actions: PlanAction[], state: State, readAtApply: readonly string[]): Graph<ApplyNode> {
   const graph = new Graph<ApplyNode>();
   for (const [key, node] of config.entries()) graph.addNode(key, node);
   for (const [key] of config.entries()) for (const dependent of config.dependentsOf(key)) graph.addEdge(key, dependent);
@@ -407,7 +407,7 @@ export function applyGraph(config: Graph<GraphNode>, actions: PlanAction[], stat
 }
 
 /** Run at plan too, so a loop is refused before the plan is approved, at the block to change. */
-export function checkApplyOrder(config: Graph<GraphNode>, actions: PlanAction[], state: State, desired: ConfiguredResource[], readAtApply: readonly string[]): void {
+export function checkApplyOrder(config: Graph<GraphNode, NodeKey>, actions: PlanAction[], state: State, desired: ConfiguredResource[], readAtApply: readonly string[]): void {
   try {
     applyGraph(config, actions, state, readAtApply);
   } catch (error) {

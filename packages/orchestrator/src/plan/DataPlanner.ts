@@ -5,7 +5,7 @@ import { DataBlock, spell } from '@clay/parser';
 import { DataNode, GraphNode, resourceDependencies } from '../graph/nodes';
 import { Instances } from '../instances/Instances';
 import { ModuleInstances } from '../instances/ModuleInstances';
-import { dataBlockIn, dataInstancesOf } from '../keys';
+import { dataBlockIn, dataInstancesOf, NodeKey } from '../keys';
 import { tryAt } from '../place';
 import { inOrder } from '../providers/Limit';
 import { Planned } from '../values/Planned';
@@ -20,8 +20,8 @@ export interface DataRead {
 }
 
 /** Each object the state holds that the configuration no longer makes, and each deposed one, is destroyed by the apply. */
-function destroysAny(blocks: string[], module: ModuleAddress, made: ReadonlySet<string>, state: State): boolean {
-  const dependencies = blocks.map((block) => dependencyOn(Address.parse(block), module));
+function destroysAny(blocks: Address[], module: ModuleAddress, made: ReadonlySet<string>, state: State): boolean {
+  const dependencies = blocks.map((block) => dependencyOn(block, module));
   const left = [...Object.keys(state.resources).filter((key) => !made.has(key)), ...Object.keys(state.deposed ?? {})];
 
   return left.some((key) => dependencies.some((dependency) => covers(dependency, Address.parse(key))));
@@ -38,14 +38,14 @@ export class DataPlanner {
   ) {}
 
   /** Each module instance reads its own, and waits for the apply on its own. A check reads none. */
-  async plan(key: string, node: DataNode, graph: Graph<GraphNode>, state: State, walk: Walk): Promise<DataRead[]> {
+  async plan(key: NodeKey, node: DataNode, graph: Graph<GraphNode, NodeKey>, state: State, walk: Walk): Promise<DataRead[]> {
     const blocks = resourceDependencies(graph, key);
     const reads = await inOrder(this.modules.of(node.module).map((instance) => this.readIn(node, blocks, instance, state, walk)));
 
     return reads.flat();
   }
 
-  private async readIn(node: DataNode, blocks: string[], instance: ModuleAddress, state: State, walk: Walk): Promise<DataRead[]> {
+  private async readIn(node: DataNode, blocks: Address[], instance: ModuleAddress, state: State, walk: Walk): Promise<DataRead[]> {
     const waits = walk === 'check' || this.waitsForApply(blocks, instance, state);
 
     return inOrder(this.dataInstances(node.block, instance, state, walk).map((at) => this.readData(node, at, state, waits)));
@@ -73,7 +73,7 @@ export class DataPlanner {
    * Read now, it would see the world before the apply changes or destroys a resource it reads, even through a variable, a local or an output.
    * A value not known yet comes only from such a change, so its inputs are known whenever it is read now.
    */
-  private waitsForApply(blocks: string[], module: ModuleAddress, state: State): boolean {
+  private waitsForApply(blocks: Address[], module: ModuleAddress, state: State): boolean {
     const made = this.instancesOf(blocks, module);
 
     return made.some((instance) => this.planned.get(instance)?.changes === true) || destroysAny(blocks, module, new Set(made), state);
@@ -89,9 +89,8 @@ export class DataPlanner {
   }
 
   /** Only instances in the reader's own module instance: `module.a[0]` reads from `module.a[0]`, never `module.a[1]`. */
-  private instancesOf(blocks: string[], reader: ModuleAddress): string[] {
-    return blocks.flatMap((block) => {
-      const read = Address.parse(block);
+  private instancesOf(blocks: Address[], reader: ModuleAddress): string[] {
+    return blocks.flatMap((read) => {
       const dependency = dependencyOn(read, reader);
 
       return this.modules

@@ -26,6 +26,7 @@ import { RunEvent } from './run/RunEvent';
 import { checkParallelism, DEFAULT_PARALLELISM } from './run/parallelism';
 import { inOrder, Limit } from './providers/Limit';
 import { plainOf } from './values/Value';
+import { NodeKey } from './keys';
 
 export interface PlanOptions {
   /** Whether each resource is read from its provider first. */
@@ -229,7 +230,7 @@ export class Orchestrator {
     walk: Walk,
     { moves, imports, refresh }: Steps,
     { values, part }: Source
-  ): Promise<DesiredState & { graph: Graph<GraphNode>; root: Statement[] }> {
+  ): Promise<DesiredState & { graph: Graph<GraphNode, NodeKey>; root: Statement[] }> {
     const { mainProgram, loadedResources, loadedModules } = await loader.load(values, part);
 
     const graph = graphBuilder.buildExecutionGraph(loadedResources, loadedModules);

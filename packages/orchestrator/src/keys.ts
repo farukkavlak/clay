@@ -51,44 +51,50 @@ export function contextIn(context: ModuleAddress | ModuleCall, instance: ModuleA
   return context instanceof ModuleCall ? new ModuleCall(instance) : instance.upTo(context.depth);
 }
 
+/** A graph node's key, which only the builders below make, so a key of another kind is refused where a node key is wanted. */
+declare const node: unique symbol;
+export type NodeKey = string & { readonly [node]: true };
+
+const nodeKey = (key: string): NodeKey => key as NodeKey;
+
 /**
  * Dependency graph keys. They are built here and never parsed.
  * The graph holds one node per block, not per module instance; a plan walks each node once per instance, pairing the key with the instance's scope.
  * A resource's key is its block address, `type.name`, so other kinds use a `:`, which no name can contain.
  */
-export function variableKey(module: ModuleAddress, name: string): string {
-  return module.qualify(`vars:${name}`);
+export function variableKey(module: ModuleAddress, name: string): NodeKey {
+  return nodeKey(module.qualify(`vars:${name}`));
 }
 
-export function localKey(module: ModuleAddress, name: string): string {
-  return module.qualify(`locals:${name}`);
+export function localKey(module: ModuleAddress, name: string): NodeKey {
+  return nodeKey(module.qualify(`locals:${name}`));
 }
 
-export function outputKey(module: ModuleAddress, name: string): string {
-  return module.qualify(`outputs:${name}`);
+export function outputKey(module: ModuleAddress, name: string): NodeKey {
+  return nodeKey(module.qualify(`outputs:${name}`));
 }
 
 /** Runs before anything inside the module. */
-export function callKey(module: ModuleAddress): string {
-  return module.caller.qualify(`module:${module.name}`);
+export function callKey(module: ModuleAddress): NodeKey {
+  return nodeKey(module.caller.qualify(`module:${module.name}`));
 }
 
 /** Left out for the default instance, as state and the plan leave it out. */
 export const aliasIn = (alias: string | undefined): { alias?: string } => (alias === undefined ? {} : { alias });
 
 /** No address has a `:`, so this is apart from every block; only the root module has providers. */
-export function providerKey(name: string, alias: string | undefined): string {
-  return alias === undefined ? `provider:${name}` : `provider:${name}.${alias}`;
+export function providerKey(name: string, alias: string | undefined): NodeKey {
+  return nodeKey(alias === undefined ? `provider:${name}` : `provider:${name}.${alias}`);
 }
 
 /** Shared by every instance of the resource, in every instance of its module. */
-export function blockKey(address: Address): string {
-  return address.withoutKeys().toString();
+export function blockKey(address: Address): NodeKey {
+  return nodeKey(address.withoutKeys().toString());
 }
 
 /** Apart from a resource's key, since a data source and a resource may share a type and a name. */
-export function dataSourceKey(module: ModuleAddress, type: string, name: string): string {
-  return module.qualify(`data:${type}.${name}`);
+export function dataSourceKey(module: ModuleAddress, type: string, name: string): NodeKey {
+  return nodeKey(module.qualify(`data:${type}.${name}`));
 }
 
 /** A data source's block in its module instance, where its count or for_each is read; shared by every instance it makes there. */

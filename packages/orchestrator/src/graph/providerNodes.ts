@@ -6,7 +6,7 @@ import { ProviderRegistry } from '../providers/ProviderRegistry';
 import type { GraphNode } from './nodes';
 import { append } from '../append';
 import { FROM_PACKAGE } from '../fromPackage';
-import { providerKey } from '../keys';
+import { NodeKey, providerKey } from '../keys';
 
 /** For `passing`: the blocks are ordered by what they read, as if their provider were not there. */
 export const isProvider =
@@ -28,14 +28,14 @@ function objectsHeld(state: State): Held[] {
   ];
 }
 
-type Add = (name: string, alias: string | undefined, dependent?: string) => void;
+type Add = (name: string, alias: string | undefined, dependent?: NodeKey) => void;
 
 /** The blocks of each resource type, after the provider each names. */
-function addForBlocks(graph: Graph<GraphNode>, registry: ProviderRegistry, add: Add): Map<string, string[]> {
-  const blocksOf = new Map<string, string[]>();
+function addForBlocks(graph: Graph<GraphNode, NodeKey>, registry: ProviderRegistry, add: Add): Map<string, NodeKey[]> {
+  const blocksOf = new Map<string, NodeKey[]>();
   for (const [key, node] of graph.entries()) {
     if (node.kind === 'resource') {
-      const type = Address.parse(key).resourceType;
+      const type = node.block.resourceType;
       add(registry.get(type).name, node.alias, key);
       append(blocksOf, type, key);
     }
@@ -50,7 +50,7 @@ function addForBlocks(graph: Graph<GraphNode>, registry: ProviderRegistry, add: 
  * configures it first. An object in state may be refreshed or destroyed with no block left, by the instance that made it, so every block of
  * its type waits for that one too: a move may take it to any of them. A provider nothing needs and no block sets is never configured.
  */
-export function addProviders(graph: Graph<GraphNode>, registry: ProviderRegistry, state: State): void {
+export function addProviders(graph: Graph<GraphNode, NodeKey>, registry: ProviderRegistry, state: State): void {
   // Loading holds every alias a block names to a provider block, so only an object in state can name a missing one.
   const add: Add = (name, alias, dependent) => {
     const key = providerKey(name, alias);

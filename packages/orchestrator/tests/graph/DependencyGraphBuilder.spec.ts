@@ -7,7 +7,7 @@ import { DependencyGraphBuilder } from '../../src/graph/DependencyGraphBuilder';
 import { resourceDependencies } from '../../src/graph/nodes';
 import { LoadedModule, LoadedResource } from '../../src/config/ModuleLoader';
 import { Instances } from '../../src/instances/Instances';
-import { ModuleCall } from '../../src/keys';
+import { blockKey, callKey, ModuleCall, variableKey } from '../../src/keys';
 import { ModuleInstances } from '../../src/instances/ModuleInstances';
 import { ReferenceScanner } from '../../src/expressions/references/ReferenceScanner';
 import { moduleBlock, ref, resourceBlock, steps, str, variableBlock } from '../ast';
@@ -115,7 +115,7 @@ describe('DependencyGraphBuilder', () => {
     const graph = builder.buildExecutionGraph([resource('a'), resource('b', {}, ['m']), resource('c', {}, ['m', 'n'])], [root, child, grandchild]);
 
     expect(graph.topologicalSort()).toEqual([['resource.a', 'module:m'], ['module.m.resource.b', 'module.m.module:n', 'module.m.vars:v'], ['module.m.module.n.resource.c']]);
-    expect(graph.getNode('module.m.module:n')).toMatchObject({ kind: 'module', module: ModuleAddress.root.child('m'), block: { name: 'n' } });
+    expect(graph.getNode(callKey(ModuleAddress.root.child('m').child('n')))).toMatchObject({ kind: 'module', module: ModuleAddress.root.child('m'), block: { name: 'n' } });
   });
 
   it('reads a module input where the module is called and hands it to the resource inside', () => {
@@ -126,7 +126,7 @@ describe('DependencyGraphBuilder', () => {
     const graph = builder.buildExecutionGraph([resource('dep'), inner], [root, child]);
 
     expect(graph.topologicalSort()).toEqual([['resource.dep', 'module:m'], ['module.m.vars:text'], ['module.m.resource.inner']]);
-    expect(graph.getNode('module.m.vars:text')).toMatchObject({ kind: 'variable', context: new ModuleCall(ModuleAddress.root.child('m')) });
+    expect(graph.getNode(variableKey(ModuleAddress.root.child('m'), 'text'))).toMatchObject({ kind: 'variable', context: new ModuleCall(ModuleAddress.root.child('m')) });
   });
 
   it('lists the resources a resource reads from, looking through a module input', () => {
@@ -136,8 +136,9 @@ describe('DependencyGraphBuilder', () => {
 
     const graph = builder.buildExecutionGraph([resource('dep'), resource('peer', {}, ['m']), inner], [root, child]);
 
-    expect(resourceDependencies(graph, 'module.m.resource.inner')).toEqual(['module.m.resource.peer', 'resource.dep']);
-    expect(resourceDependencies(graph, 'resource.dep')).toEqual([]);
+    const read = (address: Address) => resourceDependencies(graph, blockKey(address)).map(String);
+    expect(read(new Address(ModuleAddress.root.child('m'), 'resource', 'inner'))).toEqual(['module.m.resource.peer', 'resource.dep']);
+    expect(read(new Address(ModuleAddress.root, 'resource', 'dep'))).toEqual([]);
   });
 
   it('lets the input passed to a module win over the default declared inside it', () => {
@@ -148,7 +149,7 @@ describe('DependencyGraphBuilder', () => {
 
     const graph = builder.buildExecutionGraph([], [child, root]);
 
-    expect(graph.getNode('module.m.vars:text')).toMatchObject({ value: passed });
+    expect(graph.getNode(variableKey(ModuleAddress.root.child('m'), 'text'))).toMatchObject({ value: passed });
   });
 
   it('names the module and the output when the output does not exist', () => {

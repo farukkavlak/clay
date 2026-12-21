@@ -2,14 +2,14 @@ import { didYouMean } from '@clay/core';
 import { Graph } from '@clay/graph';
 
 import { Reference } from '../expressions/references/ReferenceScanner';
-import { callKey } from '../keys';
+import { callKey, NodeKey } from '../keys';
 import { GraphNode } from './nodes';
 
 export type Named = Exclude<Reference, { kind: 'count' | 'each' | 'self' }>;
 
 /** The key of the node a reference names, and the part of it the reference spells after its scope. */
 interface Sought {
-  key: string;
+  key: NodeKey;
   name: string;
 }
 
@@ -31,7 +31,7 @@ function nameOf(node: GraphNode): string {
 }
 
 /** The names of the nodes whose key is its scope followed by their own name; a key spells its kind, so they are of its kind and scope. */
-function* namesBeside({ key, name }: Sought, graph: Graph<GraphNode>): Generator<string> {
+function* namesBeside({ key, name }: Sought, graph: Graph<GraphNode, NodeKey>): Generator<string> {
   const scope = key.slice(0, key.length - name.length);
   for (const [other, node] of graph.entries()) {
     const named = nameOf(node);
@@ -39,7 +39,7 @@ function* namesBeside({ key, name }: Sought, graph: Graph<GraphNode>): Generator
   }
 }
 
-function suggested(reference: Named, moduleScopes: Set<string>, graph: Graph<GraphNode>): string {
+function suggested(reference: Named, moduleScopes: Set<string>, graph: Graph<GraphNode, NodeKey>): string {
   const wanted = sought(reference, moduleScopes);
 
   return didYouMean(wanted.name, namesBeside(wanted, graph), (name) => (reference.kind === 'data' ? `data.${name}` : name));
@@ -56,6 +56,6 @@ function described(reference: Named, moduleScopes: Set<string>): string {
 }
 
 /** What is missing, and the declared name of its kind it may mean. */
-export function describeMissing(reference: Named, moduleScopes: Set<string>, graph: Graph<GraphNode>): string {
+export function describeMissing(reference: Named, moduleScopes: Set<string>, graph: Graph<GraphNode, NodeKey>): string {
   return described(reference, moduleScopes) + suggested(reference, moduleScopes, graph);
 }
