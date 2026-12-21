@@ -312,6 +312,15 @@ describe('an import block', () => {
       ]);
     });
 
+    it('reads each.value of each import block from its own for_each, where two are in one file', async () => {
+      const config = files(['x', 'y']) + each('{ x = "x" }') + each('{ y = "y" }');
+
+      expect(await planned(config)).toEqual([
+        ['NO_OP', 'local_file.c["x"]', path.join(dir, 'x.txt')],
+        ['NO_OP', 'local_file.c["y"]', path.join(dir, 'y.txt')],
+      ]);
+    });
+
     it('reads a list of strings as a resource reads one: each string is the key and the value', async () => {
       expect(await planned(files(['x']) + each('["x"]'))).toEqual([['NO_OP', 'local_file.c["x"]', path.join(dir, 'x.txt')]]);
     });

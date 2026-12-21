@@ -111,7 +111,7 @@ export class ReferenceScanner {
     const call = caller.child(reference.module);
     const block = call.withoutKeys();
     const first = instanceKeyIn(reference.path);
-    const repetition = this.modules.repetitionOf(block);
+    const repetition = this.modules.repetitionOf(call);
     const instanceKey = repetition === repetitionOfKey(first) ? first : undefined;
     const step = reference.path.at(instanceKey !== undefined || keyedByValue(reference.path, repetition) ? 1 : 0);
     const named = step && stepKey(step);

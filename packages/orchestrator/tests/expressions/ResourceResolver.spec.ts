@@ -9,6 +9,7 @@ import { Versions } from '../../src/values/Versions';
 import { ResourceResolver } from '../../src/expressions/ResourceResolver';
 import { UnresolvedReferenceError } from '../../src/expressions/UnresolvedReferenceError';
 import { valueOf } from '../../src/values/Value';
+import { blockKey, resourceBlockIn } from '../../src/keys';
 import { steps } from '../ast';
 import { tableOf } from '../schemas';
 
@@ -17,6 +18,9 @@ const versions = new Versions();
 const ref = (spelled: string) => parseReference(steps(...spelled.split('.'))) as ResourceReference;
 
 const held = (id: string, tags: Record<string, unknown>) => ({ resourceType: 'item', name: 'a', attributes: { id, tags } });
+
+const itemNode = blockKey(new Address(ModuleAddress.root, 'item', 'a'));
+const itemIn = resourceBlockIn(new Address(ModuleAddress.root, 'item', 'a'));
 
 describe('ResourceResolver', () => {
   const resolver = new ResourceResolver(new Instances(), new Planned(versions), tableOf([['resource', {}]]), versions);
@@ -170,8 +174,8 @@ describe('ResourceResolver', () => {
 
     const counted = (count: number) => {
       const instances = new Instances();
-      instances.declare('item.a', 'count');
-      instances.setCount('item.a', count);
+      instances.declare(itemNode, 'count');
+      instances.setCount(itemIn, count);
       return instances;
     };
 
@@ -188,8 +192,8 @@ describe('ResourceResolver', () => {
 
     it('reads a map by key under for_each', () => {
       const instances = new Instances();
-      instances.declare('item.a', 'for_each');
-      instances.setEach('item.a', new Map([['x', valueOf(types.string, 'x')]]));
+      instances.declare(itemNode, 'for_each');
+      instances.setEach(itemIn, new Map([['x', valueOf(types.string, 'x')]]));
 
       expect(read(instances).value).toEqual(valueOf(types.map(item), { x: { id: 'ex', tags: {} } }));
     });
@@ -200,8 +204,8 @@ describe('ResourceResolver', () => {
         resources: { ...state.resources, 'item.a[1]': { ...held('one', { n: true }), sensitive: [['tags', 'n']] }, 'item.a["x"]': { ...held('ex', {}), sensitive: [['id']] } },
       };
       const each = new Instances();
-      each.declare('item.a', 'for_each');
-      each.setEach('item.a', new Map([['x', valueOf(types.string, 'x')]]));
+      each.declare(itemNode, 'for_each');
+      each.setEach(itemIn, new Map([['x', valueOf(types.string, 'x')]]));
       const all = (instances: Instances) => new ResourceResolver(instances, new Planned(versions), schemas, versions).resolve(ref('item.a'), context, marked).value.marks?.paths();
 
       expect(all(counted(2))).toEqual([[1, 'tags', 'n']]);
@@ -234,7 +238,7 @@ describe('ResourceResolver', () => {
         const resolver = reading(instances);
         resolver.resolve(ref('item.a'), context, state);
 
-        instances.setCount('item.a', 1);
+        instances.setCount(itemIn, 1);
 
         expect(resolver.resolve(ref('item.a'), context, state).value.data).toEqual([{ id: 'zero', tags: { n: 'text' } }]);
       });
@@ -255,7 +259,7 @@ describe('ResourceResolver', () => {
         resolver.resolve(ref('item.a'), context, changing);
 
         changing.resources['item.a[0]'] = held('applied', {});
-        writes.changed('item.a');
+        writes.changed(itemIn);
 
         expect(resolver.resolve(ref('item.a'), context, changing).value.data).toEqual([{ id: 'applied', tags: {} }]);
       });
@@ -280,7 +284,7 @@ describe('ResourceResolver', () => {
       ['its count is not read yet', new Instances()],
       ['one instance is in neither the plan nor state', counted(3)],
     ])('is not known yet where %s, and keeps its type', (_, instances) => {
-      instances.declare('item.a', 'count');
+      instances.declare(itemNode, 'count');
 
       expect(() => read(instances)).toThrow(expect.objectContaining({ constructor: UnresolvedReferenceError, type: types.list(item) }));
     });

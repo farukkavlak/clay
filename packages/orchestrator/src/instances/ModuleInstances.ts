@@ -4,6 +4,7 @@ import { AttributeValue, ModuleBlock } from '@clay/parser';
 import { countFrom, indexesOf } from './count';
 import { eachFrom } from './forEach';
 import { KeyedBlocks, Repetition } from './Instances';
+import { callIn, callKey } from '../keys';
 import { Value } from '../values/Value';
 
 /** Undefined where only an apply knows the value. */
@@ -19,15 +20,15 @@ function indexesOrLater(count: number | undefined): InstanceKey[] | typeof LATER
 /** Each module has one instance per instance of its caller, or one per key its call gives there. */
 export class ModuleInstances {
   private readonly instances = new Map<string, ModuleAddress[]>();
-  /** Keyed by the call in one caller instance, as `module.a[1].module.b`. */
+  /** Repetition by the call's node, keys and values by the call in one caller instance. */
   private readonly calls = new KeyedBlocks();
 
   declare(module: ModuleAddress, repetition: Repetition): void {
-    this.calls.declare(module.toString(), repetition);
+    this.calls.declare(callKey(module), repetition);
   }
 
   repetitionOf(module: ModuleAddress): Repetition | undefined {
-    return this.calls.repetitionOf(module.toString());
+    return this.calls.repetitionOf(callKey(module));
   }
 
   /** `keysIn` returns undefined for a call with neither count nor for_each. */
@@ -37,7 +38,7 @@ export class ModuleInstances {
       if (keys === undefined) return [instance.child(name)];
       if (keys === LATER) return [];
 
-      this.calls.setKeys(instance.child(name).toString(), keys);
+      this.calls.setKeys(callIn(instance.child(name)), keys);
       return keys.map((key) => instance.child(name, key));
     });
 
@@ -57,7 +58,7 @@ export class ModuleInstances {
   private eachKeys(call: ModuleAddress, values: Map<string, Value> | undefined): InstanceKey[] | typeof LATER {
     if (values === undefined) return LATER;
 
-    this.calls.setValues(call.toString(), values);
+    this.calls.setValues(callIn(call), values);
     return [...values.keys()];
   }
 
@@ -72,15 +73,15 @@ export class ModuleInstances {
   }
 
   keysOf(call: ModuleAddress): InstanceKey[] | undefined {
-    return this.calls.keysOf(call.toString());
+    return this.calls.keysOf(callIn(call));
   }
 
   /** False until count or for_each is read. */
   hasKey(call: ModuleAddress, key: InstanceKey): boolean {
-    return this.calls.hasKey(call.toString(), key);
+    return this.calls.hasKey(callIn(call), key);
   }
 
   eachValue(call: ModuleAddress, key: string): Value | undefined {
-    return this.calls.eachValue(call.toString(), key);
+    return this.calls.eachValue(callIn(call), key);
   }
 }

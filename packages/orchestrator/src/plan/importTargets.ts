@@ -5,7 +5,7 @@ import { AttributeValue, ImportBlock, ModuleBlock, ResourceBlock, spell } from '
 import { eachFrom } from '../instances/forEach';
 import { NotKnownYet } from '../instances/NotKnownYet';
 import { Instances } from '../instances/Instances';
-import { Context, ImportItem, importKey } from '../keys';
+import { Context, ImportItem, importBlockIn } from '../keys';
 import { withPlace } from '../place';
 import { isSensitive } from '../values/sensitive';
 import { described, nullSource, Value } from '../values/Value';
@@ -113,7 +113,7 @@ function targetsOfBlock(block: ImportBlock, read: ReadImport, instances: Instanc
   if (items === undefined) return [];
 
   // Kept as a block's for_each is, so `each.value` reads it.
-  const at = importKey(block.position);
+  const at = importBlockIn(block.position);
   instances.setEach(at, items);
   return [...items.keys()].flatMap((key) => {
     const item = new ImportItem(at, key);

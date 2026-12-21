@@ -107,6 +107,25 @@ describe('a module called with count', () => {
     });
   });
 
+  it('gives a resource in each instance of the module the count that instance reads, and reads them all in that instance alone', async () => {
+    const files = {
+      'm/main.clay': `
+        variable "n" {}
+        resource "rec" "a" {
+          count = var.n
+          value = "a"
+        }
+        resource "rec" "all" { value = "\${length(rec.a)}" }
+      `,
+    };
+
+    await apply(orchestrator(dir, files), 'module "m" {\n  source = "./m"\n  count = 2\n  n = count.index + 1\n}');
+
+    const { resources } = await stored();
+    expect(Object.keys(resources).filter((address) => address.includes('rec.a['))).toEqual(['module.m[0].rec.a[0]', 'module.m[1].rec.a[0]', 'module.m[1].rec.a[1]']);
+    expect([resources['module.m[0].rec.all'].attributes.value, resources['module.m[1].rec.all'].attributes.value]).toEqual(['1', '2']);
+  });
+
   // Each instance reads its own inputs and outputs, so a second plan is a no-op.
   it('plans no change once applied', async () => {
     await apply(orchestrator(dir, modules()), root('top'));

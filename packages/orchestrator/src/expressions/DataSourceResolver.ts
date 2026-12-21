@@ -3,7 +3,7 @@ import { DataAddress, InstanceKey, ModuleAddress } from '@clay/core';
 import { DataReference, Position, Step } from '@clay/parser';
 
 import { Instances, Repetition } from '../instances/Instances';
-import { Context, dataBlockIn, dataBlockKey, moduleOf } from '../keys';
+import { BlockInKey, Context, dataBlockIn, dataBlockKey, moduleOf } from '../keys';
 import { objectOf, sensitiveOf, Value, valueOf, withSensitive } from '../values/Value';
 import { Versions } from '../values/Versions';
 import { everyType, readInstance } from './references/instance';
@@ -19,7 +19,7 @@ interface EveryRead {
 
 export class DataSourceResolver {
   /** Built from every instance, so a value built for each reader would make n readers of n instances take n². */
-  private readonly everyReads = new Map<string, EveryRead>();
+  private readonly everyReads = new Map<BlockInKey, EveryRead>();
 
   constructor(
     private readonly dataSources: Map<string, Record<string, Value>>,

@@ -24,7 +24,7 @@ import {
 
 import { Instances } from '../instances/Instances';
 import { functionCalled } from './functions';
-import { Context, dataBlockIn, ImportItem, instanceKeyOf, ModuleCall, moduleOf, scopeOf } from '../keys';
+import { Context, dataBlockIn, ImportItem, instanceKeyOf, ModuleCall, moduleOf, resourceBlockIn, scopeOf } from '../keys';
 import { tryAt } from '../place';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { asBoolean } from './operators';
@@ -277,7 +277,7 @@ export class ReferenceResolver {
     if (where instanceof ModuleCall) return this.modules.eachValue(where.call, key);
     if (where instanceof DataAddress) return this.instances.eachValue(dataBlockIn(where), key);
     if (where instanceof ImportItem) return this.instances.eachValue(where.block, key);
-    if (where instanceof Address) return this.instances.eachValue(where.withoutKey().toString(), key);
+    if (where instanceof Address) return this.instances.eachValue(resourceBlockIn(where), key);
 
     return undefined;
   }

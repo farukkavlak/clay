@@ -18,7 +18,7 @@ export class ModuleCall {
 /** One item of an import block's for_each, which `each` reads; an import is in the root module. */
 export class ImportItem {
   constructor(
-    public readonly block: string,
+    public readonly block: BlockInKey,
     public readonly key: string
   ) {}
 }
@@ -57,16 +57,30 @@ export type NodeKey = string & { readonly [node]: true };
 
 const nodeKey = (key: string): NodeKey => key as NodeKey;
 
-// Keys of a block in one module instance, which keep the keys of that instance; the instance and version tables hold these.
+/** A block's key in one module instance, which keeps the keys of that instance; the keys, values and version tables hold these. */
+declare const blockIn: unique symbol;
+export type BlockInKey = string & { readonly [blockIn]: true };
+
+const blockInKey = (key: string): BlockInKey => key as BlockInKey;
+
+/** A resource's block in its module instance, where its count or for_each is read; shared by every instance it makes there. */
+export function resourceBlockIn(address: Address): BlockInKey {
+  return blockInKey(address.withoutKey().toString());
+}
 
 /** The call in one instance of its caller, as `module.a[1].module:b`; shared by every instance it makes there. */
-export function callIn(module: ModuleAddress): string {
-  return module.caller.qualify(`module:${module.name}`);
+export function callIn(module: ModuleAddress): BlockInKey {
+  return blockInKey(module.caller.qualify(`module:${module.name}`));
 }
 
 /** A data source's block in its module instance, where its count or for_each is read; shared by every instance it makes there. */
-export function dataBlockIn(at: DataAddress): string {
-  return at.module.qualify(`data:${at.type}.${at.name}`);
+export function dataBlockIn(at: DataAddress): BlockInKey {
+  return blockInKey(at.module.qualify(`data:${at.type}.${at.name}`));
+}
+
+/** An import block has no name, so it is keyed by where it is written; it is in the root module. */
+export function importBlockIn({ file, line, column }: Position): BlockInKey {
+  return blockInKey(`import:${file}:${line}:${column}`);
 }
 
 /**
@@ -113,9 +127,4 @@ export function dataBlockKey(at: DataAddress): NodeKey {
 /** One instance of the data source at `at` for each key its count or for_each gave. */
 export function dataInstancesOf(at: DataAddress, keys: readonly InstanceKey[]): DataAddress[] {
   return keys.map((key) => new DataAddress(at.module, at.type, at.name, key));
-}
-
-/** An import block has no name, so it is keyed by where it is written. */
-export function importKey({ file, line, column }: Position): string {
-  return `import:${file}:${line}:${column}`;
 }

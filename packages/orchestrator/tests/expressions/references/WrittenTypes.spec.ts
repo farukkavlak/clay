@@ -1,5 +1,5 @@
 import { Type, types } from '@clay/provider';
-import { Address, EVERY_ITEM, ModuleAddress } from '@clay/core';
+import { Address, DataAddress, EVERY_ITEM, ModuleAddress } from '@clay/core';
 import { DataReference, ModuleOutputReference, parseReference, ResourceReference, spell } from '@clay/parser';
 import { describe, expect, it } from 'vitest';
 
@@ -8,6 +8,7 @@ import { ModuleInstances } from '../../../src/instances/ModuleInstances';
 import { WrittenTypes } from '../../../src/expressions/references/WrittenTypes';
 import { ScopeManager } from '../../../src/config/ScopeManager';
 import { Versions } from '../../../src/values/Versions';
+import { blockKey, dataBlockKey } from '../../../src/keys';
 import { dataBlock, outputBlock, resourceBlock, steps, str } from '../../ast';
 import { schemasOf } from '../../schemas';
 
@@ -19,7 +20,7 @@ const schemas = schemasOf([['random_string', { id: { type: types.string, compute
 const declaring = (type: string, name: string, attributes = {}) => {
   const scopes = new ScopeManager(new Versions());
   const context = new Address(ModuleAddress.root, type, name);
-  scopes.declareBlock(context.toString(), { block: resourceBlock(type, name, attributes), context });
+  scopes.declareBlock(blockKey(context), { block: resourceBlock(type, name, attributes), context });
   return scopes;
 };
 
@@ -37,7 +38,7 @@ describe('the type a resource reference will have, read before any instance exis
 
   it('is the same object for one instance named by its index, with the steps after it left to take', () => {
     const instances = new Instances();
-    instances.declare('random_string.s', 'count');
+    instances.declare(blockKey(new Address(ModuleAddress.root, 'random_string', 's')), 'count');
 
     expect(typeOf(instances, 0)).toEqual({ type: types.object({ id: types.string, length: types.number }), sensitive: [], from: [], path: [] });
     expect(typeOf(instances, 0, 'length', 'x')).toEqual({ type: types.number, sensitive: [], from: [], path: steps('x') });
@@ -48,7 +49,7 @@ describe('the type a resource reference will have, read before any instance exis
     ['for_each', types.map(types.object({ id: types.string, length: types.number }))],
   ] as const)('is every instance of that object, with %s, where the reference names no instance', (repetition, type) => {
     const instances = new Instances();
-    instances.declare('random_string.s', repetition);
+    instances.declare(blockKey(new Address(ModuleAddress.root, 'random_string', 's')), repetition);
 
     expect(typeOf(instances)).toEqual({ type, sensitive: [], from: [], path: [] });
   });
@@ -79,7 +80,7 @@ describe('the marks a resource reference will have, read before any instance exi
 
   it.each(['count', 'for_each'] as const)('is the attribute the schema marks under every instance, with %s, where the reference names none', (repetition) => {
     const instances = new Instances();
-    instances.declare('secret_string.s', repetition);
+    instances.declare(blockKey(new Address(ModuleAddress.root, 'secret_string', 's')), repetition);
 
     expect(marksOf(instances)).toEqual([[EVERY_ITEM, 'value']]);
   });
@@ -89,7 +90,7 @@ describe('the marks a data source reference will have, read before any instance 
   const marked = schemasOf([], [['secret_file', { value: { type: types.string, computed: true, sensitive: true }, path: { type: types.string, required: true } }]]);
 
   const scopes = new ScopeManager(new Versions());
-  scopes.declareBlock('data:secret_file.f', { block: dataBlock('secret_file', 'f'), context: ModuleAddress.root });
+  scopes.declareBlock(dataBlockKey(new DataAddress(ModuleAddress.root, 'secret_file', 'f')), { block: dataBlock('secret_file', 'f'), context: ModuleAddress.root });
 
   const marksOf = (instances: Instances, ...path: (string | number)[]) =>
     new WrittenTypes(scopes, marked, instances, new ModuleInstances()).typeOf(
@@ -109,7 +110,7 @@ describe('the marks a data source reference will have, read before any instance 
 
   it.each(['count', 'for_each'] as const)('is the attribute the schema marks under every instance, with %s, where the reference names none', (repetition) => {
     const instances = new Instances();
-    instances.declare('data:secret_file.f', repetition);
+    instances.declare(dataBlockKey(new DataAddress(ModuleAddress.root, 'secret_file', 'f')), repetition);
 
     expect(marksOf(instances)).toEqual([[EVERY_ITEM, 'value']]);
   });
@@ -168,7 +169,7 @@ describe('the values whose marks a reference takes, read before any instance exi
 
   const sourcesOf = (repetition: 'count' | 'for_each' | undefined, ...path: (string | number)[]) => {
     const instances = new Instances();
-    if (repetition) instances.declare('random_string.s', repetition);
+    if (repetition) instances.declare(blockKey(new Address(ModuleAddress.root, 'random_string', 's')), repetition);
 
     return new WrittenTypes(declaring('random_string', 's', { length: LENGTH }), schemas, instances, new ModuleInstances()).typeOf(
       parseReference(steps('random_string', 's', ...path)) as ResourceReference,

@@ -6,6 +6,7 @@ import { offApply, offFinal, offPlan, PlanAction } from '@clay/planner';
 import { conformValues, writtenAt } from '../values/conformValues';
 import { deposedAt, objectAt } from '../held';
 import { tryAt, withPlace } from '../place';
+import { resourceBlockIn } from '../keys';
 import { keepPrior } from '../plan/ignoredChanges';
 import { ConfiguredProvider } from '../providers/ConfigHiding';
 import { checkNesting, checkObject, heldBy, hidingReason, inconsistent, tooDeep } from '../providers/providerResult';
@@ -382,6 +383,6 @@ export class ActionExecutor {
 
   /** Before any check that may throw: state already holds the write. */
   private wrote(action: PlanAction): void {
-    this.versions.changed(Address.of(action).withoutKey().toString());
+    this.versions.changed(resourceBlockIn(Address.of(action)));
   }
 }

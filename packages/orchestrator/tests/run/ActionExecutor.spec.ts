@@ -10,6 +10,7 @@ import { ResourcePlanner } from '../../src/plan/ResourcePlanner';
 import { ModuleInstances } from '../../src/instances/ModuleInstances';
 import { Planned } from '../../src/values/Planned';
 import { Versions } from '../../src/values/Versions';
+import { resourceBlockIn } from '../../src/keys';
 import { ProviderInstances } from '../../src/providers/ProviderInstances';
 import { ProviderRegistry } from '../../src/providers/ProviderRegistry';
 import { ProvisionerRegistry } from '../../src/providers/ProvisionerRegistry';
@@ -232,14 +233,14 @@ describe('ActionExecutor', () => {
 
       await run(executor, at(type), mockState);
 
-      expect(versions.of('test.main')).toBe(1);
+      expect(versions.of(resourceBlockIn(context))).toBe(1);
     });
 
     it('counts a create whose result is off the plan, since state holds what it made', async () => {
       created({ path: 'other' });
 
       await expect(run(executor, at('CREATE'), mockState)).rejects.toThrow(bug);
-      expect(versions.of('test.main')).toBe(1);
+      expect(versions.of(resourceBlockIn(context))).toBe(1);
     });
 
     it('counts an update whose result is off the plan, since state holds what it returned', async () => {
@@ -247,7 +248,7 @@ describe('ActionExecutor', () => {
       vi.mocked(mockProvider.update).mockResolvedValueOnce({ path: 'other' });
 
       await expect(run(executor, at('UPDATE'), mockState)).rejects.toThrow(bug);
-      expect(versions.of('test.main')).toBe(1);
+      expect(versions.of(resourceBlockIn(context))).toBe(1);
     });
   });
 
@@ -418,7 +419,7 @@ describe('ActionExecutor', () => {
 
       await expect(run(executor, create({ path: 'p', result: UNKNOWN }), mockState)).rejects.toThrow('read failed');
       expect(mockState.resources[context.toString()]).toMatchObject({ attributes: { path: 'p', result: null, l: ['a', null] }, tainted: true });
-      expect(versions.of('test.main')).toBe(1);
+      expect(versions.of(resourceBlockIn(context))).toBe(1);
     });
 
     it('keeps nothing where it gave no object', async () => {

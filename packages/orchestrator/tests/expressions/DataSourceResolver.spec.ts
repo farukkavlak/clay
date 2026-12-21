@@ -4,7 +4,7 @@ import { DataReference, parseReference } from '@clay/parser';
 import { describe, expect, it } from 'vitest';
 
 import { Instances } from '../../src/instances/Instances';
-import { dataBlockIn } from '../../src/keys';
+import { dataBlockIn, dataBlockKey } from '../../src/keys';
 import { DataSourceReader } from '../../src/plan/DataSourceReader';
 import { Limit } from '../../src/providers/Limit';
 import { ProviderInstances } from '../../src/providers/ProviderInstances';
@@ -26,7 +26,7 @@ const counted = (module = ModuleAddress.root) => {
   const dataSources = new Map<string, Record<string, Value>>();
   const instances = new Instances();
   const versions = new Versions();
-  instances.declare(dataBlockIn(new DataAddress(module.withoutKeys(), 'src', 's')), 'count');
+  instances.declare(dataBlockKey(new DataAddress(module, 'src', 's')), 'count');
   instances.setCount(dataBlockIn(new DataAddress(module, 'src', 's')), 2);
   const reader = new DataSourceReader(
     new ProviderInstances(new ProviderRegistry(), tableOf(), new Limit(DEFAULT_PARALLELISM)),
@@ -74,7 +74,7 @@ describe('DataSourceResolver', () => {
       const { instances, resolver } = counted();
       resolver.resolve(ref('data.src.s'), context);
 
-      instances.setCount('data:src.s', 1);
+      instances.setCount(dataBlockIn(new DataAddress(ModuleAddress.root, 'src', 's')), 1);
 
       expect(resolver.resolve(ref('data.src.s'), context).value.data).toEqual([{ v: 'zero' }]);
     });

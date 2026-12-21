@@ -21,7 +21,7 @@ import {
 import { converted } from '../../values/conformValues';
 import { declaredOf, givenTo } from '../../values/declared';
 import { Instances, Repetition } from '../../instances/Instances';
-import { blockKey, callKey, Context, dataBlockKey, ModuleCall, moduleOf, scopeOf } from '../../keys';
+import { blockKey, callKey, Context, dataBlockKey, ModuleCall, moduleOf, NodeKey, scopeOf } from '../../keys';
 import { ModuleInstances } from '../../instances/ModuleInstances';
 import { placed } from '../../place';
 import { DeclaredBlock, ScopeManager } from '../../config/ScopeManager';
@@ -187,7 +187,7 @@ export class WrittenTypes {
   }
 
   /** Every block is declared at load, and each value is held in the type its schema gives it. */
-  private valuesOf(key: string, schema: Schema): Values {
+  private valuesOf(key: NodeKey, schema: Schema): Values {
     const { block, context } = this.scopeManager.declaredBlock(key);
     const type = block.type === 'Resource' ? block.resourceType : block.dataSourceType;
     const declaration = spell(block);

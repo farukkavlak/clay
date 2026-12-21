@@ -8,6 +8,7 @@ import { ModuleInstances } from '../../src/instances/ModuleInstances';
 import { Planned } from '../../src/values/Planned';
 import { Versions } from '../../src/values/Versions';
 import { InstanceKeys } from '../../src/expressions/references/InstanceKeys';
+import { blockKey } from '../../src/keys';
 import { ReferenceResolver } from '../../src/expressions/ReferenceResolver';
 import { UnresolvedReferenceError } from '../../src/expressions/UnresolvedReferenceError';
 import { ScopeManager } from '../../src/config/ScopeManager';
@@ -446,7 +447,7 @@ describe('ReferenceResolver', () => {
   describe('in an instance of a module', () => {
     it('reads the instance of a resource in that instance of the module', () => {
       const instances = new Instances();
-      instances.declare('module.app.resource.dep', 'count');
+      instances.declare(blockKey(new Address(ModuleAddress.root.child('app'), 'resource', 'dep')), 'count');
       const held: State = {
         version: STATE_VERSION,
         serial: 0,

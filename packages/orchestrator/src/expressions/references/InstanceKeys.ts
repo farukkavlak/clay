@@ -2,7 +2,7 @@ import { Address, DataAddress, InstanceKey } from '@clay/core';
 import { ParsedReference, Position, spellReference, Step } from '@clay/parser';
 
 import { Instances, repetitionOfKey } from '../../instances/Instances';
-import { blockKey, Context, dataBlockIn, dataBlockKey, moduleOf } from '../../keys';
+import { blockKey, Context, dataBlockIn, dataBlockKey, moduleOf, resourceBlockIn } from '../../keys';
 import { ModuleInstances } from '../../instances/ModuleInstances';
 import { checkHasKey, checkInRange, instanceKeyIn } from './instance';
 
@@ -31,7 +31,8 @@ export class InstanceKeys {
     const key = instanceKeyIn(path);
     if (key === undefined || this.instances.repetitionOf(blockKey(block)) !== repetitionOfKey(key)) return;
 
-    check(spellReference([{ name: type }, { name }]), key, this.instances.keysOf(block.toString()), (each) => this.instances.hasKey(block.toString(), each), position);
+    const at = resourceBlockIn(block);
+    check(spellReference([{ name: type }, { name }]), key, this.instances.keysOf(at), (each) => this.instances.hasKey(at, each), position);
   }
 
   private data(type: string, name: string, path: Step[], context: Context, position?: Position): void {
@@ -46,7 +47,7 @@ export class InstanceKeys {
   private call(module: string, path: Step[], context: Context, position?: Position): void {
     const call = moduleOf(context).child(module);
     const key = instanceKeyIn(path);
-    if (key === undefined || this.modules.repetitionOf(call.withoutKeys()) !== repetitionOfKey(key)) return;
+    if (key === undefined || this.modules.repetitionOf(call) !== repetitionOfKey(key)) return;
 
     check(spellReference([{ name: 'module' }, { name: module }]), key, this.modules.keysOf(call), (each) => this.modules.hasKey(call, each), position);
   }

@@ -3,7 +3,7 @@ import { InstanceKey, ModuleAddress } from '@clay/core';
 import { ModuleOutputReference, Position, spellReference, Step } from '@clay/parser';
 
 import { Repetition } from '../instances/Instances';
-import { callIn, Context, moduleOf, scopeOf } from '../keys';
+import { BlockInKey, callIn, Context, moduleOf, scopeOf } from '../keys';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { placed } from '../place';
 import { ScopeManager } from '../config/ScopeManager';
@@ -22,7 +22,7 @@ interface EveryRead {
 
 export class ModuleOutputResolver {
   /** Built from every instance, so a value built for each reader would make n readers of n instances take n². */
-  private readonly everyReads = new Map<string, EveryRead>();
+  private readonly everyReads = new Map<BlockInKey, EveryRead>();
 
   constructor(
     private readonly scopeManager: ScopeManager,
@@ -33,7 +33,7 @@ export class ModuleOutputResolver {
   /** Returns the output and the steps still to take into it, the whole instance where the reference names no output, or every instance where it names no instance. */
   resolve(reference: ModuleOutputReference, context: Context, position?: Position): { value: Value; path: Step[] } {
     const caller = moduleOf(context);
-    const { every, key, output, path } = readCall(reference, this.modules.repetitionOf(caller.child(reference.module).withoutKeys()), position);
+    const { every, key, output, path } = readCall(reference, this.modules.repetitionOf(caller.child(reference.module)), position);
     if (every) return { value: this.every(reference, caller, every, position), path };
 
     const instance = caller.child(reference.module, key);

@@ -8,7 +8,7 @@ import { writtenAt } from '../values/conformValues';
 import { givenTo, outputAs } from '../values/declared';
 import { ignoredPaths } from './ignoredChanges';
 import { Instances } from '../instances/Instances';
-import { aliasIn, blockKey, Context, contextIn, NodeKey, scopeOf } from '../keys';
+import { aliasIn, blockKey, Context, contextIn, NodeKey, resourceBlockIn, scopeOf } from '../keys';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { Planned } from '../values/Planned';
 import { tryAt, withPlace } from '../place';
@@ -226,7 +226,7 @@ export class DesiredStateBuilder {
   }
 
   private async planBlock(address: Address, block: ResourceBlock, alias: string | undefined, dependencies: string[], state: State): Promise<ConfiguredResource[]> {
-    const key = address.toString();
+    const key = resourceBlockIn(address);
     if (!block.count && !block.forEach) return [await this.planInstance(address, block, alias, dependencies, state)];
 
     this.reads.setKeys(this.walk, key, block, address, state);
@@ -349,8 +349,8 @@ export class DesiredStateBuilder {
     if (!source) return;
 
     this.moves.move(state, source, address);
-    this.versions.changed(source.withoutKey().toString());
-    this.versions.changed(address.withoutKey().toString());
+    this.versions.changed(resourceBlockIn(source));
+    this.versions.changed(resourceBlockIn(address));
   }
 
   private planValue(node: Extract<GraphNode, { kind: 'variable' | 'local' }>, instance: ModuleAddress, state: State): void {

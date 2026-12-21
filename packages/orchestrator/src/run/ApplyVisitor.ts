@@ -10,7 +10,7 @@ import { countFrom } from '../instances/count';
 import { eachFrom } from '../instances/forEach';
 import { Instances } from '../instances/Instances';
 import { ModuleInstances } from '../instances/ModuleInstances';
-import { Context, contextIn, dataBlockIn, dataInstancesOf, moduleOf, scopeOf } from '../keys';
+import { Context, contextIn, dataBlockIn, dataInstancesOf, moduleOf, resourceBlockIn, scopeOf } from '../keys';
 import { placeOf, tryAt } from '../place';
 import { DataSourceReader } from '../plan/DataSourceReader';
 import { shown } from '../shown';
@@ -76,17 +76,18 @@ export class ApplyVisitor {
     const read = <T>(value: AttributeValue, from: (value: Value) => T) =>
       tryAt(value.position, spell(block), address, () => from(this.resolver.resolveValue(value, state, address)));
 
-    if (count) this.instances.setCount(address.toString(), read(count, countFrom));
-    if (forEach) this.instances.setEach(address.toString(), read(forEach, eachFrom));
+    const at = resourceBlockIn(address);
+    if (count) this.instances.setCount(at, read(count, countFrom));
+    if (forEach) this.instances.setEach(at, read(forEach, eachFrom));
 
-    if (this.instances.keysOf(address.toString()) === undefined) return;
+    if (this.instances.keysOf(at) === undefined) return;
 
-    for (const action of actions) if (action.key === undefined || !this.instances.hasKey(address.toString(), action.key)) throw undeclared(Address.of(action));
+    for (const action of actions) if (action.key === undefined || !this.instances.hasKey(at, action.key)) throw undeclared(Address.of(action));
   }
 
   /** A plan has an action for every instance, a no-op for one that stays, so one with none would be silently skipped. */
   private checkEveryInstancePlanned(address: Address, block: ResourceBlock, actions: PlanAction[]): void {
-    const keys = this.instances.keysOf(address.toString()) ?? [undefined];
+    const keys = this.instances.keysOf(resourceBlockIn(address)) ?? [undefined];
     const planned = new Set(actions.map((action) => action.key));
 
     for (const key of keys) {

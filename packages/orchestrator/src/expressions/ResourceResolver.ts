@@ -3,7 +3,7 @@ import { Address, InstanceKey, sensitiveUnder, State } from '@clay/core';
 import { Position, ResourceReference, SelfReference, spellReference, Step } from '@clay/parser';
 
 import { Instances, Repetition } from '../instances/Instances';
-import { blockKey, Context, moduleOf } from '../keys';
+import { BlockInKey, blockKey, Context, moduleOf, resourceBlockIn } from '../keys';
 import { placed } from '../place';
 import { Planned, PlannedInstance } from '../values/Planned';
 import { Versions } from '../values/Versions';
@@ -54,7 +54,7 @@ export class ResourceResolver {
   /** A read types the whole attribute, so a value read for each of its keys would be typed again for each. */
   private readonly reads = new WeakMap<object, InstanceRead>();
   /** Built from every instance, so a value built for each reader would make n readers of n instances take n². */
-  private readonly everyReads = new Map<string, EveryRead>();
+  private readonly everyReads = new Map<BlockInKey, EveryRead>();
 
   constructor(
     private readonly instances: Instances,
@@ -96,7 +96,7 @@ export class ResourceResolver {
 
   /** Not known until its count or for_each is read and each instance is planned or in state; its type is known before then. */
   private every(reference: ResourceReference, block: Address, repetition: Repetition, schema: Schema, state: State, position?: Position): Value {
-    const at = block.toString();
+    const at = resourceBlockIn(block);
     const keys = this.instances.keysOf(at);
     if (keys === undefined) throw new UnresolvedReferenceError(`${spelledBlock(reference)} is known only once its ${repetition} is read`, everyType(repetition, schema));
 

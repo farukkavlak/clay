@@ -5,7 +5,7 @@ import { DataBlock, spell } from '@clay/parser';
 import { DataNode, GraphNode, resourceDependencies } from '../graph/nodes';
 import { Instances } from '../instances/Instances';
 import { ModuleInstances } from '../instances/ModuleInstances';
-import { dataBlockIn, dataInstancesOf, NodeKey } from '../keys';
+import { dataBlockIn, dataInstancesOf, NodeKey, resourceBlockIn } from '../keys';
 import { tryAt } from '../place';
 import { inOrder } from '../providers/Limit';
 import { Planned } from '../values/Planned';
@@ -102,7 +102,7 @@ export class DataPlanner {
   }
 
   private instancesIn(block: Address): string[] {
-    const keys = this.instances.keysOf(block.toString());
+    const keys = this.instances.keysOf(resourceBlockIn(block));
     if (keys === undefined) return [block.toString()];
 
     return keys.map((key) => new Address(block.module, block.resourceType, block.name, key).toString());

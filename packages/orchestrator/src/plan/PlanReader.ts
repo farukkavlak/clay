@@ -7,7 +7,7 @@ import { countFrom } from '../instances/count';
 import { eachFrom } from '../instances/forEach';
 import { Instances } from '../instances/Instances';
 import { NotKnownYet } from '../instances/NotKnownYet';
-import { Context } from '../keys';
+import { BlockInKey, Context } from '../keys';
 import { tryAt } from '../place';
 import { Value } from '../values/Value';
 
@@ -50,7 +50,7 @@ export class PlanReader {
   }
 
   /** Left unset where only an apply knows them: the block makes no instance, and what reads it is not known yet. */
-  setKeys(walk: Walk, key: string, block: ResourceBlock | DataBlock, context: Context, state: State): void {
+  setKeys(walk: Walk, key: BlockInKey, block: ResourceBlock | DataBlock, context: Context, state: State): void {
     const count = block.count && this.readAt(walk, block.count, block, context, state, countFrom);
     const each = block.forEach && this.readAt(walk, block.forEach, block, context, state, eachFrom);
 

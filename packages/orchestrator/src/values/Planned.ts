@@ -2,6 +2,7 @@ import { AttributePath, isUnknown } from '@clay/provider';
 import { Address } from '@clay/core';
 
 import { Versions } from './Versions';
+import { resourceBlockIn } from '../keys';
 
 export interface PlannedInstance {
   known: Record<string, unknown>;
@@ -34,7 +35,7 @@ export class Planned {
     const later = new Set(entries.filter(([, value]) => isUnknown(value)).map(([name]) => name));
 
     this.instances.set(address.toString(), { known, later, sensitive, changes });
-    this.versions.changed(address.withoutKey().toString());
+    this.versions.changed(resourceBlockIn(address));
   }
 
   get(address: string): PlannedInstance | undefined {

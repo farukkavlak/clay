@@ -2,7 +2,7 @@ import { Type } from '@clay/provider';
 import { ModuleAddress } from '@clay/core';
 import { AttributeValue, DataBlock, LocalBlock, ModuleBlock, OutputBlock, Position, ResourceBlock, TypeDefaults, Validation } from '@clay/parser';
 
-import { callIn, Context, ModuleCall, scopeOf } from '../keys';
+import { callIn, Context, ModuleCall, NodeKey, scopeOf } from '../keys';
 import { Value } from '../values/Value';
 import { Versions } from '../values/Versions';
 
@@ -36,8 +36,8 @@ export class ScopeManager {
   private readonly declaredLocals: Map<string, Map<string, LocalBlock>> = new Map();
   private readonly locals: Map<string, Map<string, Value>> = new Map();
   private readonly declaredOutputs: Map<string, { types: ReadonlyMap<string, Type>; blocks: ReadonlyMap<string, OutputBlock> }> = new Map();
-  private readonly declaredBlocks: Map<string, DeclaredBlock> = new Map();
-  private readonly declaredCalls: Map<string, DeclaredBlock<ModuleBlock>> = new Map();
+  private readonly declaredBlocks: Map<NodeKey, DeclaredBlock> = new Map();
+  private readonly declaredCalls: Map<NodeKey, DeclaredBlock<ModuleBlock>> = new Map();
   private readonly directories: Map<string, string> = new Map();
 
   constructor(private readonly versions: Versions) {}
@@ -104,12 +104,12 @@ export class ScopeManager {
   }
 
   /** Per block, not per instance: every instance is given the same values. */
-  declareBlock(key: string, block: DeclaredBlock): void {
+  declareBlock(key: NodeKey, block: DeclaredBlock): void {
     this.declaredBlocks.set(key, block);
   }
 
   /** Every block is declared at load, before anything reads one. */
-  declaredBlock(key: string): DeclaredBlock {
+  declaredBlock(key: NodeKey): DeclaredBlock {
     const block = this.declaredBlocks.get(key);
     if (block === undefined) throw new Error(`${key} is not declared, which is a bug`);
 
@@ -117,12 +117,12 @@ export class ScopeManager {
   }
 
   /** Per call, not per instance of the module that makes it. */
-  declareCall(key: string, call: DeclaredBlock<ModuleBlock>): void {
+  declareCall(key: NodeKey, call: DeclaredBlock<ModuleBlock>): void {
     this.declaredCalls.set(key, call);
   }
 
   /** Every module call is declared at load, before anything reads one. */
-  declaredCall(key: string): DeclaredBlock<ModuleBlock> {
+  declaredCall(key: NodeKey): DeclaredBlock<ModuleBlock> {
     const call = this.declaredCalls.get(key);
     if (call === undefined) throw new Error(`${key} is not declared, which is a bug`);
 
