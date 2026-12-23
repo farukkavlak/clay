@@ -17,7 +17,7 @@ function sharedDepth(block: ModuleAddress, reader: ModuleAddress): number {
 
 /** What a reader in module instance `reader` keeps on `block`: `module.a[1].x.y` read from `module.a[1]`, `module.a.x.y` from the root. */
 export function dependencyOn(block: BlockAddress, reader: ModuleAddress): Address {
-  const { module, resourceType, name } = block.unkeyed();
+  const { module, resourceType, name } = Address.unkeyed(block);
   const depth = sharedDepth(module, reader);
   const path = module.path.map((step, index) => (index < depth ? reader.path[index] : { name: step.name }));
 

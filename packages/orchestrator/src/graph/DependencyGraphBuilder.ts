@@ -1,4 +1,4 @@
-import { DataBlockAddress, Module, ModuleAddress, State } from '@clay/core';
+import { Address, DataBlockAddress, Module, ModuleAddress, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { AttributeValue, callsIn, DataBlock, MetaArguments, ModuleBlock, Position, ProviderBlock, ReferenceNode, ResourceBlock, spell, Statement } from '@clay/parser';
 
@@ -143,11 +143,11 @@ export class DependencyGraphBuilder {
 
   /** A call's meta-arguments are read in the caller; every node in the module waits for the call. */
   private addCallDependencies(key: NodeKey, block: ModuleBlock, caller: Module, graph: Graph<GraphNode, NodeKey>, moduleScopes: Set<string>): void {
-    this.addMetaDependencies(block, graph, { key, declaration: spell(block), context: caller.unkeyed() }, moduleScopes);
+    this.addMetaDependencies(block, graph, { key, declaration: spell(block), context: ModuleAddress.unkeyed(caller) }, moduleScopes);
   }
 
   private addDataDependencies(key: NodeKey, block: DataBlock, module: Module, graph: Graph<GraphNode, NodeKey>, moduleScopes: Set<string>): void {
-    const dependent = { key, declaration: spell(block), context: module.unkeyed() };
+    const dependent = { key, declaration: spell(block), context: ModuleAddress.unkeyed(module) };
     const repetition = this.instances.repetitionOf(key);
 
     this.addMetaDependencies(block, graph, dependent, moduleScopes);
@@ -160,7 +160,7 @@ export class DependencyGraphBuilder {
       if (variable.type !== 'Variable') continue;
 
       const key = variableKey(address, variable.name);
-      const dependent = { key, declaration: spell(variable), context: address.unkeyed(), given: key };
+      const dependent = { key, declaration: spell(variable), context: ModuleAddress.unkeyed(address), given: key };
       for (const { condition, errorMessage } of variable.validations ?? [])
         for (const value of [condition, errorMessage]) this.addDependenciesAt(value, graph, dependent, moduleScopes);
     }
@@ -176,7 +176,7 @@ export class DependencyGraphBuilder {
     for (const block of program) {
       if (block.type !== 'Import' || !graph.hasNode(blockKey(block.to.block()))) continue;
 
-      const dependent = { key: blockKey(block.to.block()), declaration: spell(block), context: address.unkeyed() };
+      const dependent = { key: blockKey(block.to.block()), declaration: spell(block), context: ModuleAddress.unkeyed(address) };
       const each = block.forEach ? ('for_each' as const) : undefined;
       const read: [AttributeValue | undefined, Repetition | undefined][] = [
         [block.forEach, undefined],
@@ -188,7 +188,7 @@ export class DependencyGraphBuilder {
   }
 
   private addResourceDependencies({ address, block }: LoadedResource, graph: Graph<GraphNode, NodeKey>, moduleScopes: Set<string>): void {
-    const dependent = { key: blockKey(address), declaration: spell(block), context: address.unkeyed() };
+    const dependent = { key: blockKey(address), declaration: spell(block), context: Address.unkeyed(address) };
     const repetition = this.instances.repetitionOf(dependent.key);
 
     this.addMetaDependencies(block, graph, dependent, moduleScopes);
@@ -217,7 +217,7 @@ export class DependencyGraphBuilder {
 
   private setNodes(stmt: Statement, module: Module, nodes: Map<NodeKey, GraphNode>, aliasOf: AliasOf): void {
     const declaration = spell(stmt);
-    const context = module.unkeyed();
+    const context = ModuleAddress.unkeyed(module);
 
     if (stmt.type === 'Output')
       nodes.set(outputKey(module, stmt.name), {
@@ -278,7 +278,7 @@ export class DependencyGraphBuilder {
         module,
         name,
         value: stmt.attributes[name],
-        context: new ModuleCall(module.unkeyed()),
+        context: new ModuleCall(ModuleAddress.unkeyed(module)),
         position: stmt.attributes[name].position,
         declaration,
       });

@@ -1,5 +1,5 @@
 import { Type, types } from '@clay/provider';
-import { Address, BlockAddress, DataAddress, didYouMean, Module } from '@clay/core';
+import { Address, BlockAddress, DataAddress, didYouMean, Module, ModuleAddress } from '@clay/core';
 import { VariableInput } from '@clay/planner';
 import { ARGUMENTS_BESIDE, ConfigError, ModuleBlock, ModuleFile, OutputBlock, parseModule, ResourceBlock, Statement, spell, VariableBlock } from '@clay/parser';
 import path from 'node:path';
@@ -170,7 +170,7 @@ export class ModuleLoader {
       this.scopeManager.setVariable(child, key, {
         value,
         position: value.position,
-        context: new ModuleCall(child.unkeyed()),
+        context: new ModuleCall(ModuleAddress.unkeyed(child)),
         type: variable.valueType,
         defaults: variable.defaults,
         sensitive: variable.sensitive,
@@ -186,7 +186,7 @@ export class ModuleLoader {
 
   /** A block's values are read in the block, as its instances read them; a call's for_each in the module that makes it. */
   private declareBlocks(program: Statement[], address: Module): void {
-    const at = address.unkeyed();
+    const at = ModuleAddress.unkeyed(address);
 
     for (const stmt of program) {
       if (stmt.type === 'Resource') {
@@ -211,7 +211,7 @@ export class ModuleLoader {
       this.scopeManager.setVariable(module, stmt.name, {
         value,
         position: value?.position ?? stmt.position,
-        context: module.unkeyed(),
+        context: ModuleAddress.unkeyed(module),
         type: stmt.valueType,
         defaults: stmt.defaults,
         sensitive: stmt.sensitive,

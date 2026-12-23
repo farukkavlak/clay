@@ -26,8 +26,8 @@ describe('Module', () => {
   });
 
   it('stands in for every instance with no key on any call', () => {
-    expect(db.unkeyed()).toEqual(ModuleAddress.root.child('app').child('db'));
-    expect(root.unkeyed()).toEqual(ModuleAddress.root);
+    expect(ModuleAddress.unkeyed(db)).toEqual(ModuleAddress.root.child('app').child('db'));
+    expect(ModuleAddress.unkeyed(root)).toEqual(ModuleAddress.root);
   });
 
   it.each([

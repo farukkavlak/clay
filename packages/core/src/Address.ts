@@ -19,6 +19,11 @@ export class Address {
     return new Address(new ModuleAddress(resource.modulePath || []), resource.resourceType, resource.name, resource.key);
   }
 
+  /** The instance a read as written stands in for every instance of `block`, with no key on it or on its module. */
+  static unkeyed(block: BlockAddress): Address {
+    return new Address(ModuleAddress.unkeyed(block.module), block.type, block.name);
+  }
+
   /** Every part of the address, so a state entry or plan action built from it drops none. */
   fields(): { modulePath: readonly ModuleStep[]; resourceType: string; name: string; key?: InstanceKey } {
     return { modulePath: this.module.path, resourceType: this.resourceType, name: this.name, key: this.key };

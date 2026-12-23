@@ -40,7 +40,7 @@ export class WrittenCheck {
     await this.checkBlocks(graph);
 
     for (const { address, program } of loadedModules) {
-      const module = address.unkeyed();
+      const module = ModuleAddress.unkeyed(address);
 
       for (const stmt of program) {
         if (stmt.type === 'Output') this.checkOutput(stmt, module);
@@ -66,15 +66,15 @@ export class WrittenCheck {
 
   /** The provider's answer, once the rest is checked. */
   private checkNode(node: GraphNode): Promise<unknown> {
-    if (node.kind === 'local') this.read(node.value, node.declaration, node.module.unkeyed());
+    if (node.kind === 'local') this.read(node.value, node.declaration, ModuleAddress.unkeyed(node.module));
     if (node.kind === 'resource') return this.checkResource(node);
-    if (node.kind === 'data') return this.checkData(node.block, node.module.unkeyed());
+    if (node.kind === 'data') return this.checkData(node.block, ModuleAddress.unkeyed(node.module));
 
     return Promise.resolve();
   }
 
   private checkResource({ module, block }: ResourceNode): Promise<unknown> {
-    const address = new Address(module.unkeyed(), block.resourceType, block.name);
+    const address = new Address(ModuleAddress.unkeyed(module), block.resourceType, block.name);
     const declaration = spell(block);
     const schema = this.schemas.resources.get(block.resourceType);
 

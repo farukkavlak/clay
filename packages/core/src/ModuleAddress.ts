@@ -39,6 +39,11 @@ export class ModuleAddress {
     this.path = path;
   }
 
+  /** The instance a read as written stands in for every instance of `module`: no call has a key, so what reads one is unknown. */
+  static unkeyed(module: Module): ModuleAddress {
+    return new ModuleAddress(module.calls.map((name) => ({ name })));
+  }
+
   child(name: string, key?: InstanceKey): ModuleAddress {
     return new ModuleAddress([...this.path, key === undefined ? { name } : { name, key }]);
   }

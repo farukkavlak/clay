@@ -150,7 +150,7 @@ describe('Address', () => {
     it('stands its block in for every instance, with no key on it or on its module', () => {
       const instance = new Address(ModuleAddress.root.child('app', 0), 'local_file', 'a', 2);
 
-      expect(instance.block().unkeyed()).toEqual(new Address(ModuleAddress.root.child('app'), 'local_file', 'a'));
+      expect(Address.unkeyed(instance.block())).toEqual(new Address(ModuleAddress.root.child('app'), 'local_file', 'a'));
     });
   });
 

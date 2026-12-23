@@ -1,18 +1,11 @@
-import { ModuleAddress } from './ModuleAddress';
-
 /** A module as the configuration writes it, `module.app.module.db`: the calls that lead to it, with no instance key. */
 export class Module {
   static readonly root = new Module([]);
 
-  constructor(private readonly calls: readonly string[]) {}
+  constructor(readonly calls: readonly string[]) {}
 
   child(name: string): Module {
     return new Module([...this.calls, name]);
-  }
-
-  /** The instance a read as written stands in for every instance: no call has a key, so what reads one is unknown. */
-  unkeyed(): ModuleAddress {
-    return new ModuleAddress(this.calls.map((name) => ({ name })));
   }
 
   isRoot(): boolean {
