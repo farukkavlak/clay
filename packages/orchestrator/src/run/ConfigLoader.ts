@@ -1,4 +1,4 @@
-import { DataBlockAddress, ModuleAddress } from '@clay/core';
+import { DataBlockAddress } from '@clay/core';
 import { AttributeValue, spell, Statement } from '@clay/parser';
 
 import { checkDefaults } from '../values/declared';
@@ -50,7 +50,7 @@ export class ConfigLoader {
   /** Before anything reads a variable or an output, so a bad default is reported at the default. */
   private checkDefaults(loadedModules: LoadedModule[]): void {
     for (const { address, program } of loadedModules) {
-      const read = (node: AttributeValue) => this.resolver.readAsWritten(node, ModuleAddress.unkeyed(address));
+      const read = (node: AttributeValue) => this.resolver.readAsWritten(node, address);
 
       for (const stmt of program) {
         if ((stmt.type !== 'Variable' && stmt.type !== 'Output') || !stmt.valueType || !stmt.defaults) continue;

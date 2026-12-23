@@ -4,11 +4,11 @@ import { Module } from './Module';
 export class BlockAddress {
   constructor(
     readonly module: Module,
-    readonly type: string,
+    readonly resourceType: string,
     readonly name: string
   ) {}
 
   toString(): string {
-    return this.module.qualify(`${this.type}.${this.name}`);
+    return this.module.qualify(`${this.resourceType}.${this.name}`);
   }
 }

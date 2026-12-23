@@ -2,7 +2,7 @@ import { Type } from '@clay/provider';
 import { Module, ModuleAddress } from '@clay/core';
 import { AttributeValue, DataBlock, LocalBlock, ModuleBlock, OutputBlock, Position, ResourceBlock, TypeDefaults, Validation } from '@clay/parser';
 
-import { callIn, Context, ModuleCall, NodeKey } from '../keys';
+import { callIn, NodeKey, WrittenCall, WrittenContext } from '../keys';
 import { Value } from '../values/Value';
 import { Versions } from '../values/Versions';
 
@@ -12,7 +12,7 @@ export interface VariableValue {
   value?: AttributeValue;
   /** Where the value is written, or the variable's block where it has none. */
   position: Position;
-  context: ModuleAddress | ModuleCall;
+  context: Module | WrittenCall;
   type?: Type;
   defaults?: TypeDefaults;
   sensitive?: true;
@@ -24,7 +24,7 @@ export interface VariableValue {
 /** A resource, data source or module call block, and where what it is given is read. */
 export interface DeclaredBlock<B = ResourceBlock | DataBlock> {
   block: B;
-  context: Context;
+  context: WrittenContext;
 }
 
 const named = (module: Module) => module.toString() || 'the root module';

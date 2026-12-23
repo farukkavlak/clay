@@ -18,6 +18,10 @@ describe('Module', () => {
     expect(root.child('app').caller.isRoot()).toBe(true);
   });
 
+  it('is as deep as the calls that lead to it', () => {
+    expect([root.depth, db.depth]).toEqual([0, 2]);
+  });
+
   it.each([
     ['caller', () => root.caller],
     ['name', () => root.name],

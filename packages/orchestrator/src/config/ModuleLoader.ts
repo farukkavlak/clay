@@ -1,5 +1,5 @@
 import { Type, types } from '@clay/provider';
-import { Address, BlockAddress, DataAddress, didYouMean, Module, ModuleAddress } from '@clay/core';
+import { BlockAddress, DataBlockAddress, didYouMean, Module } from '@clay/core';
 import { VariableInput } from '@clay/planner';
 import { ARGUMENTS_BESIDE, ConfigError, ModuleBlock, ModuleFile, OutputBlock, parseModule, ResourceBlock, Statement, spell, VariableBlock } from '@clay/parser';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import path from 'node:path';
 import { ConfigFiles, moduleFiles } from './ConfigFiles';
 import { withGiven } from './givenValues';
 import { required } from '../values/declared';
-import { blockKey, callKey, dataBlockKey, ModuleCall } from '../keys';
+import { blockKey, callKey, dataBlockKey, WrittenCall } from '../keys';
 import { placeOf } from '../place';
 import { ScopeManager } from './ScopeManager';
 import { providerSlice } from './providerSlice';
@@ -170,7 +170,7 @@ export class ModuleLoader {
       this.scopeManager.setVariable(child, key, {
         value,
         position: value.position,
-        context: new ModuleCall(ModuleAddress.unkeyed(child)),
+        context: new WrittenCall(child),
         type: variable.valueType,
         defaults: variable.defaults,
         sensitive: variable.sensitive,
@@ -186,18 +186,16 @@ export class ModuleLoader {
 
   /** A block's values are read in the block, as its instances read them; a call's for_each in the module that makes it. */
   private declareBlocks(program: Statement[], address: Module): void {
-    const at = ModuleAddress.unkeyed(address);
-
     for (const stmt of program) {
       if (stmt.type === 'Resource') {
-        const context = new Address(at, stmt.resourceType, stmt.name);
-        this.scopeManager.declareBlock(blockKey(context.block()), { block: stmt, context });
+        const context = new BlockAddress(address, stmt.resourceType, stmt.name);
+        this.scopeManager.declareBlock(blockKey(context), { block: stmt, context });
       }
       if (stmt.type === 'Data') {
-        const context = new DataAddress(at, stmt.dataSourceType, stmt.name);
-        this.scopeManager.declareBlock(dataBlockKey(context.block()), { block: stmt, context });
+        const context = new DataBlockAddress(address, stmt.dataSourceType, stmt.name);
+        this.scopeManager.declareBlock(dataBlockKey(context), { block: stmt, context });
       }
-      if (stmt.type === 'Module') this.scopeManager.declareCall(callKey(address.child(stmt.name)), { block: stmt, context: at });
+      if (stmt.type === 'Module') this.scopeManager.declareCall(callKey(address.child(stmt.name)), { block: stmt, context: address });
     }
   }
 
@@ -211,7 +209,7 @@ export class ModuleLoader {
       this.scopeManager.setVariable(module, stmt.name, {
         value,
         position: value?.position ?? stmt.position,
-        context: ModuleAddress.unkeyed(module),
+        context: module,
         type: stmt.valueType,
         defaults: stmt.defaults,
         sensitive: stmt.sensitive,

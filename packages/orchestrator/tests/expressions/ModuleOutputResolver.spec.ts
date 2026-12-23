@@ -22,7 +22,7 @@ const counted = (caller = root) => {
   const writes = new Versions();
   const scopes = new ScopeManager(writes);
   const calls = new ModuleInstances();
-  const parent = caller.withoutKeys();
+  const parent = ModuleAddress.unkeyed(caller.module());
   if (!caller.isRoot()) runCall(calls, root, 'app', { count: 2 });
   calls.declare(parent.child('web').module(), 'count');
   runCall(calls, parent, 'web', { count: 2 });

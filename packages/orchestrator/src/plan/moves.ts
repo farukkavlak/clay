@@ -1,4 +1,4 @@
-import { Address, InstanceKey, ModuleAddress, ModuleStep, Resource, spellKey, State } from '@clay/core';
+import { Address, InstanceKey, Module, ModuleAddress, ModuleStep, Resource, spellKey, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { MovedBlock, spell } from '@clay/parser';
 import { Plan, PlanAction } from '@clay/planner';
@@ -10,7 +10,7 @@ import { withPlace } from '../place';
 /** A `moved` block and the module that declares it, in each of whose instances it moves. */
 export interface Move {
   block: MovedBlock;
-  module: ModuleAddress;
+  module: Module;
 }
 
 /** Each address a state entry was moved to, and the one the state held it at before the run. */
@@ -51,9 +51,7 @@ export function copyForMoves(state: State): State {
 }
 
 export function movesIn(modules: LoadedModule[]): Move[] {
-  return modules.flatMap(({ address, program }) =>
-    program.flatMap((statement) => (statement.type === 'Moved' ? [{ block: statement, module: ModuleAddress.unkeyed(address) }] : []))
-  );
+  return modules.flatMap(({ address, program }) => program.flatMap((statement) => (statement.type === 'Moved' ? [{ block: statement, module: address }] : [])));
 }
 
 const refuse = ({ block, module }: Move, message: string) => withPlace(new Error(message), block.position, spell(block), module);
@@ -64,7 +62,7 @@ type ModuleMove = Extract<MovedBlock, { kind: 'module' }>;
 const isWhole = ({ block }: Move) => block.from.key === undefined && block.to.key === undefined;
 
 /** Only a module's keys change. */
-const isReIndex = ({ block }: Move) => block.kind === 'module' && block.from.withoutKeys().toString() === block.to.withoutKeys().toString();
+const isReIndex = ({ block }: Move) => block.kind === 'module' && block.from.module().toString() === block.to.module().toString();
 
 /** A module step of the declaring module stands for each of its instances, since the move holds in all of them, and so does what a whole move moves. */
 interface Step {
@@ -82,7 +80,7 @@ interface End {
 
 function endOf(move: Move, endpoint: Address | ModuleAddress): End {
   const whole = isWhole(move);
-  const declaring = move.module.path.map(({ name }) => ({ name, any: true }));
+  const declaring = move.module.calls.map((name) => ({ name, any: true }));
   const resource = endpoint instanceof Address;
   const written = (resource ? endpoint.module.path : endpoint.path).map((step) => ({ ...step, any: false }));
   // Named with its type, a resource step never matches a module step.
@@ -164,7 +162,7 @@ function declaringIn(path: readonly ModuleStep[], move: Move): readonly ModuleSt
   const depth = move.module.depth;
   const head = path.slice(0, depth);
 
-  return head.length === depth && head.every((step, index) => step.name === move.module.path[index].name) ? head : undefined;
+  return head.length === depth && head.every((step, index) => step.name === move.module.calls[index]) ? head : undefined;
 }
 
 /** Whether `path` starts with `prefix`, the last step of a whole move in any instance. */

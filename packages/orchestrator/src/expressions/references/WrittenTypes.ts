@@ -1,5 +1,5 @@
 import { AttributePath, Schema, Type, types, UNKNOWN } from '@clay/provider';
-import { Address, DataAddress, EVERY_ITEM, Module, ModuleAddress } from '@clay/core';
+import { Address, DataAddress, EVERY_ITEM, Module } from '@clay/core';
 import {
   AttributeValue,
   CountReference,
@@ -21,7 +21,7 @@ import {
 import { converted } from '../../values/conformValues';
 import { declaredOf, givenTo } from '../../values/declared';
 import { Instances, Repetition } from '../../instances/Instances';
-import { blockKey, callKey, Context, dataBlockKey, ModuleCall, moduleOf, NodeKey } from '../../keys';
+import { blockKey, callKey, Context, dataBlockKey, ModuleCall, moduleOf, NodeKey, WrittenContext } from '../../keys';
 import { ModuleInstances } from '../../instances/ModuleInstances';
 import { placed } from '../../place';
 import { DeclaredBlock, ScopeManager } from '../../config/ScopeManager';
@@ -36,7 +36,7 @@ type Unread = VariableReference | DataReference | ModuleOutputReference | Resour
 /** A value written once for every instance, whose marks a reference takes at `at` once it is held as an instance holds it. */
 export interface Source {
   value: AttributeValue;
-  context: Context;
+  context: WrittenContext;
   declaration: string;
   held: (read: Value, readNode: (node: AttributeValue) => Value) => Value;
   at: AttributePath;
@@ -53,7 +53,7 @@ export interface Written {
 type Values = ReadonlyMap<string, Omit<Source, 'at'>>;
 
 /** Held in the output's type, with its defaults, as an instance holds it. */
-function outputSource(block: OutputBlock, call: ModuleAddress): Omit<Source, 'at'> {
+function outputSource(block: OutputBlock, call: Module): Omit<Source, 'at'> {
   return { value: block.value, context: call, declaration: spell(block), held: (read, readNode) => givenTo('output', block.name, read, declaredOf(block), readNode) };
 }
 
@@ -147,11 +147,10 @@ export class WrittenTypes {
 
   /** An output that names no type is `dynamic`. */
   private callType(reference: ModuleOutputReference, where: Context, position: Position): Written {
-    const call = moduleOf(where).child(reference.module).withoutKeys();
-    const written = call.module();
-    const { every, output, path } = readCall(reference, this.modules.repetitionOf(written), position);
-    const outputs = this.scopeManager.outputsOf(written);
-    const blocks = [...this.scopeManager.outputBlocksOf(written).values()];
+    const call = moduleOf(where).child(reference.module).module();
+    const { every, output, path } = readCall(reference, this.modules.repetitionOf(call), position);
+    const outputs = this.scopeManager.outputsOf(call);
+    const blocks = [...this.scopeManager.outputBlocksOf(call).values()];
     const sensitive = blocks.filter((block) => block.sensitive).map((block) => block.name);
     const from = sourcesOf(new Map(blocks.map((block) => [block.name, outputSource(block, call)])), every, output);
     if (every) return { type: everyOf(every, outputsType(outputs)), sensitive: marked(sensitive, every), from, path };

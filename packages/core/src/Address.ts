@@ -21,7 +21,7 @@ export class Address {
 
   /** The instance a read as written stands in for every instance of `block`, with no key on it or on its module. */
   static unkeyed(block: BlockAddress): Address {
-    return new Address(ModuleAddress.unkeyed(block.module), block.type, block.name);
+    return new Address(ModuleAddress.unkeyed(block.module), block.resourceType, block.name);
   }
 
   /** Every part of the address, so a state entry or plan action built from it drops none. */

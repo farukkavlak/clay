@@ -1,10 +1,10 @@
-import { Address, DataAddress, InstanceKey, Module } from '@clay/core';
+import { BlockAddress, DataBlockAddress, InstanceKey, Module } from '@clay/core';
 import { DataReference, ModuleOutputReference, ParsedReference, parseReference, Position, ResourceReference, Step, stepKey } from '@clay/parser';
 
 import { Repetition, repetitionOfKey } from '../../instances/Instances';
 import { instanceKeyIn } from './instance';
 import { ModuleInstances } from '../../instances/ModuleInstances';
-import { blockKey, callKey, Context, dataBlockKey, localKey, moduleOf, NodeKey, outputKey, variableKey } from '../../keys';
+import { blockKey, callKey, dataBlockKey, localKey, moduleOf, NodeKey, outputKey, variableKey, WrittenContext } from '../../keys';
 
 /** It also walks plain objects, which may have no position. */
 function positionOf(value: unknown): Position | undefined {
@@ -15,7 +15,7 @@ function positionOf(value: unknown): Position | undefined {
 }
 
 /**
- * A resource's or a data source's `key` is its block in the graph, shared by every instance; `block` is that block in the module instance read from.
+ * A resource's or a data source's `key` is its block in the graph, shared by every instance.
  * An output's `call` makes the instance read, and `instanceKey` is the index or key it is read at.
  * With no `name` it reads the whole module, and its `key` is the call, since the module may have no output.
  */
@@ -38,20 +38,20 @@ function keyedByValue(path: Step[], repetition: Repetition | undefined): boolean
 export class ReferenceScanner {
   constructor(private readonly modules: ModuleInstances) {}
 
-  referencesIn(value: unknown, context: Context): Reference[] {
+  referencesIn(value: unknown, context: WrittenContext): Reference[] {
     const references: Reference[] = [];
     this.collect(value, context, references);
     return references;
   }
 
-  private collect(value: unknown, context: Context, references: Reference[]): void {
+  private collect(value: unknown, context: WrittenContext, references: Reference[]): void {
     if (!value || typeof value !== 'object') return;
 
     if (Array.isArray(value)) for (const item of value) this.collect(item, context, references);
     else this.collectFromObject(value as Record<string, unknown>, context, references);
   }
 
-  private collectFromObject(obj: Record<string, unknown>, context: Context, references: Reference[]): void {
+  private collectFromObject(obj: Record<string, unknown>, context: WrittenContext, references: Reference[]): void {
     const position = positionOf(obj.position);
 
     if (obj.type === 'Reference' && Array.isArray(obj.value)) this.addReference(obj.value as Step[], context, references, position);
@@ -59,14 +59,14 @@ export class ReferenceScanner {
   }
 
   /** What an index reads is read too, so the reference waits for it. */
-  private addReference(refParts: Step[], context: Context, references: Reference[], position?: Position): void {
+  private addReference(refParts: Step[], context: WrittenContext, references: Reference[], position?: Position): void {
     const found = this.referenceOf(parseReference(refParts, position), context);
     if (found) references.push({ ...found, position });
 
     for (const part of refParts) if ('index' in part) this.collect(part.index, context, references);
   }
 
-  private referenceOf(reference: ParsedReference, context: Context): Reference | undefined {
+  private referenceOf(reference: ParsedReference, context: WrittenContext): Reference | undefined {
     const module = moduleOf(context);
 
     switch (reference.kind) {
@@ -76,7 +76,7 @@ export class ReferenceScanner {
         return undefined;
       }
       case 'data': {
-        const key = dataBlockKey(new DataAddress(module, reference.type, reference.name).block());
+        const key = dataBlockKey(new DataBlockAddress(module, reference.type, reference.name));
 
         return { kind: 'data', key, name: `data.${reference.type}.${reference.name}`, reference };
       }
@@ -91,10 +91,10 @@ export class ReferenceScanner {
         return { kind: 'self' };
       }
       case 'variable': {
-        return { kind: 'variable', key: variableKey(module.module(), reference.name), name: reference.name };
+        return { kind: 'variable', key: variableKey(module, reference.name), name: reference.name };
       }
       case 'local': {
-        return { kind: 'local', key: localKey(module.module(), reference.name), name: reference.name };
+        return { kind: 'local', key: localKey(module, reference.name), name: reference.name };
       }
       case 'module': {
         return { kind: 'output', ...this.outputOf(reference, context) };
@@ -106,8 +106,8 @@ export class ReferenceScanner {
   }
 
   /** The graph checks the steps later, once it knows the module exists. */
-  private outputOf(reference: ModuleOutputReference, context: Context): Omit<Extract<Reference, { kind: 'output' }>, 'kind' | 'position'> {
-    const call = moduleOf(context).child(reference.module).module();
+  private outputOf(reference: ModuleOutputReference, context: WrittenContext): Omit<Extract<Reference, { kind: 'output' }>, 'kind' | 'position'> {
+    const call = moduleOf(context).child(reference.module);
     const first = instanceKeyIn(reference.path);
     const repetition = this.modules.repetitionOf(call);
     const instanceKey = repetition === repetitionOfKey(first) ? first : undefined;
@@ -128,7 +128,7 @@ export class ReferenceScanner {
   }
 
   /** The graph checks the steps later. */
-  private addressesOf(reference: ResourceReference, context: Context): { key: NodeKey } {
-    return { key: blockKey(new Address(moduleOf(context), reference.type, reference.name).block()) };
+  private addressesOf(reference: ResourceReference, context: WrittenContext): { key: NodeKey } {
+    return { key: blockKey(new BlockAddress(moduleOf(context), reference.type, reference.name)) };
   }
 }

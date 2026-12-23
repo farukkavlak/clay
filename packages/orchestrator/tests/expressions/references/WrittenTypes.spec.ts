@@ -1,5 +1,5 @@
 import { Type, types } from '@clay/provider';
-import { Address, DataAddress, EVERY_ITEM, ModuleAddress } from '@clay/core';
+import { Address, BlockAddress, DataAddress, DataBlockAddress, EVERY_ITEM, Module, ModuleAddress } from '@clay/core';
 import { DataReference, ModuleOutputReference, parseReference, ResourceReference, spell } from '@clay/parser';
 import { describe, expect, it } from 'vitest';
 
@@ -19,8 +19,8 @@ const schemas = schemasOf([['random_string', { id: { type: types.string, compute
 /** Every block is declared at load, with what it is given. */
 const declaring = (type: string, name: string, attributes = {}) => {
   const scopes = new ScopeManager(new Versions());
-  const context = new Address(ModuleAddress.root, type, name);
-  scopes.declareBlock(blockKey(context.block()), { block: resourceBlock(type, name, attributes), context });
+  const context = new BlockAddress(Module.root, type, name);
+  scopes.declareBlock(blockKey(context), { block: resourceBlock(type, name, attributes), context });
   return scopes;
 };
 
@@ -90,7 +90,10 @@ describe('the marks a data source reference will have, read before any instance 
   const marked = schemasOf([], [['secret_file', { value: { type: types.string, computed: true, sensitive: true }, path: { type: types.string, required: true } }]]);
 
   const scopes = new ScopeManager(new Versions());
-  scopes.declareBlock(dataBlockKey(new DataAddress(ModuleAddress.root, 'secret_file', 'f').block()), { block: dataBlock('secret_file', 'f'), context: ModuleAddress.root });
+  scopes.declareBlock(dataBlockKey(new DataAddress(ModuleAddress.root, 'secret_file', 'f').block()), {
+    block: dataBlock('secret_file', 'f'),
+    context: new DataBlockAddress(Module.root, 'secret_file', 'f'),
+  });
 
   const marksOf = (instances: Instances, ...path: (string | number)[]) =>
     new WrittenTypes(scopes, marked, instances, new ModuleInstances()).typeOf(
@@ -165,7 +168,7 @@ describe('the marks a module output reference will have, read before any instanc
 
 describe('the values whose marks a reference takes, read before any instance exists', () => {
   const LENGTH = str('4');
-  const block = { context: new Address(ModuleAddress.root, 'random_string', 's'), declaration: spell(resourceBlock('random_string', 's')), held: expect.any(Function) };
+  const block = { context: new BlockAddress(Module.root, 'random_string', 's'), declaration: spell(resourceBlock('random_string', 's')), held: expect.any(Function) };
 
   const sourcesOf = (repetition: 'count' | 'for_each' | undefined, ...path: (string | number)[]) => {
     const instances = new Instances();
@@ -192,11 +195,11 @@ describe('the values whose marks a reference takes, read before any instance exi
   });
 
   it('is the value of the output named', () => {
-    expect(outputOf(undefined, 'name').from).toEqual([{ value: NAME.value, context: ModuleAddress.root.child('n'), declaration: spell(NAME), held: expect.any(Function), at: [] }]);
+    expect(outputOf(undefined, 'name').from).toEqual([{ value: NAME.value, context: Module.root.child('n'), declaration: spell(NAME), held: expect.any(Function), at: [] }]);
   });
 
   it('is the value of each output, at its name, in the whole instance and under every instance', () => {
-    const call = ModuleAddress.root.child('n');
+    const call = Module.root.child('n');
 
     expect(outputOf(undefined).from.map(({ at }) => at)).toEqual([['size'], ['name']]);
     expect(outputOf('count').from).toEqual([

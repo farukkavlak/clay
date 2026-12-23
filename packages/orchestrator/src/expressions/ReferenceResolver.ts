@@ -24,7 +24,7 @@ import {
 
 import { Instances } from '../instances/Instances';
 import { functionCalled } from './functions';
-import { Context, dataBlockIn, ImportItem, instanceKeyOf, ModuleCall, moduleOf, resourceBlockIn } from '../keys';
+import { Context, dataBlockIn, ImportItem, instanceKeyOf, ModuleCall, moduleOf, resourceBlockIn, unkeyed, WrittenContext } from '../keys';
 import { tryAt } from '../place';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { asBoolean } from './operators';
@@ -232,9 +232,9 @@ export class ReferenceResolver {
 
   /** Placed at the local, so a mistake in it is not reported at whatever reads it first. */
   private writtenLocal(reference: LocalReference, where: Context): Value {
-    const module = moduleOf(where).withoutKeys();
+    const module = moduleOf(where).module();
     // The graph has already refused one that reads itself.
-    const local = this.scopeManager.declaredLocal(module.module(), reference.name);
+    const local = this.scopeManager.declaredLocal(module, reference.name);
     const read = this.writtenLocals.get(local.value) ?? tryAt(local.value.position, spell(local), module, () => this.readAsWritten(local.value, module));
 
     this.writtenLocals.set(local.value, read);
@@ -304,9 +304,9 @@ export class ReferenceResolver {
   }
 
   /** A reference reads as unknown of the type it will have, and a local as its value read the same way, so one read covers every instance of the block. */
-  readAsWritten(node: AttributeValue, context: Context): Value {
+  readAsWritten(node: AttributeValue, context: WrittenContext): Value {
     // Nothing reads the state here.
-    return withinNesting(node, this.resolveItem(node, emptyState(), context, { ...READING, asWritten: true }));
+    return withinNesting(node, this.resolveItem(node, emptyState(), unkeyed(context), { ...READING, asWritten: true }));
   }
 
   /** A literal list is a tuple and a literal map an object. */

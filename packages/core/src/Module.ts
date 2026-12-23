@@ -12,6 +12,11 @@ export class Module {
     return this.calls.length === 0;
   }
 
+  /** How many calls deep it is; the root is 0. */
+  get depth(): number {
+    return this.calls.length;
+  }
+
   /** The module whose call made this one. */
   get caller(): Module {
     return new Module(this.call().caller);

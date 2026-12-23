@@ -16,6 +16,11 @@ export class DataAddress {
     this.key = key;
   }
 
+  /** The instance a read as written stands in for every instance of `block`, with no key on it or on its module. */
+  static unkeyed(block: DataBlockAddress): DataAddress {
+    return new DataAddress(ModuleAddress.unkeyed(block.module), block.type, block.name);
+  }
+
   /** The block every instance of this one is made from. */
   block(): DataBlockAddress {
     return new DataBlockAddress(this.module.module(), this.type, this.name);

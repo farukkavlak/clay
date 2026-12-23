@@ -1,5 +1,5 @@
 import { ExactNumber, Schema, types, UNKNOWN } from '@clay/provider';
-import { Address, ModuleAddress, State, STATE_VERSION } from '@clay/core';
+import { Address, Module, ModuleAddress, State, STATE_VERSION } from '@clay/core';
 import { AttributeValue, ConfigError, OutputBlock, parseModule, TemplatePart } from '@clay/parser';
 import { describe, expect, it } from 'vitest';
 
@@ -8,7 +8,7 @@ import { ModuleInstances } from '../../src/instances/ModuleInstances';
 import { Planned } from '../../src/values/Planned';
 import { Versions } from '../../src/values/Versions';
 import { InstanceKeys } from '../../src/expressions/references/InstanceKeys';
-import { blockKey } from '../../src/keys';
+import { blockKey, WrittenCall } from '../../src/keys';
 import { ReferenceResolver } from '../../src/expressions/ReferenceResolver';
 import { UnresolvedReferenceError } from '../../src/expressions/UnresolvedReferenceError';
 import { ScopeManager } from '../../src/config/ScopeManager';
@@ -102,7 +102,7 @@ describe('ReferenceResolver', () => {
 
   it('joins a template into text', () => {
     const scopes = new ScopeManager(versions);
-    scopes.setVariable(ModuleAddress.root.module(), 'my_var', { value: str('var_value'), position, context: ModuleAddress.root, block: 'variable "my_var"' });
+    scopes.setVariable(ModuleAddress.root.module(), 'my_var', { value: str('var_value'), position, context: Module.root, block: 'variable "my_var"' });
 
     expect(resolverWith(scopes).resolveValue(template('Var: ', reference('var', 'my_var'), ', Res: ', reference('resource', 'test', 'val')), state, context)).toEqual(
       valueOf(types.string, 'Var: var_value, Res: resolved')
@@ -111,7 +111,7 @@ describe('ReferenceResolver', () => {
 
   it('gives a template of one reference as the value itself, type and all', () => {
     const scopes = new ScopeManager(versions);
-    scopes.setVariable(ModuleAddress.root.module(), 'n', { value: num('8'), position, context: ModuleAddress.root, block: 'variable "n"' });
+    scopes.setVariable(ModuleAddress.root.module(), 'n', { value: num('8'), position, context: Module.root, block: 'variable "n"' });
 
     expect(resolverWith(scopes).resolveValue(template(reference('var', 'n')), state, context)).toEqual(valueOf(types.number, ExactNumber.parse('8')));
   });
@@ -127,7 +127,7 @@ describe('ReferenceResolver', () => {
     ['null', { type: 'Null', position } as AttributeValue, 'var.x is null and cannot be joined into a string'],
   ])('refuses to join %s into text', (_, value, message) => {
     const scopes = new ScopeManager(versions);
-    scopes.setVariable(ModuleAddress.root.module(), 'x', { value, position, context: ModuleAddress.root, block: 'variable "x"' });
+    scopes.setVariable(ModuleAddress.root.module(), 'x', { value, position, context: Module.root, block: 'variable "x"' });
 
     expect(() => resolverWith(scopes).resolveValue(template('a ', reference('var', 'x')), state, context)).toThrow(new ConfigError(message, position));
   });
@@ -468,7 +468,7 @@ describe('ReferenceResolver', () => {
       scopes.setVariable(ModuleAddress.root.child('a').child('b').module(), 'x', {
         value: reference('module', 'c', 'out'),
         position,
-        context: ModuleAddress.root.child('a'),
+        context: new WrittenCall(Module.root.child('a').child('b')),
         block: 'variable "x"',
       });
       scopes.setOutput(ModuleAddress.root.child('a', 1).child('c'), 'out', valueOf(types.string, 'from a[1]'));

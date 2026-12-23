@@ -95,7 +95,7 @@ export class DataPlanner {
 
       return this.modules
         .of(read.module)
-        .map((instance) => new Address(instance, read.type, read.name))
+        .map((instance) => new Address(instance, read.resourceType, read.name))
         .filter((instance) => covers(dependency, instance))
         .flatMap((instance) => this.instancesIn(instance));
     });

@@ -1,7 +1,7 @@
-import { Address, DataAddress, Module, ModuleAddress } from '@clay/core';
+import { Address, BlockAddress, DataAddress, DataBlockAddress, Module, ModuleAddress } from '@clay/core';
 import { describe, expect, it } from 'vitest';
 
-import { blockKey, callIn, callKey, dataBlockIn, dataBlockKey, localKey, outputKey, variableKey } from '../src/keys';
+import { blockKey, callIn, callKey, dataBlockIn, contextIn, dataBlockKey, localKey, ModuleCall, moduleOf, outputKey, unkeyed, variableKey, WrittenCall } from '../src/keys';
 
 describe('keys', () => {
   it.each([
@@ -37,5 +37,36 @@ describe('keys', () => {
 
   it('keys a resource by its block as the configuration writes it, with no key of an instance or of a module', () => {
     expect(blockKey(new Address(ModuleAddress.root.child('app', 0).child('db', 'x'), 'local_file', 'a', 2).block())).toBe('module.app.module.db.local_file.a');
+  });
+});
+
+describe('a place as the configuration writes it', () => {
+  const app = Module.root.child('app');
+  const db = app.child('db');
+  const inApp = ModuleAddress.root.child('app');
+
+  it.each([
+    ['a resource block', new BlockAddress(app, 'local_file', 'a'), new Address(inApp, 'local_file', 'a')],
+    ['a data source block', new DataBlockAddress(app, 'local_file', 'a'), new DataAddress(inApp, 'local_file', 'a')],
+    ['a module', app, inApp],
+    ['a module call', new WrittenCall(db), new ModuleCall(inApp.child('db'))],
+  ])('stands in for every instance of %s, with no key', (_, written, instance) => {
+    expect(unkeyed(written)).toStrictEqual(instance);
+  });
+
+  it.each([
+    ['a resource block, its own', new BlockAddress(app, 'local_file', 'a'), app],
+    ['a data source block, its own', new DataBlockAddress(app, 'local_file', 'a'), app],
+    ['a module, itself', db, db],
+    ['a module call, the caller', new WrittenCall(db), app],
+  ])('gives the module read from in %s', (_, written, module) => {
+    expect(moduleOf(written)).toEqual(module);
+  });
+
+  it('is read in the instance of its module, and an input in the call that makes the instance', () => {
+    const instance = inApp.child('db', 1);
+
+    expect(contextIn(db, instance)).toEqual(instance);
+    expect(contextIn(new WrittenCall(db), instance)).toEqual(new ModuleCall(instance));
   });
 });

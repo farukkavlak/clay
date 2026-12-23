@@ -99,10 +99,6 @@ export class ModuleAddress {
     return new Module(this.path.map(({ name }) => name));
   }
 
-  withoutKeys(): ModuleAddress {
-    return new ModuleAddress(this.path.map(({ name }) => ({ name })));
-  }
-
   /** `name` as this module holds it: `module.app.x` for `x`, and `x` itself at the root. */
   qualify(name: string): string {
     return this.isRoot() ? name : `${this}.${name}`;

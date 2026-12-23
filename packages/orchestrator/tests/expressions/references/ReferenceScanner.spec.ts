@@ -1,4 +1,4 @@
-import { Address, ModuleAddress } from '@clay/core';
+import { BlockAddress, Module } from '@clay/core';
 import { describe, expect, it } from 'vitest';
 
 import { ModuleInstances } from '../../../src/instances/ModuleInstances';
@@ -10,8 +10,8 @@ const keysOf = (references: Reference[]) =>
 
 describe('ReferenceScanner', () => {
   const scanner = new ReferenceScanner(new ModuleInstances());
-  const context = new Address(ModuleAddress.root, 'resource', 'main');
-  const inModule = new Address(ModuleAddress.root.child('app'), 'resource', 'main');
+  const context = new BlockAddress(Module.root, 'resource', 'main');
+  const inModule = new BlockAddress(Module.root.child('app'), 'resource', 'main');
 
   it('finds self as a reference to no block, so it adds no edge', () => {
     const attributes = { command: { type: 'Reference', value: steps('self', 'path') } };
@@ -32,10 +32,8 @@ describe('ReferenceScanner', () => {
   });
 
   // The graph holds the block once for all module instances.
-  it('keys a resource read in an instance of a module by its block', () => {
-    const inInstance = new Address(ModuleAddress.root.child('app', 0), 'resource', 'main');
-
-    const [found] = scanner.referencesIn({ type: 'Reference', value: steps('resource', 'dep', 1, 'id') }, inInstance);
+  it('keys an instance of a resource read in a module by its block', () => {
+    const [found] = scanner.referencesIn({ type: 'Reference', value: steps('resource', 'dep', 1, 'id') }, inModule);
 
     expect(found).toMatchObject({ key: 'module.app.resource.dep' });
   });
@@ -43,30 +41,27 @@ describe('ReferenceScanner', () => {
   it.each([
     ['a variable', 'var', 'module.app.vars:x'],
     ['a local', 'local', 'module.app.locals:x'],
-  ])('keys %s read in an instance of a module by its node, which every instance shares', (_, kind, key) => {
-    const inInstance = new Address(ModuleAddress.root.child('app', 0), 'resource', 'main');
-
-    expect(keysOf(scanner.referencesIn({ type: 'Reference', value: steps(kind, 'x') }, inInstance))).toEqual([key]);
+  ])('keys %s read in a module by its node, which every instance shares', (_, kind, key) => {
+    expect(keysOf(scanner.referencesIn({ type: 'Reference', value: steps(kind, 'x') }, inModule))).toEqual([key]);
   });
 
   // One graph node per output, shared by all instances; the plan reads the instance the index names.
-  it('keys an output read in an instance of a module by its node, and names the output of the instance read and the call as written', () => {
+  it('keys an output read in a module by its node, and names the output of the instance read and the call as written', () => {
     const modules = new ModuleInstances();
-    modules.declare(ModuleAddress.root.child('app').child('db').module(), 'count');
-    const inInstance = new Address(ModuleAddress.root.child('app', 0), 'resource', 'main');
+    modules.declare(Module.root.child('app').child('db'), 'count');
 
-    const [found] = new ReferenceScanner(modules).referencesIn({ type: 'Reference', value: steps('module', 'db', 2, 'url') }, inInstance);
+    const [found] = new ReferenceScanner(modules).referencesIn({ type: 'Reference', value: steps('module', 'db', 2, 'url') }, inModule);
 
     expect(found).toMatchObject({
       key: 'module.app.module.db.outputs:url',
-      call: ModuleAddress.root.child('app').child('db').module(),
+      call: Module.root.child('app').child('db'),
       instanceKey: 2,
     });
   });
 
   it('reads the first step of a module called with for_each as its key when it is in brackets', () => {
     const modules = new ModuleInstances();
-    modules.declare(ModuleAddress.root.child('db').module(), 'for_each');
+    modules.declare(Module.root.child('db'), 'for_each');
 
     const [found] = new ReferenceScanner(modules).referencesIn({ type: 'Reference', value: steps('module', 'db', { key: 'eu' }, 'url') }, context);
 
@@ -75,7 +70,7 @@ describe('ReferenceScanner', () => {
 
   it('reads a name after a dot as the output, never as the key of a module called with for_each', () => {
     const modules = new ModuleInstances();
-    modules.declare(ModuleAddress.root.child('db').module(), 'for_each');
+    modules.declare(Module.root.child('db'), 'for_each');
 
     const [found] = new ReferenceScanner(modules).referencesIn({ type: 'Reference', value: steps('module', 'db', 'eu', 'url') }, context);
 
@@ -100,12 +95,6 @@ describe('ReferenceScanner', () => {
     const attributes = { name: { type: 'Reference', value: steps('var', 'name') } };
 
     expect(scanner.referencesIn(attributes, context)).toEqual([{ kind: 'variable', key: 'vars:name', name: 'name' }]);
-  });
-
-  it('reads a variable in the scope of the module it sits in', () => {
-    const attributes = { name: { type: 'Reference', value: steps('var', 'name') } };
-
-    expect(scanner.referencesIn(attributes, inModule)).toEqual([{ kind: 'variable', key: 'module.app.vars:name', name: 'name' }]);
   });
 
   it('finds references inside lists', () => {
@@ -135,7 +124,7 @@ describe('ReferenceScanner', () => {
       {
         kind: 'output',
         key: 'module.vpc.outputs:subnet_id',
-        call: ModuleAddress.root.child('vpc').module(),
+        call: Module.root.child('vpc'),
         scope: 'module.vpc',
         module: 'vpc',
         name: 'subnet_id',

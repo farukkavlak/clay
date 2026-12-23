@@ -15,10 +15,6 @@ describe('ModuleAddress', () => {
     expect(new Address(ModuleAddress.root.child('app', 'a'), 'local_file', 'b', 1).toString()).toBe('module.app["a"].local_file.b[1]');
   });
 
-  it('drops the key of every module for the module as the configuration writes it', () => {
-    expect(ModuleAddress.root.child('app', 0).child('db').child('web', 'a').withoutKeys().toString()).toBe('module.app.module.db.module.web');
-  });
-
   it('drops the key of every module for the module its instances are made from', () => {
     expect(ModuleAddress.root.child('app', 0).child('db').child('web', 'a').module().toString()).toBe('module.app.module.db.module.web');
   });

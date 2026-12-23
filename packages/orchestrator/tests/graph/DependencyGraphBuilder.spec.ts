@@ -7,7 +7,7 @@ import { DependencyGraphBuilder } from '../../src/graph/DependencyGraphBuilder';
 import { resourceDependencies } from '../../src/graph/nodes';
 import { LoadedModule, LoadedResource } from '../../src/config/ModuleLoader';
 import { Instances } from '../../src/instances/Instances';
-import { blockKey, callKey, ModuleCall, variableKey } from '../../src/keys';
+import { blockKey, callKey, variableKey, WrittenCall } from '../../src/keys';
 import { ModuleInstances } from '../../src/instances/ModuleInstances';
 import { ReferenceScanner } from '../../src/expressions/references/ReferenceScanner';
 import { moduleBlock, ref, resourceBlock, steps, str, variableBlock } from '../ast';
@@ -130,7 +130,7 @@ describe('DependencyGraphBuilder', () => {
     const graph = builder.buildExecutionGraph([resource('dep'), inner], [root, child]);
 
     expect(graph.topologicalSort()).toEqual([['resource.dep', 'module:m'], ['module.m.vars:text'], ['module.m.resource.inner']]);
-    expect(graph.getNode(variableKey(ModuleAddress.root.child('m').module(), 'text'))).toMatchObject({ kind: 'variable', context: new ModuleCall(ModuleAddress.root.child('m')) });
+    expect(graph.getNode(variableKey(ModuleAddress.root.child('m').module(), 'text'))).toMatchObject({ kind: 'variable', context: new WrittenCall(Module.root.child('m')) });
   });
 
   it('lists the resources a resource reads from, looking through a module input', () => {

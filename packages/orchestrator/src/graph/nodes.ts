@@ -1,8 +1,8 @@
-import { BlockAddress, DataBlockAddress, Module, ModuleAddress } from '@clay/core';
+import { BlockAddress, DataBlockAddress, Module } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { AttributeValue, DataBlock, ModuleBlock, Position, ProviderBlock, ReferenceNode, ResourceBlock, spellProvider } from '@clay/parser';
 
-import { ModuleCall, NodeKey } from '../keys';
+import { NodeKey, WrittenCall } from '../keys';
 import { Queue } from '../Queue';
 import { Declared } from '../values/declared';
 
@@ -15,7 +15,7 @@ interface InModule {
 export interface ValueNode extends InModule {
   name: string;
   value: AttributeValue | undefined;
-  context: ModuleAddress | ModuleCall;
+  context: Module | WrittenCall;
   position: Position;
   declaration: string;
 }

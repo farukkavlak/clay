@@ -1506,11 +1506,11 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       each instance of another block reads its own, as `rec.a[count.index]`: every dependency
       is held against every instance. 2000 replaces of each of two blocks take about 2.5 seconds
 - [x] `LoadedResource.uniqueId` is `address.toString()` under a second name
-- [ ] A block's key for all its module instances (the graph node) and its key in one module
+- [x] A block's key for all its module instances (the graph node) and its key in one module
       instance are both plain strings, built by hand in many places. The two are the same in
       the root module, so a mix-up passes the tests there. The variable and local keys a
       reference names already differ in this way
-- [ ] A module, resource or data source as the configuration writes it and an instance of
+- [x] A module, resource or data source as the configuration writes it and an instance of
       it are the same type (`ModuleAddress`, `Address`, `DataAddress`), so one passes where
       the other is wanted. Code drops the keys by hand with `withoutKeys()` where it needs the
       written one

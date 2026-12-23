@@ -1,7 +1,7 @@
-import { Module, reasonOf } from '@clay/core';
+import { reasonOf } from '@clay/core';
 import { ConfigError, Position } from '@clay/parser';
 
-import { Context, moduleOf } from './keys';
+import { Context, moduleOf, WrittenContext } from './keys';
 
 /** Without a position, the caller adds one. */
 export function placed(message: string, position?: Position): Error {
@@ -9,9 +9,9 @@ export function placed(message: string, position?: Position): Error {
 }
 
 /** In a module as written, at load or in the graph, or in an instance of one. */
-export const placeOf = (block: string, address: Context | Module) => ({ block, module: (address instanceof Module ? address : moduleOf(address)).toString() || undefined });
+export const placeOf = (block: string, address: Context | WrittenContext) => ({ block, module: moduleOf(address).toString() || undefined });
 
-export function withPlace(error: unknown, position: Position, block: string, address: Context | Module): ConfigError {
+export function withPlace(error: unknown, position: Position, block: string, address: Context | WrittenContext): ConfigError {
   const place = placeOf(block, address);
 
   // An existing position is more precise; only the block is added.
@@ -20,7 +20,7 @@ export function withPlace(error: unknown, position: Position, block: string, add
   return new ConfigError(reasonOf(error), position, place, { cause: error });
 }
 
-export function tryAt<T>(position: Position, block: string, address: Context | Module, work: () => T): T {
+export function tryAt<T>(position: Position, block: string, address: Context | WrittenContext, work: () => T): T {
   try {
     return work();
   } catch (error) {
