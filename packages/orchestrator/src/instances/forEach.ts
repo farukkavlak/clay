@@ -1,3 +1,4 @@
+import { ExpectedError } from '@clay/core';
 import { isUnknown } from '@clay/provider';
 
 import { NotKnownYet } from './NotKnownYet';
@@ -18,8 +19,8 @@ function eachOfItems(value: Value): Map<string, Value> {
       throw new NotKnownYet(
         `for_each must be known when planning: ${words.item(index)} reads a value only an apply makes, and a ${words.kind} names its instances by its ${words.items}`
       );
-    if (typeof data !== 'string') throw new Error(`for_each is a ${words.kind} of strings, but ${words.holds(index)} ${described(child(value, index))}`);
-    if (values.has(data)) throw new Error(`for_each holds ${JSON.stringify(data)} twice; each instance needs a key of its own`);
+    if (typeof data !== 'string') throw new ExpectedError(`for_each is a ${words.kind} of strings, but ${words.holds(index)} ${described(child(value, index))}`);
+    if (values.has(data)) throw new ExpectedError(`for_each holds ${JSON.stringify(data)} twice; each instance needs a key of its own`);
 
     values.set(data, child(value, index));
   }
@@ -36,7 +37,7 @@ function entriesOf(value: Value): [string, Value][] {
 const TAKEN = new Set(['map', 'object', 'list', 'tuple', 'set']);
 
 function notTaken(value: Value): Error {
-  return new Error(`for_each is a map, or a list or a set of strings, not ${described(value)}${nullSource(value)}`);
+  return new ExpectedError(`for_each is a map, or a list or a set of strings, not ${described(value)}${nullSource(value)}`);
 }
 
 /** A map's keys are sensitive only where the whole map is; a list's or a set's items are its keys. */
@@ -55,7 +56,7 @@ function keysSensitive(value: Value): boolean {
 export function eachFrom(value: Value): Map<string, Value> {
   const taken = TAKEN.has(value.type.kind);
   if (!taken && value.type.kind !== 'dynamic') throw notTaken(value);
-  if (keysSensitive(value)) throw new Error('for_each is sensitive: a key shows in an address, so it cannot be hidden');
+  if (keysSensitive(value)) throw new ExpectedError('for_each is sensitive: a key shows in an address, so it cannot be hidden');
   if (isUnknown(value.data)) throw new NotKnownYet('for_each must be known when planning: it reads a value only an apply makes');
   if (value.data === null || !taken) throw notTaken(value);
 

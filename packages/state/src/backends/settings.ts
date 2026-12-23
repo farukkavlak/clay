@@ -1,3 +1,4 @@
+import { ExpectedError } from '@clay/core';
 import { ExactNumber } from '@clay/provider';
 import { checkedUrl } from '@clay/http';
 import { BackendBlock, ConfigError, spellBackend } from '@clay/parser';
@@ -80,12 +81,12 @@ export function blockSettings(block: BackendBlock): Settings {
   };
 }
 
-export const unwritten = (record: string) => new Error(`${record} is not what \`clay init\` writes; remove it and run \`clay init\``);
+export const unwritten = (record: string) => new ExpectedError(`${record} is not what \`clay init\` writes; remove it and run \`clay init\``);
 
 /** A record that does not build a backend of Clay's own was not written by `init`, whatever is wrong with it. A package may have changed since, so what it refuses is said. */
 export function recordSettings(type: string, values: Readonly<Record<string, unknown>>, record: string, ofPackage: boolean): Settings {
   const refuse = (problem: string): never => {
-    throw ofPackage ? new Error(`${record}: ${problem}`) : unwritten(record);
+    throw ofPackage ? new ExpectedError(`${record}: ${problem}`) : unwritten(record);
   };
   const another = 'a setting has another type than the package takes';
   const textIn = (value: unknown): string => (typeof value === 'string' && value !== '' ? value : refuse(another));
@@ -102,7 +103,7 @@ export function recordSettings(type: string, values: Readonly<Record<string, unk
     refuse,
     refuseName: refuse,
     cannotUse: (problem, _name, cause) => {
-      throw new Error(problem, { cause });
+      throw new ExpectedError(problem, { cause });
     },
   };
 }

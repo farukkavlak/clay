@@ -81,7 +81,7 @@ export class WrittenCheck {
     // Each value is checked before any provider or provisioner is asked.
     const provisioned = (block.provisioners ?? []).map((provisioner) => this.checkProvisioner(provisioner, block, address));
     const asked = [
-      this.askProvider(block, block.resourceType, given, schema, address, (type, config) => this.providers.get(type).validate(type, config)),
+      this.askProvider(block, block.resourceType, given, schema, address, (type, config) => this.providers.validate(type, config)),
       ...provisioned.map((ask) => ask()),
     ];
     return inOrder(asked);
@@ -92,7 +92,7 @@ export class WrittenCheck {
     const schema = this.schemas.provisioners.get(type);
     const given = this.checkAttributes(type, attributes, schema, spell(block), address);
 
-    return () => this.ask(type, given, schema, () => this.provisioners.get(type).validate(plainOf(given)), position, block, address);
+    return () => this.ask(type, given, schema, () => this.provisioners.validate(type, plainOf(given)), position, block, address);
   }
 
   private checkData(block: DataBlock, module: Module): Promise<void> {
@@ -102,7 +102,7 @@ export class WrittenCheck {
     this.checkRepetition(block, declaration, module);
     // In the block, so `each.value` finds its for_each.
     const given = this.checkAttributes(block.dataSourceType, block.attributes, schema, declaration, new DataBlockAddress(module, block.dataSourceType, block.name));
-    return this.askProvider(block, block.dataSourceType, given, schema, module, (type, config) => this.providers.reader(type).validateDataSource(type, config));
+    return this.askProvider(block, block.dataSourceType, given, schema, module, (type, config) => this.providers.validateDataSource(type, config));
   }
 
   /** As the provider receives them: a null sets nothing. */

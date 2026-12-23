@@ -1,5 +1,5 @@
 import { AttributePath, isRecord, isUnknown, Schema } from '@clay/provider';
-import { Address, DeposedObject, Resource, State, touchesSensitive } from '@clay/core';
+import { Address, DeposedObject, ExpectedError, Resource, State, touchesSensitive } from '@clay/core';
 import { ResourceBlock, spell } from '@clay/parser';
 import { offApply, offFinal, offPlan, PlanAction } from '@clay/planner';
 
@@ -161,7 +161,7 @@ export class ActionExecutor {
     const conformed = placedIn(block, Address.of(action), () => conformValues(type, schema, inputs));
     const off = offPlan(schema, action.planned, ignoring ? keepPrior(conformed, [], ignoring.prior, ignoring.paths).config : conformed);
     const hidden = [...(action.sensitive ?? []), ...sensitiveAmong(inputs)];
-    if (off) throw new Error(offPlanMessage(off, hidden));
+    if (off) throw new ExpectedError(offPlanMessage(off, hidden));
 
     const final = await this.finalPlan(action, schema, action.after, inputs, currentState, hidden, ignoring);
     await this.sameObjects.claim(action, final.after, hidden, currentState);
@@ -195,7 +195,7 @@ export class ActionExecutor {
     const type = action.resourceType;
     const current = action.type === 'UPDATE' ? objectAt(Address.of(action), currentState) : undefined;
     const final = await this.planner.plan(this.providers.get(action), type, schema, current, inputs, ignoring);
-    if (final.replace) throw new Error(`${type} planned at apply to replace what the plan changed in place, which is a bug in the provider`);
+    if (final.replace) throw new ExpectedError(`${type} planned at apply to replace what the plan changed in place, which is a bug in the provider`);
 
     const mismatches = offFinal(schema, after, final.after);
     if (mismatches.length > 0) throw inconsistent(type, 'plan', mismatches, hidden);
@@ -290,7 +290,7 @@ export class ActionExecutor {
 
   /** Whatever the failure, what the provider made exists, so the state keeps it for the next plan to replace. */
   private keepMade(action: PlanAction, currentState: State, sending: Sending, object: unknown, replacing: Resource | undefined, failure: unknown): void {
-    if (!isRecord(object)) throw new Error(`${action.resourceType} reported it made something that is no object, which is a bug in the provider`, { cause: failure });
+    if (!isRecord(object)) throw new ExpectedError(`${action.resourceType} reported it made something that is no object, which is a bug in the provider`, { cause: failure });
 
     this.keep(action, currentState, sending, this.returned(sending, known(object)), replacing).tainted = true;
   }

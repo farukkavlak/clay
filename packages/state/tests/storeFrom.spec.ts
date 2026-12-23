@@ -2,9 +2,10 @@ import { emptyState } from '@clay/core';
 import { BackendBlock, ConfigError } from '@clay/parser';
 import { OpenRequest, TextStore } from '@clay/provider';
 import path from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { backendFrom, Environment, newLockInfo, PackageStores, StateLocked, StateManager, StoreBackend } from '../src';
+import { CheckedStore } from '../src/backends/CheckedStore';
 import { MemoryStore, memoryStore, memoryStores, MemoryTexts, packageStores, storeBlock } from './memoryStore';
 
 const dir = path.resolve('/project');
@@ -120,7 +121,7 @@ describe('a backend on a store of a package', () => {
 
     expect(error.message).toBe('x is undefined');
     expect(error.position).toMatchObject(LABEL);
-    expect(error.cause).toBeInstanceOf(TypeError);
+    expect(error.cause).toHaveProperty('thrown', expect.any(TypeError));
   });
 
   const store = memoryStore(() => new MemoryStore(new Map(), 'b'));
@@ -418,5 +419,41 @@ describe('a lock that fails to be released', () => {
     texts.set(LOCK, JSON.stringify(newLockInfo('plan')));
 
     await expect(manager.unlock()).rejects.toThrow(/^memory:\/\/b\/env\/s\.json\.lock holds a lock this run did not take, so it is left in place$/);
+  });
+});
+
+describe('a bug in Clay while it opens a store', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('is thrown as it is, and not as a mistake in the block', () => {
+    const bug = new TypeError('x is undefined');
+    vi.spyOn(CheckedStore.prototype, 'tooLong').mockImplementation(() => {
+      throw bug;
+    });
+
+    expect(() => built(storeBlock(PLACE), memoryStores(new Map()))).toThrow(bug);
+  });
+});
+
+/** A backend on a store in memory, but for `answers`. */
+const backendWith = (answers: object) => built(storeBlock(PLACE), packageStores({ bucket: memoryStore(() => Object.assign(new MemoryStore(new Map(), 'b'), answers)) }));
+
+describe('a store that says another request was on the key', () => {
+  const raced = { raced: new Error('409') };
+
+  it('fails the write with what the store said, which is no bug in Clay', async () => {
+    const backend = backendWith({ putIfAbsent: async () => raced });
+
+    await expect(backend.writeIfAbsent({ ...emptyState(), lineage: 'l' })).rejects.toMatchObject({ message: '409', thrown: raced.raced });
+  });
+
+  it('fails the release with what the store said, which is no bug in Clay', async () => {
+    const backend = backendWith({ deleteVersion: async () => raced });
+    const info = newLockInfo('apply');
+    await backend.lock(info);
+
+    await expect(backend.unlock(info.id)).rejects.toMatchObject({ message: '409', thrown: raced.raced });
   });
 });

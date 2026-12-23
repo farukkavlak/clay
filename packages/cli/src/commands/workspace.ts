@@ -1,4 +1,4 @@
-import { emptyState, State } from '@clay/core';
+import { emptyState, ExpectedError, State } from '@clay/core';
 import { ConfigFiles } from '@clay/orchestrator';
 import {
   checkWorkspaceName,
@@ -38,8 +38,8 @@ async function announceNew(cwd: string, name: string, given: string | undefined)
 /** Under the lock of the new workspace, so of two made at once with one name, one is refused. */
 async function newWorkspace(cwd: string, files: ConfigFiles, name: string, lockTimeout?: number): Promise<number> {
   const given = givenWorkspace(process.env);
-  if (given !== undefined && given !== name) throw new Error(`CLAY_WORKSPACE names workspace "${given}"; unset it, or set it to "${name}", to make "${name}"`);
-  if (name === DEFAULT_WORKSPACE) throw new Error(`Workspace "${name}" exists already`);
+  if (given !== undefined && given !== name) throw new ExpectedError(`CLAY_WORKSPACE names workspace "${given}"; unset it, or set it to "${name}", to make "${name}"`);
+  if (name === DEFAULT_WORKSPACE) throw new ExpectedError(`Workspace "${name}" exists already`);
 
   const backend = await checkedBackend(cwd, files);
   await backend.check();
@@ -49,7 +49,7 @@ async function newWorkspace(cwd: string, files: ConfigFiles, name: string, lockT
 
   return releasedAfter(manager, async () => {
     await stoppedAtOnce([manager], () => manager.lock('workspace new'));
-    if (!(await manager.writeIfAbsent(emptyState()))) throw new Error(`Workspace "${name}" exists already`);
+    if (!(await manager.writeIfAbsent(emptyState()))) throw new ExpectedError(`Workspace "${name}" exists already`);
 
     await announceNew(cwd, name, given);
     return 0;
@@ -57,7 +57,7 @@ async function newWorkspace(cwd: string, files: ConfigFiles, name: string, lockT
 }
 
 async function select(cwd: string, files: ConfigFiles, name: string): Promise<number> {
-  if (givenWorkspace(process.env) !== undefined) throw new Error('CLAY_WORKSPACE chooses the workspace, so selecting one would change nothing; unset it first');
+  if (givenWorkspace(process.env) !== undefined) throw new ExpectedError('CLAY_WORKSPACE chooses the workspace, so selecting one would change nothing; unset it first');
 
   await workspaceBackend(await checkedBackend(cwd, files), name);
   await selectWorkspace(cwd, name);
@@ -65,7 +65,7 @@ async function select(cwd: string, files: ConfigFiles, name: string): Promise<nu
   return 0;
 }
 
-const missing = (name: string) => new Error(noWorkspace(name));
+const missing = (name: string) => new ExpectedError(noWorkspace(name));
 
 const holdsObjects = ({ resources, deposed }: State) => Object.keys(resources).length > 0 || Object.keys(deposed ?? {}).length > 0;
 
@@ -75,7 +75,7 @@ async function deletedUnderLock(named: NamedWorkspace, manager: StateManager, na
     return !force && holdsObjects(await manager.read());
   });
   if (holds)
-    throw new Error(
+    throw new ExpectedError(
       `Workspace "${name}" still has resources in its state; destroy them with \`clay destroy\` in that workspace first, or delete it with --force, which forgets them and leaves them in place`
     );
 
@@ -87,8 +87,8 @@ async function deletedUnderLock(named: NamedWorkspace, manager: StateManager, na
 async function deleteWorkspace(cwd: string, files: ConfigFiles, name: string, options: { force?: boolean; lockTimeout?: number }): Promise<number> {
   // Delete does not run on this workspace, but a wrong name is still refused.
   givenWorkspace(process.env);
-  if (name === DEFAULT_WORKSPACE) throw new Error(`Workspace "${name}" always exists, and cannot be deleted`);
-  if (name === selectedWorkspace(cwd)) throw new Error(`Workspace "${name}" is selected; select another one before deleting it`);
+  if (name === DEFAULT_WORKSPACE) throw new ExpectedError(`Workspace "${name}" always exists, and cannot be deleted`);
+  if (name === selectedWorkspace(cwd)) throw new ExpectedError(`Workspace "${name}" is selected; select another one before deleting it`);
 
   const named = namedWorkspace(await checkedBackend(cwd, files), name);
   if (!(await named.exists())) throw missing(name);

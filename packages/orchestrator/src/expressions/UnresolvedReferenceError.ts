@@ -1,9 +1,10 @@
+import { ExpectedError } from '@clay/core';
 import { AttributePath, Type, types, UNKNOWN } from '@clay/provider';
 
 import { Value, valueOf, withSensitive } from '../values/Value';
 
 /** Thrown when a value is known only after apply; `type` is its future type, where known, and `sensitive` its sensitive parts. */
-export class UnresolvedReferenceError extends Error {
+export class UnresolvedReferenceError extends ExpectedError {
   constructor(
     message: string,
     readonly type: Type = types.dynamic,

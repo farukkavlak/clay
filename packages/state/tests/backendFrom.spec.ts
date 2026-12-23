@@ -61,6 +61,7 @@ describe('backendFrom', () => {
   it.each([
     ['a number', 'path = 1', 'path of backend "local" is a string written out'],
     ['a template', 'path = "${1}"', 'path of backend "local" is a string written out'],
+    ['one with a NUL character', String.raw`path = "a\u0000b"`, 'path of backend "local" has a NUL character, which no path holds'],
     ['nothing', 'path = ""', 'path of backend "local" must not be empty'],
     ['a configuration file', 'path = "main.clay"', 'path of backend "local" is "main.clay", and a file ending in .clay is configuration'],
     ['one in another case', 'path = "MAIN.Clay"', 'path of backend "local" is "MAIN.Clay", and a file ending in .clay is configuration'],

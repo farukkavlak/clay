@@ -1,5 +1,5 @@
 import { Provider, Provisioner, Schema } from '@clay/provider';
-import { emptyState, reasonOf, Resource, State } from '@clay/core';
+import { emptyState, ExpectedError, Resource, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { Statement } from '@clay/parser';
 import { outputChanges, plan, Plan, VariableInput } from '@clay/planner';
@@ -18,6 +18,7 @@ import { checkSameObjects } from './checks/sameObject';
 import { ConfigFiles } from './config/ConfigFiles';
 import { inputsFor } from './config/givenValues';
 import { Part, RootValues } from './config/ModuleLoader';
+import { about } from './place';
 import { ProviderInstances } from './providers/ProviderInstances';
 import { ProviderRegistry } from './providers/ProviderRegistry';
 import { ProvisionerRegistry } from './providers/ProvisionerRegistry';
@@ -70,8 +71,8 @@ export interface RunOptions {
 
 /** A plan made with no state written yet is held to none being written since. */
 function checkSameState(state: State, saved: Plan): void {
-  if (saved.lineage !== undefined && state.lineage !== saved.lineage) throw new Error('The plan was made against another state. Plan again.');
-  if (state.lineage !== saved.lineage || state.serial !== saved.serial) throw new Error('The state has changed since the plan was made. Plan again.');
+  if (saved.lineage !== undefined && state.lineage !== saved.lineage) throw new ExpectedError('The plan was made against another state. Plan again.');
+  if (state.lineage !== saved.lineage || state.serial !== saved.serial) throw new ExpectedError('The state has changed since the plan was made. Plan again.');
 }
 
 export class Orchestrator {
@@ -216,7 +217,7 @@ export class Orchestrator {
       checkRead(resource.resourceType, schema, held);
       return held;
     } catch (error) {
-      throw new Error(`${key}: ${reasonOf(error)}`, { cause: error });
+      throw about(key, error);
     }
   }
 

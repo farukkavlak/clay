@@ -1,4 +1,6 @@
-export class NeverEnded extends Error {
+import { ExpectedError } from '@clay/core';
+
+export class NeverEnded extends ExpectedError {
   constructor() {
     super('a call never ended, and nothing is left to run');
     this.name = 'NeverEnded';

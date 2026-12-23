@@ -1,5 +1,5 @@
 import { ExactNumber, isRecord, NestingError, NumberError } from '@clay/provider';
-import { inAddressOrder, isName, isOutput, jsonText, readDeposed, readResources, State, STATE_VERSION } from '@clay/core';
+import { ExpectedError, inAddressOrder, isName, isOutput, jsonText, readDeposed, readResources, State, STATE_VERSION } from '@clay/core';
 
 import { withoutByteOrderMark } from './byteOrderMark';
 import { replay } from './journal';
@@ -21,8 +21,8 @@ function checkVersion(state: unknown, source: string, say: Say): asserts state i
 
   const { version } = state;
   if (typeof version !== 'number') say('its version is not a number');
-  if (version > STATE_VERSION) throw new Error(`${source} was written by a newer Clay, version ${version}`);
-  if (version < STATE_VERSION) throw new Error(`${source} was written by an older Clay, version ${version}`);
+  if (version > STATE_VERSION) throw new ExpectedError(`${source} was written by a newer Clay, version ${version}`);
+  if (version < STATE_VERSION) throw new ExpectedError(`${source} was written by an older Clay, version ${version}`);
 }
 
 /** Checks what the engine relies on; a wrong shape would plan wrong actions. */
@@ -74,15 +74,15 @@ export function parseState(content: string, source: string, journal?: Journal): 
   try {
     parsed = readState(content);
   } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(`${source} is not valid state: it is not JSON`, { cause: error });
+    if (error instanceof SyntaxError) throw new ExpectedError(`${source} is not valid state: it is not JSON`, { cause: error });
 
-    if (error instanceof NumberError || error instanceof NestingError) throw new Error(`${source} is not valid state: ${error.message}`, { cause: error });
+    if (error instanceof NumberError || error instanceof NestingError) throw new ExpectedError(`${source} is not valid state: ${error.message}`, { cause: error });
 
     throw error;
   }
 
   const say: Say = (problem) => {
-    throw new Error(`${source} is not valid state: ${problem}`);
+    throw new ExpectedError(`${source} is not valid state: ${problem}`);
   };
   checkVersion(parsed, source, say);
   if (journal) replay(parsed, journal.content, journal.source);

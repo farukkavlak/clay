@@ -1,8 +1,9 @@
+import { isExpected } from '@clay/core';
 import { ConfigFiles } from '@clay/orchestrator';
-import { ConfigError, Position } from '@clay/parser';
+import { ConfigError, PlacedBug, Position } from '@clay/parser';
 import { FailedWithLocksLeft } from '@clay/state';
 
-import { messageOf, printable } from './printable';
+import { messageOf, printable, stackOf } from './printable';
 
 /** Undefined if the file is unreadable now; the original error matters more than the source line. */
 function currentContent(file: string, files: ConfigFiles): string | undefined {
@@ -53,14 +54,27 @@ function sourceLine(position: Position, files: ConfigFiles): string | undefined 
 
 export const LOCK_LEFT = 'The lock could not be released:';
 
+/** Where an error came up: the file and line `on` leads to, the line itself, and the module. */
+function placeOf({ position, block, module }: ConfigError | PlacedBug, on: string, files: ConfigFiles): (string | undefined)[] {
+  const inBlock = block ? `, in ${block}` : '';
+
+  return [`  ${on} ${position.file} line ${position.line}${inBlock}:`, sourceLine(position, files), module ? `  in ${module}` : undefined];
+}
+
+const paragraphs = (parts: (string | undefined)[]) => printable(parts.filter((part) => part !== undefined).join('\n\n'));
+
+/** A bug in Clay, with where in its code it was thrown, and what it was working on, which need not be at fault. */
+function describeBug(error: unknown, files: ConfigFiles): string {
+  const placed = error instanceof PlacedBug;
+  const place = placed ? placeOf(error, 'while working on', files) : [];
+
+  return paragraphs(['this is a bug in Clay, not in your configuration.', ...place, stackOf(placed ? error.bug : error)]);
+}
+
 /** Printable, since the message, the line and the path come from outside Clay. */
 export function describeError(error: unknown, files: ConfigFiles): string {
   if (error instanceof FailedWithLocksLeft) return [describeError(error.failure, files), ...error.locksLeft.map((left) => `${LOCK_LEFT} ${messageOf(left)}`)].join('\n\n');
-  if (!(error instanceof ConfigError)) return messageOf(error);
+  if (error instanceof ConfigError) return paragraphs([error.message, ...placeOf(error, 'on', files)]);
 
-  const inBlock = error.block ? `, in ${error.block}` : '';
-  const where = `  on ${error.position.file} line ${error.position.line}${inBlock}:`;
-  const inModule = error.module ? `  in ${error.module}` : undefined;
-
-  return printable([error.message, where, sourceLine(error.position, files), inModule].filter((paragraph) => paragraph !== undefined).join('\n\n'));
+  return isExpected(error) ? messageOf(error) : describeBug(error, files);
 }

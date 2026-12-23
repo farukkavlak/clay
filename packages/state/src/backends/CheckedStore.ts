@@ -1,6 +1,7 @@
+import { askOutsideNow, ExpectedError } from '@clay/core';
 import { ListedText, NoAnswer, Raced, StoredText, TextStore } from '@clay/provider';
 
-/** Runs one call of a store, whose code is not Clay's: a call that never ends fails, and what it throws is an `Error`. */
+/** Runs one call of a store, whose code is not Clay's: a call that never ends fails, and what it throws is an expected error. */
 export type Guard = <T>(work: () => Promise<T>) => Promise<T>;
 
 export const isObject = (answer: unknown): answer is Record<string, unknown> => typeof answer === 'object' && answer !== null;
@@ -30,22 +31,22 @@ export class CheckedStore implements TextStore {
     opened: unknown,
     private readonly guard: Guard
   ) {
-    if (!isStore(opened)) throw new Error(`the state store has no function ${missingIn(opened).join(', ')}`);
+    if (!isStore(opened)) throw new ExpectedError(`the state store has no function ${missingIn(opened).join(', ')}`);
 
     this.store = opened;
     this.name = opened.name;
-    if (typeof this.name !== 'string' || this.name === '') throw new Error('the state store has no name');
+    if (typeof this.name !== 'string' || this.name === '') throw new ExpectedError('the state store has no name');
   }
 
   place(key: string): string {
-    const place: unknown = this.store.place(key);
+    const place: unknown = askOutsideNow(() => this.store.place(key));
     if (typeof place !== 'string' || place === '') throw this.wrong('place', key);
 
     return place;
   }
 
   tooLong(key: string): string | undefined {
-    const why: unknown = this.store.tooLong(key);
+    const why: unknown = askOutsideNow(() => this.store.tooLong(key));
     if (why !== undefined && typeof why !== 'string') throw this.wrong('tooLong', key);
 
     return why;
@@ -94,6 +95,6 @@ export class CheckedStore implements TextStore {
   }
 
   private wrong(call: string, key: string): Error {
-    return new Error(`the state store ${this.name} answered ${call} of "${key}" with what no store may answer, which is a bug in its package`);
+    return new ExpectedError(`the state store ${this.name} answered ${call} of "${key}" with what no store may answer, which is a bug in its package`);
   }
 }

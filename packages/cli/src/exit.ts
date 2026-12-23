@@ -1,3 +1,5 @@
+import { ExpectedError } from '@clay/core';
+
 /** Node's own, once `process.exit` is refused. */
 let own: typeof process.exit | undefined;
 
@@ -35,6 +37,6 @@ export function refuseExit(): void {
 
   own = process.exit;
   process.exit = () => {
-    throw new Error('process.exit was called, and a package cannot end a command');
+    throw new ExpectedError('process.exit was called, and a package cannot end a command');
   };
 }

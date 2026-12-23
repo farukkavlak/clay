@@ -1,5 +1,5 @@
 import { AttributePath, samePaths } from '@clay/provider';
-import { Address, BlockAddress, DataAddress, dependencyOn, DestroyProvisioner, ModuleAddress, Output, Resource, State } from '@clay/core';
+import { Address, BlockAddress, DataAddress, dependencyOn, DestroyProvisioner, ExpectedError, ModuleAddress, Output, Resource, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { AttributeValue, ImportBlock, ResourceBlock, spell } from '@clay/parser';
 import { DesiredResource, hasChanges } from '@clay/planner';
@@ -343,7 +343,7 @@ export class DesiredStateBuilder {
 
     const found = address.countCounterparts().filter((kept) => Object.hasOwn(state.resources, kept.toString()));
     if (found.length > 1)
-      throw new Error(`"${address}" may be ${found.map((kept) => `"${kept}"`).join(' or ')} in state, from before count came or went; say which with a moved block`);
+      throw new ExpectedError(`"${address}" may be ${found.map((kept) => `"${kept}"`).join(' or ')} in state, from before count came or went; say which with a moved block`);
 
     const [source] = found;
     if (!source) return;

@@ -21,6 +21,17 @@ describe('ProviderRegistry', () => {
     expect(() => register(given)).toThrow(new Error(message));
   });
 
+  it('tells a part of a provider whose reading throws from a bug of its own', () => {
+    const bug = new TypeError('x is undefined');
+    const given = Object.defineProperty(anyProvider(), 'resources', {
+      get() {
+        throw bug;
+      },
+    });
+
+    expect(() => register(given)).toThrow(expect.objectContaining({ thrown: bug }));
+  });
+
   it('refuses a provider under another name, and takes it under its own', () => {
     expect(() => register(anyProvider({ name: 'cloud' }), 'sky')).toThrow(new Error('The provider is named "cloud", not "sky"'));
 

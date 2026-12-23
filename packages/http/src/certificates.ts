@@ -2,6 +2,7 @@ import { createPrivateKey, KeyObject, X509Certificate } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 import { ClientCertificate } from './request';
+import { createSecureContext } from 'node:tls';
 
 /** Takes the problem and throws it, saying first what the text came from. */
 export type Refuse = (problem: string) => never;
@@ -69,11 +70,17 @@ function keyOf(text: string, named: string, refused: MakeRefusal): KeyObject {
 }
 
 /** A key that is not the certificate's would fail only at the handshake, as a server refusing the client. No message quotes the key. */
-export function clientCertificate(cert: string, key: string, named: ClientNames, refused: MakeRefusal = (message, cause) => new Error(message, { cause })): ClientCertificate {
+export function clientCertificate(cert: string, key: string, named: ClientNames, refused: MakeRefusal): ClientCertificate {
   const [leaf] = certificatesIn(cert, (problem) => {
     throw refused(`${named.cert} ${problem}`);
   });
   if (!new X509Certificate(leaf).checkPrivateKey(keyOf(key, named.key, refused))) throw refused(`${named.key} is not the key of the first certificate in ${named.cert}`);
+  try {
+    // OpenSSL takes no key it holds too weak, which would fail only at the request.
+    createSecureContext({ cert, key });
+  } catch (error) {
+    throw refused(`${named.cert} and ${named.key} cannot be used (${codeOf(error)})`, error);
+  }
 
   return { cert, key };
 }

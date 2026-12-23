@@ -1,3 +1,4 @@
+import { ExpectedError } from './ExpectedError';
 import { isUtf8 } from 'node:buffer';
 
 const NEWLINE = 0x0a;
@@ -17,7 +18,7 @@ function firstBadLine(bytes: Buffer): number {
 }
 
 /** Bytes that are not UTF-8, with the first line that holds one. */
-export class NotUtf8 extends Error {
+export class NotUtf8 extends ExpectedError {
   constructor(
     readonly file: string,
     readonly line: number

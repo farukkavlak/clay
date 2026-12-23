@@ -1530,7 +1530,15 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [ ] `ReferenceResolver` builds its own resolvers instead of taking them in its
       constructor, and `DesiredStateBuilder` takes thirteen collaborators, most of them maps
       every component writes to
-- [ ] `tryAt`, `withPlace`, `hidingReason` and the refresh's `readBack` catch every error, so
+- [ ] An object is lost where a provider's `create` returns a value state cannot hold: a
+      BigInt fails the write of the state, and an object that holds itself never ends
+- [ ] A value whose reading throws, as from a getter, in what a provider or a store returns
+      is reported as a bug in Clay
+- [ ] A string longer than Node can hold is reported as a bug in Clay, and not as a mistake
+      where it is written
+- [ ] An error met while a lock is released is only named in the message about the lock, so
+      a bug in Clay there shows no stack
+- [x] `tryAt`, `withPlace`, `hidingReason` and the refresh's `readBack` catch every error, so
       a `TypeError` in the engine is reported as a mistake in the configuration, or hidden
       as "failed on its configuration"
 - [x] A saved plan holds each action's parsed attributes and the configuration's text, and

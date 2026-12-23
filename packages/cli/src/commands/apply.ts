@@ -1,4 +1,4 @@
-import { Address, Output, reasonOf, utf8Text } from '@clay/core';
+import { Address, ExpectedError, isExpected, Output, reasonOf, utf8Text } from '@clay/core';
 import { ConfigFiles, DiskFiles, PlannedFiles, RecordingFiles, RunEvent } from '@clay/orchestrator';
 import { changedOutside, parsePlanFile, Plan, PlanAction, PlanFile, VariableInput } from '@clay/planner';
 import { ConfigError } from '@clay/parser';
@@ -15,7 +15,7 @@ import { interruptible, stoppedAtOnce } from '../interruptible';
 import { actionLine, changesNothing, destroyedLine, displayPlan, outputValue, readLine, shownType } from '../showPlan';
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
 import { parallelismOption } from '../parallelismOption';
-import { messageOf, printable } from '../printable';
+import { printable } from '../printable';
 import { loadPackages } from '../providerPackages';
 import { refreshOption } from '../refreshOption';
 import { givenFiles } from '../givenFiles';
@@ -57,7 +57,7 @@ function named({ address, error }: Failure): Error {
   if (address === undefined) return error;
   if (error instanceof ConfigError) return new ConfigError(`${address}: ${error.message}`, error.position, error, { cause: error });
 
-  return new Error(`${address}: ${reasonOf(error)}`, { cause: error });
+  return new ExpectedError(`${address}: ${reasonOf(error)}`, { cause: error });
 }
 
 function printFailures(failures: Failure[], files: ConfigFiles): void {
@@ -69,17 +69,17 @@ function failuresError(failures: Failure[], files: ConfigFiles): Error | undefin
   if (failures.length <= 1) return failures.length === 1 ? named(failures[0]) : undefined;
 
   printFailures(failures, files);
-  return new Error(`${failures.length} errors`);
+  return new ExpectedError(`${failures.length} errors`);
 }
 
-function reportEvent(event: RunEvent, failures: Failure[]): void {
+function reportEvent(event: RunEvent, failures: Failure[], files: ConfigFiles): void {
   if (event.type === 'applied') console.log(actionLine(event.action, false));
   if (event.type === 'destroyed') console.log(destroyedLine(event.action));
   if (event.type === 'read') console.log(readLine(event.address, false));
   if (event.type === 'printed') console.log(`  ${Address.of(event.action).toString()} (${event.provisioner}): ${printable(event.line)}`);
-  if (event.type === 'unsaved') console.error(styleText('red', 'The state could not be saved:'), messageOf(event.error));
+  if (event.type === 'unsaved') console.error(styleText('red', 'The state could not be saved:'), describeError(event.error, files));
   if (event.type === 'failed') {
-    if ('stateError' in event && event.stateError) console.error(styleText('red', 'The state could not be saved:'), messageOf(event.stateError));
+    if ('stateError' in event && event.stateError) console.error(styleText('red', 'The state could not be saved:'), describeError(event.stateError, files));
     failures.push({ address: 'action' in event ? Address.of(event.action).toString() : undefined, error: event.error });
   }
 }
@@ -95,7 +95,7 @@ async function collect(events: AsyncGenerator<RunEvent>, files: ConfigFiles): Pr
   const ran: Ran = { applied: [], failures: [] };
   try {
     for await (const event of events) {
-      reportEvent(event, ran.failures);
+      reportEvent(event, ran.failures, files);
       if (event.type === 'applied') ran.applied.push(event.action);
       if (event.type === 'done') ran.outputs = event.outputs;
     }
@@ -191,19 +191,22 @@ async function readPlanFile(planFileArg: string, files: ConfigFiles): Promise<Pl
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
 
-    throw new Error(`${planFileArg} not found`, { cause: error });
+    throw new ExpectedError(`${planFileArg} not found`, { cause: error });
   }
 
   try {
     return parsePlanFile(content, planFileArg);
   } catch (error) {
-    throw new Error(`${describeError(error, files)}. Run \`clay plan --out <file>\` again.`, { cause: error });
+    if (!isExpected(error)) throw error;
+
+    throw new ExpectedError(`${describeError(error, files)}. Run \`clay plan --out <file>\` again.`, { cause: error });
   }
 }
 
 function checkPlanWorkspace(cwd: string, planned: string): void {
   const current = currentWorkspace(cwd, process.env);
-  if (planned !== current) throw new Error(`The plan was made in workspace "${planned}", and this is workspace "${current}". Select "${planned}", or plan again in "${current}".`);
+  if (planned !== current)
+    throw new ExpectedError(`The plan was made in workspace "${planned}", and this is workspace "${current}". Select "${planned}", or plan again in "${current}".`);
 }
 
 async function executeApplyFromPlan(cwd: string, planFile: PlanFile, files: ConfigFiles, options: RunFlags): Promise<number> {
@@ -252,9 +255,9 @@ export function createApplyCommand() {
         }
 
         // The saved plan already chose whether to refresh.
-        if (options.refresh !== undefined) throw new Error('--refresh is for a plan: a saved plan is applied as it was made');
+        if (options.refresh !== undefined) throw new ExpectedError('--refresh is for a plan: a saved plan is applied as it was made');
         const varFlag = varFlagOf(options);
-        if (varFlag) throw new Error(`${varFlag} is for a plan: a saved plan is applied with the values it was made with`);
+        if (varFlag) throw new ExpectedError(`${varFlag} is for a plan: a saved plan is applied with the values it was made with`);
         const planData = await readPlanFile(planFileArg, files);
 
         const planFiles = new RecordingFiles(new PlannedFiles(planData.files, new DiskFiles(cwd)));

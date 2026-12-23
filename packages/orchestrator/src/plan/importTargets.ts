@@ -1,5 +1,5 @@
 import { ExactNumber, isUnknown } from '@clay/provider';
-import { Address, InstanceKey, ModuleAddress } from '@clay/core';
+import { Address, ExpectedError, InstanceKey, ModuleAddress } from '@clay/core';
 import { AttributeValue, ImportBlock, ModuleBlock, ResourceBlock, spell } from '@clay/parser';
 
 import { eachFrom } from '../instances/forEach';
@@ -20,7 +20,7 @@ export interface ImportTarget {
 /** Reads a value of the block at plan; undefined where a check does not know it yet. */
 export type ReadImport = <T>(value: AttributeValue, block: ImportBlock, context: Context, parse: (value: Value) => T) => T | undefined;
 
-export const refuseImport = (block: ImportBlock, message: string) => withPlace(new Error(message), block.position, spell(block), ModuleAddress.root);
+export const refuseImport = (block: ImportBlock, message: string) => withPlace(new ExpectedError(message), block.position, spell(block), ModuleAddress.root);
 
 /** An import block, and what its `to` names: each module call on the way, counted from the root, then the resource. */
 export interface ImportTo {
@@ -62,12 +62,12 @@ const subject = (name: string, item?: ImportItem) => (item ? `import "${name}" f
 export function idFrom(value: Value, item?: ImportItem): string {
   const id = subject('id', item);
   const { kind } = value.type;
-  const notAString = () => new Error(`${id} is a string, not ${described(value)}${nullSource(value)}`);
+  const notAString = () => new ExpectedError(`${id} is a string, not ${described(value)}${nullSource(value)}`);
   if (kind !== 'string' && kind !== 'dynamic') throw notAString();
-  if (isSensitive(value)) throw new Error(`${id} is sensitive, and the plan shows it`);
+  if (isSensitive(value)) throw new ExpectedError(`${id} is sensitive, and the plan shows it`);
   if (isUnknown(value.data)) throw new NotKnownYet(`${id} must be known when planning: it reads a value only an apply makes`);
   if (typeof value.data !== 'string') throw notAString();
-  if (value.data === '') throw new Error(`${id} must not be empty`);
+  if (value.data === '') throw new ExpectedError(`${id} must not be empty`);
 
   return value.data;
 }
@@ -76,15 +76,15 @@ export function idFrom(value: Value, item?: ImportItem): string {
 function keyFrom(value: Value, item: ImportItem): InstanceKey {
   const key = `import "to" key for each.key "${item.key}"`;
   const { kind } = value.type;
-  const notAKey = () => new Error(`${key} is a string or a whole number, not ${described(value)}${nullSource(value)}`);
+  const notAKey = () => new ExpectedError(`${key} is a string or a whole number, not ${described(value)}${nullSource(value)}`);
   if (kind !== 'string' && kind !== 'number' && kind !== 'dynamic') throw notAKey();
-  if (isSensitive(value)) throw new Error(`${key} is sensitive, and it shows in an address`);
+  if (isSensitive(value)) throw new ExpectedError(`${key} is sensitive, and it shows in an address`);
   if (isUnknown(value.data)) throw new NotKnownYet(`${key} must be known when planning: it reads a value only an apply makes`);
   if (typeof value.data === 'string') return value.data;
   if (!(value.data instanceof ExactNumber)) throw notAKey();
 
   const index = value.data.toSafeInteger(key);
-  if (index < 0) throw new Error(`${key} is a string or a whole number from 0, not ${index}`);
+  if (index < 0) throw new ExpectedError(`${key} is a string or a whole number from 0, not ${index}`);
 
   return index;
 }

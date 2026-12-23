@@ -1,5 +1,5 @@
 import { containsUnknown } from '@clay/provider';
-import { ModuleAddress, State } from '@clay/core';
+import { ExpectedError, ModuleAddress, State } from '@clay/core';
 import { AttributeValue, ConfigError, Validation } from '@clay/parser';
 
 import { asBoolean } from './operators';
@@ -14,7 +14,7 @@ export interface RuleReader {
 }
 
 /** Refused where the value is given, as a type that does not fit is. */
-export class ValidationFailed extends Error {
+export class ValidationFailed extends ExpectedError {
   override name = 'ValidationFailed';
 }
 

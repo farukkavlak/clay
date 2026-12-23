@@ -1,5 +1,4 @@
-import { utf8Text } from '@clay/core';
-import { HandshakeFailed } from '@clay/http';
+import { ExpectedError, utf8Text } from '@clay/core';
 import { BackendBlock, ConfigError, isPackageName, spellBackend } from '@clay/parser';
 import { isRecord, NoAnswer } from '@clay/provider';
 import * as fs from 'node:fs';
@@ -9,6 +8,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { BackendChoice, StateBackend } from '../StateBackend';
 import { build, defaultLocal } from './build';
 import { replaceSynced } from './durable';
+import { NotReached } from './HttpBackend';
 import { LocalBackend } from './LocalBackend';
 import { Adopted, Approve, moveStates, namedWorkspaces, OldPlace, Stoppable, unstoppable } from './moveState';
 import { Environment, recordSettings, unwritten } from './settings';
@@ -102,10 +102,13 @@ async function askedOfOldPlace<T>(workingDir: string, ask: () => Promise<T>): Pr
   try {
     return await ask();
   } catch (error) {
-    if (error instanceof NoAnswer || error instanceof HandshakeFailed)
-      throw new Error(`${error.message}. Whether a state is left there is not known; if that server is gone for good, remove ${recordOf(workingDir)} and run \`clay init\` again`, {
-        cause: error,
-      });
+    if (error instanceof NoAnswer || error instanceof NotReached)
+      throw new ExpectedError(
+        `${error.message}. Whether a state is left there is not known; if that server is gone for good, remove ${recordOf(workingDir)} and run \`clay init\` again`,
+        {
+          cause: error,
+        }
+      );
 
     throw error;
   }
@@ -142,7 +145,7 @@ export function checkBackend(backend: StateBackend, workingDir: string, env: Env
     : `This directory keeps its state in "${before.where}" (${before.type}), and the configuration names "${now.where}" (${now.type}); run \`clay init\``;
   if (message === undefined) return;
 
-  throw block ? new ConfigError(message, block.backendType.position) : new Error(message);
+  throw block ? new ConfigError(message, block.backendType.position) : new ExpectedError(message);
 }
 
 async function writeRecord({ package: pkg, type, where, settings }: BackendChoice, workingDir: string): Promise<void> {

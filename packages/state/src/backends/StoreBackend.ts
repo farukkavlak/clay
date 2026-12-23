@@ -1,4 +1,4 @@
-import { emptyState, State, utf8Text, WrittenState } from '@clay/core';
+import { emptyState, ExpectedError, OutsideError, State, utf8Text, WrittenState } from '@clay/core';
 import { NoAnswer, Raced, StoredText, TextStore } from '@clay/provider';
 
 import { LockInfo, lockInfoIn, noLockAt, notTakenAt, otherLockAt, StateLocked } from '../lockInfo';
@@ -50,13 +50,13 @@ export class StoreBackend implements NamedWorkspace {
     if (this.workspaceName === DEFAULT_WORKSPACE) return;
 
     const tooLong = this.store.tooLong(this.lockKey);
-    if (tooLong !== undefined) throw new Error(`The lock of workspace "${this.workspaceName}" would have ${tooLong}; use a shorter key in the backend block`);
+    if (tooLong !== undefined) throw new ExpectedError(`The lock of workspace "${this.workspaceName}" would have ${tooLong}; use a shorter key in the backend block`);
 
     this.making = true;
   }
 
   async remove(): Promise<void> {
-    if (this.workspaceName === DEFAULT_WORKSPACE) throw new Error('The state of the default workspace is not removed');
+    if (this.workspaceName === DEFAULT_WORKSPACE) throw new ExpectedError('The state of the default workspace is not removed');
 
     await this.store.delete(this.stateKey);
   }
@@ -89,7 +89,7 @@ export class StoreBackend implements NamedWorkspace {
     const text = serializeState(state);
     const put = await this.store.putIfAbsent(this.stateKey, text);
     if (put === 'written') return true;
-    if (put !== 'present') throw put.raced;
+    if (put !== 'present') throw new OutsideError(put.raced);
 
     const stored = await this.stored(this.stateKey);
     if (stored !== undefined) return Buffer.from(text, 'utf8').equals(stored.bytes);
@@ -123,7 +123,7 @@ export class StoreBackend implements NamedWorkspace {
   }
 
   private missing(): Error {
-    return new Error(noWorkspace(this.workspaceName));
+    return new ExpectedError(noWorkspace(this.workspaceName));
   }
 
   /** A try sent again, after the answer to one the store took was lost, finds the lock held by this run's own id. */
@@ -153,7 +153,7 @@ export class StoreBackend implements NamedWorkspace {
     if (first === 'deleted') return true;
 
     const again = await this.deleteHeldBy(id, other);
-    if (again !== 'none' && again !== 'deleted') throw again.raced;
+    if (again !== 'none' && again !== 'deleted') throw new OutsideError(again.raced);
     return true;
   }
 

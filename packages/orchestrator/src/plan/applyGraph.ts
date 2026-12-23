@@ -1,4 +1,4 @@
-import { Address, covers, DataAddress, DeposedObject, State } from '@clay/core';
+import { Address, covers, DataAddress, DeposedObject, ExpectedError, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { ResourceBlock, spell } from '@clay/parser';
 import { PlanAction } from '@clay/planner';
@@ -339,7 +339,7 @@ function spellApply(node: GraphNode | DestroyNode): string {
 }
 
 /** Every loop runs through the old object of a create-first replace, so its block is where to break it. */
-export class NoApplyOrder extends Error {
+export class NoApplyOrder extends ExpectedError {
   constructor(
     message: string,
     readonly createFirst: Address
@@ -360,7 +360,7 @@ function refuseLoop(graph: Graph<ApplyNode>, going: Map<string, Going>): void {
   });
   const message = `No order applies this plan: ${steps[0]} waits for ${[...steps.slice(1), steps[0]].join(', which waits for ')}`;
   const createFirst = [...going].find(([key, { madeBy }]) => madeBy && loop.includes(destroyKey(key)));
-  if (!createFirst) throw new Error(message);
+  if (!createFirst) throw new ExpectedError(message);
 
   throw new NoApplyOrder(message, Address.of(createFirst[1].action));
 }

@@ -7,6 +7,7 @@ export { DataAddress } from './DataAddress';
 export { DataBlockAddress } from './DataBlockAddress';
 export type { InstanceKey, ModuleStep } from './ModuleAddress';
 export { covers, dependenciesCovering, dependencyOn, movedDependency } from './dependency';
+export { askOutside, askOutsideNow, ExpectedError, isExpected, OutsideError } from './ExpectedError';
 export { checkFields, optional } from './fields';
 export type { Fields } from './fields';
 export { isName, isWorkspaceName, NAME_RULE, RESERVED_PREFIXES, spelledAsName } from './name';

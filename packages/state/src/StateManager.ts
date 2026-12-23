@@ -1,4 +1,4 @@
-import { State, STATE_VERSION } from '@clay/core';
+import { ExpectedError, State, STATE_VERSION } from '@clay/core';
 import { randomUUID } from 'node:crypto';
 
 import { journalLine } from './journal';
@@ -118,7 +118,7 @@ export class StateManager {
 
   /** `operation` names the command, so a run the lock stops can say what holds it. */
   async lock(operation: string): Promise<void> {
-    if (this.stopped) throw new Error('This run is stopping, so it takes no lock');
+    if (this.stopped) throw new ExpectedError('This run is stopping, so it takes no lock');
 
     const info = newLockInfo(operation);
     const taken = this.take(info);
@@ -140,7 +140,7 @@ export class StateManager {
       if (!locked) return;
 
       const left = until - this.timer.now();
-      if (left <= 0) throw this.wait.seconds === 0 ? locked : new Error(`Waited ${this.wait.seconds}s for the lock. ${locked.message}`, { cause: locked });
+      if (left <= 0) throw this.wait.seconds === 0 ? locked : new ExpectedError(`Waited ${this.wait.seconds}s for the lock. ${locked.message}`, { cause: locked });
 
       // A run stopped while it tried has nothing to wait for.
       if (pause === FIRST_PAUSE && !this.stopping.signal.aborted) this.wait.told(locked);
@@ -166,7 +166,7 @@ export class StateManager {
     } catch (error) {
       if (!isAbort(error)) throw error;
 
-      throw new Error(`Stopped waiting for the lock. ${locked.message}`, { cause: locked });
+      throw new ExpectedError(`Stopped waiting for the lock. ${locked.message}`, { cause: locked });
     }
   }
 

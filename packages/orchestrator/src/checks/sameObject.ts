@@ -1,12 +1,12 @@
 import { AttributePath, Identity } from '@clay/provider';
-import { Address, inAddressOrder, reasonOf, State } from '@clay/core';
+import { Address, ExpectedError, inAddressOrder, State } from '@clay/core';
 import { spell } from '@clay/parser';
 import { PlanAction } from '@clay/planner';
 
 import { append } from '../append';
 import { deposedAt, objectAt } from '../held';
 import { ConfiguredResource } from '../plan/DesiredStateBuilder';
-import { withPlace } from '../place';
+import { about, withPlace } from '../place';
 import { checkIdentity, hidingReason } from '../providers/providerResult';
 import { Handled, ProviderInstances } from '../providers/ProviderInstances';
 import { Limit, taken } from '../providers/Limit';
@@ -48,7 +48,7 @@ async function asking(
   of: Handled,
   values: Record<string, unknown>,
   sensitive: readonly AttributePath[],
-  name: (error: unknown) => Error
+  name: (error: unknown) => unknown
 ): Promise<Identity | undefined> {
   try {
     return await identify(of, values, sensitive);
@@ -57,7 +57,7 @@ async function asking(
   }
 }
 
-const named = (address: string) => (error: unknown) => new Error(`${address}: ${reasonOf(error)}`, { cause: error });
+const named = (address: string) => (error: unknown) => about(address, error);
 
 function goingIn(actions: PlanAction[], state: State): Going[] {
   return actions.flatMap<Going>((action) => {
@@ -107,7 +107,7 @@ function planned(resource: ConfiguredResource, created: Set<string>): Staying {
   return {
     address,
     created: created.has(address),
-    refuse: (message) => withPlace(new Error(message), resource.block.position, spell(resource.block), resource.address.module),
+    refuse: (message) => withPlace(new ExpectedError(message), resource.block.position, spell(resource.block), resource.address.module),
   };
 }
 
@@ -195,7 +195,7 @@ export class SameObjects {
     if (identity === undefined) return;
 
     const held = await this.heldAs(identity.key, state, address);
-    const staying: Staying = { address, created: action.type === 'CREATE', refuse: (message) => new Error(message) };
+    const staying: Staying = { address, created: action.type === 'CREATE', refuse: (message) => new ExpectedError(message) };
     const other = this.claimed.get(identity.key);
     if (other) checkOther(staying, identity.name, other);
     for (const { address: holder, values: attributes } of held) {

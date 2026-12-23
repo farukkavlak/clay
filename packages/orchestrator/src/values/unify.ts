@@ -1,3 +1,4 @@
+import { ExpectedError } from '@clay/core';
 import { AttributePath, isRecord, isUnknown, ObjectType, own, TupleType, Type, typeAt, types, UNKNOWN } from '@clay/provider';
 import { spellSteps, Step } from '@clay/parser';
 
@@ -5,7 +6,7 @@ import { converted } from './conformValues';
 import { itemTypes, mapItems } from './itemTypes';
 import { article, child, objectOf, sensitiveOf, tupleOf, Value, valueOf, withSensitive } from './Value';
 
-export class Unjoinable extends Error {
+export class Unjoinable extends ExpectedError {
   constructor(message: string) {
     super(message);
     this.name = 'Unjoinable';

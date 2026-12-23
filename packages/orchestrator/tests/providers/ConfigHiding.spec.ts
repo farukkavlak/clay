@@ -53,7 +53,7 @@ describe('a configured instance whose block sets a sensitive value', () => {
       BLOCK
     );
 
-    await expect(provider.create('t', CREATE)).rejects.toThrow(new Refusal('"path" is "/a"', { quotes: ['path'] }));
+    await expect(provider.create('t', CREATE)).rejects.toHaveProperty('thrown', new Refusal('"path" is "/a"', { quotes: ['path'] }));
   });
 
   it('hides a reason that says it quotes a sensitive setting of the block', async () => {
@@ -65,7 +65,7 @@ describe('a configured instance whose block sets a sensitive value', () => {
   it('shows a reason that quotes a setting of the call named as one of the block', async () => {
     const provider = throwing(new Refusal('"url" is "/x"', { quotes: ['url'] }));
 
-    await expect(provider.create('t', CREATE)).rejects.toThrow(new Refusal('"url" is "/x"', { quotes: ['url'] }));
+    await expect(provider.create('t', CREATE)).rejects.toHaveProperty('thrown', new Refusal('"url" is "/x"', { quotes: ['url'] }));
   });
 
   it('leaves the reason it shows to be hidden where it says it quotes a sensitive setting of the call', async () => {
@@ -82,7 +82,7 @@ describe('a configured instance whose block sets a sensitive value', () => {
   it('leaves the shorter reason to be shown where the whole quotes a sensitive setting of the call', async () => {
     const provider = throwing(new Refusal('POST answered 422: taken', { quotes: ['data'], shorter: new Refusal('POST answered 422') }));
 
-    await expect(hidingReason('t', [CALL], () => provider.create('t', CREATE), 'to create')).rejects.toThrow(new Refusal('POST answered 422'));
+    await expect(hidingReason('t', [CALL], () => provider.create('t', CREATE), 'to create')).rejects.toHaveProperty('thrown', new Refusal('POST answered 422'));
   });
 
   it('drops a shorter reason that quotes a sensitive setting of the block, so the call cannot show it', async () => {

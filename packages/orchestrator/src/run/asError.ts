@@ -1,6 +1,6 @@
-import { reasonOf } from '@clay/core';
+import { OutsideError } from '@clay/core';
 
-/** Reading what a provider threw may run its own code, so it may throw anything again. */
+/** Reading what a state backend threw may run its own code, so it may throw anything again. */
 function isReadable(thrown: unknown): thrown is Error {
   try {
     return thrown instanceof Error && typeof thrown.message === 'string';
@@ -10,5 +10,5 @@ function isReadable(thrown: unknown): thrown is Error {
 }
 
 export function asError(thrown: unknown): Error {
-  return isReadable(thrown) ? thrown : new Error(reasonOf(thrown), { cause: thrown });
+  return isReadable(thrown) ? thrown : new OutsideError(thrown);
 }

@@ -1,4 +1,4 @@
-import { reasonOf } from '@clay/core';
+import { ExpectedError, reasonOf } from '@clay/core';
 import { isRecord } from '@clay/provider';
 import { isUtf8 } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
@@ -89,7 +89,7 @@ function lockedMessage(holder: LockInfo | undefined, unnamed: string, workspace?
  * `unnamed` says how this backend releases a lock that names no run, which `clay force-unlock` cannot name either. `workspace` is unset
  * where the backend keeps one state.
  */
-export class StateLocked extends Error {
+export class StateLocked extends ExpectedError {
   constructor(holder: LockInfo | undefined, unnamed: string, workspace?: string) {
     super(lockedMessage(holder, unnamed, workspace));
     this.name = 'StateLocked';
@@ -97,7 +97,7 @@ export class StateLocked extends Error {
 }
 
 /** The lock to release is not at the place asked. */
-export class LockNotHere extends Error {
+export class LockNotHere extends ExpectedError {
   constructor(message: string) {
     super(message);
     this.name = 'LockNotHere';
@@ -130,7 +130,7 @@ function leftMessage(cause: unknown, { id, workspace, movedFrom }: LeftLock): st
 }
 
 /** A release that failed, so the lock may still be held; the backend's error is its cause. */
-export class LockNotReleased extends Error {
+export class LockNotReleased extends ExpectedError {
   constructor(
     cause: unknown,
     readonly lock: LeftLock
@@ -141,7 +141,7 @@ export class LockNotReleased extends Error {
 }
 
 /** A run that failed, and then could not release what it had locked. */
-export class FailedWithLocksLeft extends Error {
+export class FailedWithLocksLeft extends ExpectedError {
   constructor(
     readonly failure: unknown,
     /** Why each lock was not released. */

@@ -1,4 +1,4 @@
-import { utf8Text } from '@clay/core';
+import { ExpectedError, utf8Text } from '@clay/core';
 import { envInputs } from '@clay/orchestrator';
 import { NamedInput, VariableInput } from '@clay/planner';
 import { InvalidArgumentError, Option } from 'commander';
@@ -32,7 +32,7 @@ async function readVarFile(cwd: string, { file }: NamedFile): Promise<VariableIn
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
 
-    throw new Error(`${file} not found`, { cause: error });
+    throw new ExpectedError(`${file} not found`, { cause: error });
   }
 }
 

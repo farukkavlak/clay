@@ -1,4 +1,4 @@
-import { isWritten, WrittenState } from '@clay/core';
+import { ExpectedError, isWritten, WrittenState } from '@clay/core';
 import { isDeepStrictEqual } from 'node:util';
 
 import { FailedWithLocksLeft, LockNotReleased } from '../lockInfo';
@@ -63,7 +63,7 @@ export async function namedWorkspaces(before: StateBackend, backend: StateBacken
   if (named.length === 0 || backend.workspace !== undefined) return named;
 
   const { where, type } = before.choice;
-  throw new Error(
+  throw new ExpectedError(
     `Workspaces other than the default one are kept with "${where}" (${type}): ${quoted(named)}; backend "${backend.choice.type}" keeps one state, so delete them with \`clay workspace delete\` or keep this backend`
   );
 }
@@ -95,7 +95,7 @@ function lockersOf(moves: readonly Move[], previous: OldPlace): Locker[] {
 }
 
 const journalAlone = ({ where }: BackendChoice) =>
-  new Error(`"${where}" has a journal and no state, so there is nothing to move; remove ${where}.journal and run \`clay init\` again`);
+  new ExpectedError(`"${where}" has a journal and no state, so there is nothing to move; remove ${where}.journal and run \`clay init\` again`);
 
 /** Called under both locks. Undefined where nothing is there, as where another run removed the state since `init` looked. */
 async function stateToMove(from: StateBackend): Promise<WrittenState | undefined> {
@@ -117,7 +117,7 @@ async function planned(move: Move): Promise<Planned | undefined> {
   // The same state is what an init stopped after the copy leaves.
   if (isDeepStrictEqual(await move.to.read(), state)) return { move, state, copy: false };
 
-  throw new Error(
+  throw new ExpectedError(
     `"${move.from.choice.where}" and "${move.to.choice.where}" both hold a state${ofWorkspace(move.name)}, and they differ; remove the one you do not want, and run \`clay init\` again`
   );
 }
@@ -144,7 +144,7 @@ async function copied(plans: readonly Planned[], previous: OldPlace, backend: St
   if (copies.length > 0) {
     const [from, to] = [previous.backend.choice, backend.choice];
     if (!(await approve(`Move ${statesOf(copies.map(({ move }) => move.name))} in "${from.where}" (${from.type}) to "${to.where}" (${to.type})?`)))
-      throw new Error(`${copies.length === 1 ? 'The state was' : 'The states were'} not moved, and nothing changed`);
+      throw new ExpectedError(`${copies.length === 1 ? 'The state was' : 'The states were'} not moved, and nothing changed`);
   }
 
   for (const { move, state } of copies) await move.to.write(state);

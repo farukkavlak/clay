@@ -1,12 +1,21 @@
-import { MAYBE, SOMEWHERE } from '@clay/core';
+import { askOutside, MAYBE, OutsideError, SOMEWHERE } from '@clay/core';
 import { ExactNumber, Refusal } from '@clay/provider';
 import { describe, expect, it } from 'vitest';
 
-import { hidingReason, Sent } from '../../src/providers/providerResult';
+import { hidingReason, Sent, Whose } from '../../src/providers/providerResult';
 
 const HIDDEN = 'provider "x" failed on its configuration; a value given to it is sensitive, so the reason is not shown';
 
 const SECRET: Sent = { sensitive: [['password']], values: [{ username: 'me', password: 's3cret' }] };
+
+/** What is thrown for a provider that throws what `ask` does; what is shown of its reason is what it threw. */
+async function reasonGiven(type: string, sent: readonly Sent[], ask: () => Promise<never>, doing?: string, whose?: Whose): Promise<never> {
+  try {
+    return await hidingReason(type, sent, () => askOutside(ask), doing, whose);
+  } catch (error) {
+    throw error instanceof OutsideError ? error.thrown : error;
+  }
+}
 
 const failing = (error: Error) => async () => {
   throw error;
@@ -16,23 +25,29 @@ describe('a reason a provider gives', () => {
   it('is shown where no sensitive value is sent', async () => {
     const error = new Error('password is s3cret');
 
-    await expect(hidingReason('provider "x"', [{ sensitive: [], values: [{ password: 's3cret' }] }], failing(error))).rejects.toBe(error);
+    await expect(reasonGiven('provider "x"', [{ sensitive: [], values: [{ password: 's3cret' }] }], failing(error))).rejects.toBe(error);
+  });
+
+  it('is not looked for in a bug in Clay, which is thrown as it is', async () => {
+    const bug = new TypeError('x is undefined');
+
+    await expect(hidingReason('provider "x"', [SECRET], failing(bug))).rejects.toBe(bug);
   });
 
   it('is hidden where a sensitive value is sent', async () => {
-    await expect(hidingReason('provider "x"', [SECRET], failing(new Error('"password" is set')))).rejects.toThrow(HIDDEN);
+    await expect(reasonGiven('provider "x"', [SECRET], failing(new Error('"password" is set')))).rejects.toThrow(HIDDEN);
   });
 
   it('is shown where the provider says it quotes no value', async () => {
     const error = new Refusal('"password" is set and "username" is not');
 
-    await expect(hidingReason('provider "x"', [SECRET], failing(error))).rejects.toThrow(new Refusal('"password" is set and "username" is not'));
+    await expect(reasonGiven('provider "x"', [SECRET], failing(error))).rejects.toThrow(new Refusal('"password" is set and "username" is not'));
   });
 
   it('is shown where the settings it quotes the values of are not sensitive', async () => {
     const sent: Sent = { sensitive: [['password']], values: [{ password: 's3cret', retry_max: 99 }] };
 
-    await expect(hidingReason('provider "x"', [sent], failing(new Refusal('"retry_max" is 99', { quotes: ['retry_max'] })))).rejects.toThrow(
+    await expect(reasonGiven('provider "x"', [sent], failing(new Refusal('"retry_max" is 99', { quotes: ['retry_max'] })))).rejects.toThrow(
       new Refusal('"retry_max" is 99', { quotes: ['retry_max'] })
     );
   });
@@ -40,13 +55,13 @@ describe('a reason a provider gives', () => {
   it('is hidden where a setting it quotes the value of is sent sensitive', async () => {
     const sent: Sent = { sensitive: [['url']], values: [{ url: 'https://a"b' }] };
 
-    await expect(hidingReason('provider "x"', [sent], failing(new Refusal(String.raw`"url" is "https://a\"b"`, { quotes: ['url'] })))).rejects.toThrow(HIDDEN);
+    await expect(reasonGiven('provider "x"', [sent], failing(new Refusal(String.raw`"url" is "https://a\"b"`, { quotes: ['url'] })))).rejects.toThrow(HIDDEN);
   });
 
   it('is shown where a setting it quotes is marked sensitive and not set', async () => {
     const sent: Sent = { sensitive: [['url'], ['password']], values: [{ url: null, password: 's3cret' }] };
 
-    await expect(hidingReason('provider "x"', [sent], failing(new Refusal('"url" is not set', { quotes: ['url'] })))).rejects.toThrow(
+    await expect(reasonGiven('provider "x"', [sent], failing(new Refusal('"url" is not set', { quotes: ['url'] })))).rejects.toThrow(
       new Refusal('"url" is not set', { quotes: ['url'] })
     );
   });
@@ -65,7 +80,7 @@ describe('a reason a provider gives', () => {
     const odd = new Refusal('"retry_max" is 99');
     Object.defineProperty(odd, 'quotes', quotes);
 
-    await expect(hidingReason('provider "x"', [SECRET], failing(odd))).rejects.toThrow(HIDDEN);
+    await expect(reasonGiven('provider "x"', [SECRET], failing(odd))).rejects.toThrow(HIDDEN);
   });
 
   it('is read once, and shown as it was checked', async () => {
@@ -73,7 +88,7 @@ describe('a reason a provider gives', () => {
     const changing = new Refusal('');
     Object.defineProperty(changing, 'message', { get: () => (++reads === 1 ? '"password" is set' : 'password s3cret') });
 
-    await expect(hidingReason('provider "x"', [SECRET], failing(changing))).rejects.toThrow(new Refusal('"password" is set'));
+    await expect(reasonGiven('provider "x"', [SECRET], failing(changing))).rejects.toThrow(new Refusal('"password" is set'));
   });
 
   it('is said not to be readable where reading it throws, and nothing it throws is shown', async () => {
@@ -84,7 +99,7 @@ describe('a reason a provider gives', () => {
       },
     });
 
-    await expect(hidingReason('provider "x"', [SECRET], failing(throwing))).rejects.toThrow(new Refusal('an error that cannot be read'));
+    await expect(reasonGiven('provider "x"', [SECRET], failing(throwing))).rejects.toThrow(new Refusal('an error that cannot be read'));
   });
 
   it.each([
@@ -99,7 +114,7 @@ describe('a reason a provider gives', () => {
     ['a boolean', { sensitive: [['flag']], values: [{ flag: false }] }, 'flag is false'],
     ['a value in a later set of values', { sensitive: [['password']], values: [{}, { password: 's3cret' }] }, 'password s3cret is wrong'],
   ])('is hidden where the provider says it quotes no value, and it holds %s sent', async (_title, sent: Sent, message) => {
-    await expect(hidingReason('provider "x"', [sent], failing(new Refusal(message)))).rejects.toThrow(HIDDEN);
+    await expect(reasonGiven('provider "x"', [sent], failing(new Refusal(message)))).rejects.toThrow(HIDDEN);
   });
 
   it.each([
@@ -109,13 +124,13 @@ describe('a reason a provider gives', () => {
   ])('is shown where it holds %s', async (_title, message) => {
     const sent: Sent = { sensitive: [['data', 'password']], values: [{ data: { id: ExactNumber.parse('5'), password: 's3cret' } }] };
 
-    await expect(hidingReason('provider "x"', [sent], failing(new Refusal(message)))).rejects.toThrow(new Refusal(message));
+    await expect(reasonGiven('provider "x"', [sent], failing(new Refusal(message)))).rejects.toThrow(new Refusal(message));
   });
 
   it('is hidden where it quotes a sensitive value of a later part sent', async () => {
     const plain: Sent = { sensitive: [], values: [{}] };
 
-    await expect(hidingReason('provider "x"', [plain, SECRET], failing(new Refusal('password s3cret is wrong')))).rejects.toThrow(HIDDEN);
+    await expect(reasonGiven('provider "x"', [plain, SECRET], failing(new Refusal('password s3cret is wrong')))).rejects.toThrow(HIDDEN);
   });
 
   it.each([
@@ -132,18 +147,18 @@ describe('a reason a provider gives', () => {
     const odd = new Refusal('"retry_max" is 99');
     Object.defineProperty(odd, 'quotesConfig', quotesConfig);
 
-    await expect(hidingReason('provider "x"', [SECRET], failing(odd))).rejects.toThrow(HIDDEN);
+    await expect(reasonGiven('provider "x"', [SECRET], failing(odd))).rejects.toThrow(HIDDEN);
   });
 
   it('is shown with the settings it quotes, so a check of the other list can read them', async () => {
     const error = new Refusal('"path" is "/a" at https://api', { quotes: ['path'], quotesConfig: ['url'] });
 
-    await expect(hidingReason('provider "x"', [SECRET], failing(error))).rejects.toThrow(new Refusal('"path" is "/a" at https://api', { quotes: ['path'], quotesConfig: ['url'] }));
+    await expect(reasonGiven('provider "x"', [SECRET], failing(error))).rejects.toThrow(new Refusal('"path" is "/a" at https://api', { quotes: ['path'], quotesConfig: ['url'] }));
   });
 
   describe('of the provider block, checked by the settings of the block it quotes', () => {
     const BLOCK: Sent = { sensitive: [['url']], values: [{ url: 'https://tenant.example' }] };
-    const hiding = (error: Error) => hidingReason('rest_object', [BLOCK], failing(error), 'to create', 'quotesConfig');
+    const hiding = (error: Error) => reasonGiven('rest_object', [BLOCK], failing(error), 'to create', 'quotesConfig');
     const HIDDEN_CREATE = 'rest_object failed to create; a value given to it is sensitive, so the reason is not shown';
 
     it('is shown where it quotes no sensitive setting of the block, whatever it quotes of the call', async () => {
@@ -169,7 +184,7 @@ describe('a reason a provider gives', () => {
     it('is shown whole where nothing it quotes is sensitive, with the shorter for the next check', async () => {
       const error = full(undefined, ['url']);
 
-      await expect(hidingReason('provider "x"', [URL_SENT], failing(error))).rejects.toThrow(
+      await expect(reasonGiven('provider "x"', [URL_SENT], failing(error))).rejects.toThrow(
         new Refusal('POST /a answered 422: taken', { quotes: ['url'], shorter: new Refusal('POST /a answered 422', { quotes: ['url'] }) })
       );
     });
@@ -178,7 +193,7 @@ describe('a reason a provider gives', () => {
       ['quotes a sensitive setting', full()],
       ['holds a sensitive value', full('POST /a answered 422: s3cret', ['url'])],
     ])('gives way to the shorter where it %s', async (_title, error) => {
-      await expect(hidingReason('provider "x"', [URL_SENT], failing(error))).rejects.toThrow(new Refusal('POST /a answered 422', { quotes: ['url'] }));
+      await expect(reasonGiven('provider "x"', [URL_SENT], failing(error))).rejects.toThrow(new Refusal('POST /a answered 422', { quotes: ['url'] }));
     });
 
     it.each([
@@ -187,7 +202,7 @@ describe('a reason a provider gives', () => {
       ['is no Refusal', new Error('password is set') as Refusal],
       ['may not be shown, though it has one of its own that may', new Refusal('s3cret is wrong', { shorter: SHORT })],
     ])('is hidden where the shorter %s', async (_title, shorter) => {
-      await expect(hidingReason('provider "x"', [URL_SENT], failing(new Refusal('s3cret', { shorter })))).rejects.toThrow(HIDDEN);
+      await expect(reasonGiven('provider "x"', [URL_SENT], failing(new Refusal('s3cret', { shorter })))).rejects.toThrow(HIDDEN);
     });
 
     it('is hidden where the shorter cannot be read', async () => {
@@ -198,13 +213,13 @@ describe('a reason a provider gives', () => {
         },
       });
 
-      await expect(hidingReason('provider "x"', [URL_SENT], failing(odd))).rejects.toThrow(HIDDEN);
+      await expect(reasonGiven('provider "x"', [URL_SENT], failing(odd))).rejects.toThrow(HIDDEN);
     });
   });
 
   it('is shown where an empty sensitive value is sent, which every reason holds', async () => {
     const error = new Refusal('"password" is empty');
 
-    await expect(hidingReason('provider "x"', [{ sensitive: [['password']], values: [{ password: '' }] }], failing(error))).rejects.toThrow(new Refusal('"password" is empty'));
+    await expect(reasonGiven('provider "x"', [{ sensitive: [['password']], values: [{ password: '' }] }], failing(error))).rejects.toThrow(new Refusal('"password" is empty'));
   });
 });

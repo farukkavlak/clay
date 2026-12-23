@@ -1,3 +1,4 @@
+import { ExpectedError } from '@clay/core';
 import { AttributeValue, checkConstant, ConfigError, parseExpression, parseValues, Statement, VariableBlock } from '@clay/parser';
 import { NamedInput, VariableInput } from '@clay/planner';
 
@@ -52,7 +53,7 @@ function fromInput(input: VariableInput, declared: Map<string, VariableBlock>): 
   if (input.from === 'file') return fromFile(input.file, input.text, declared);
 
   const variable = declared.get(input.name);
-  if (!variable) throw new Error(`--var gives a value to "${input.name}", which the root module does not declare as a variable`);
+  if (!variable) throw new ExpectedError(`--var gives a value to "${input.name}", which the root module does not declare as a variable`);
   return [{ name: input.name, read: () => written(input, variable) }];
 }
 

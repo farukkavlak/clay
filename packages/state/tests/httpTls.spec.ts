@@ -1,4 +1,4 @@
-import { emptyState } from '@clay/core';
+import { emptyState, ExpectedError } from '@clay/core';
 import { BackendBlock, ConfigError, parseModule } from '@clay/parser';
 import { generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -187,6 +187,13 @@ describe('TLS settings of the http backend', () => {
       const error = await refusalOf(() => build({ ...CLIENT, CLAY_HTTP_CLIENT_KEY: fixture('server.key') }));
 
       expect(error.message).toBe('CLAY_HTTP_CLIENT_KEY is not the key of the first certificate in CLAY_HTTP_CLIENT_CERTIFICATE');
+    });
+
+    it('is refused where OpenSSL holds the key too weak', async () => {
+      const error = await refusalOf(() => build({ CLAY_HTTP_CLIENT_CERTIFICATE: fixture('weak.pem'), CLAY_HTTP_CLIENT_KEY: fixture('weak.key') }));
+
+      expect(error).toBeInstanceOf(ExpectedError);
+      expect(error.message).toBe('CLAY_HTTP_CLIENT_CERTIFICATE and CLAY_HTTP_CLIENT_KEY cannot be used (ERR_SSL_EE_KEY_TOO_SMALL)');
     });
 
     it('is refused where the key is encrypted', async () => {

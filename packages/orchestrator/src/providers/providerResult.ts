@@ -15,7 +15,7 @@ import {
   typeNestingOf,
   unknownPaths,
 } from '@clay/provider';
-import { Marks, marksOnly, readable, touchesSensitive } from '@clay/core';
+import { ExpectedError, Marks, marksOnly, OutsideError, readable, touchesSensitive } from '@clay/core';
 import { Mismatch, offFinal } from '@clay/planner';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -26,14 +26,14 @@ import { plainOf, Value } from '../values/Value';
 
 /** What a provider gives is read only once it is shown to be an object. */
 export function checkObject(type: string, did: string, value: unknown): asserts value is Record<string, unknown> {
-  if (!isRecord(value)) throw new Error(`${type} ${did} no object, which is a bug in the provider`);
+  if (!isRecord(value)) throw new ExpectedError(`${type} ${did} no object, which is a bug in the provider`);
 }
 
 /** Nothing where the values do not say yet, or a key and a name. */
 export function checkIdentity(type: string, identity: unknown): Identity | undefined {
   if (identity === undefined) return undefined;
   if (!isRecord(identity) || typeof identity.key !== 'string' || typeof identity.name !== 'string')
-    throw new Error(`${type} gave an identity with no key or name, which is a bug in the provider`);
+    throw new ExpectedError(`${type} gave an identity with no key or name, which is a bug in the provider`);
 
   return { key: identity.key, name: identity.name };
 }
@@ -63,7 +63,7 @@ export function inconsistent(type: string, step: keyof typeof steps, mismatches:
   const describe = (mismatch: Mismatch) => (isUnknown(mismatch.returned) ? `${spelled(mismatch.path)} ${unknown(mismatch.planned)}` : differs(mismatch));
   const line = (mismatch: Mismatch) => (touchesSensitive(sensitive, mismatch.path) ? undisclosed(mismatch.path) : describe(mismatch));
 
-  return new Error([`${type} ${did} what the plan did not show, which is a bug in the provider:`, ...mismatches.map((mismatch) => `  ${line(mismatch)}`)].join('\n'));
+  return new ExpectedError([`${type} ${did} what the plan did not show, which is a bug in the provider:`, ...mismatches.map((mismatch) => `  ${line(mismatch)}`)].join('\n'));
 }
 
 function unknownIn(name: string, value: unknown): string[] {
@@ -79,7 +79,7 @@ function oddRead(schema: Schema, name: string, value: unknown): string[] {
 
 function refuse(type: string, what: string, schema: Schema, read: Record<string, unknown>): void {
   const lines = Object.entries(read).flatMap(([name, value]) => oddRead(schema, name, value));
-  if (lines.length > 0) throw new Error([`${type} read what the ${what} cannot hold, which is a bug in the provider:`, ...lines.map((odd) => `  ${odd}`)].join('\n'));
+  if (lines.length > 0) throw new ExpectedError([`${type} read what the ${what} cannot hold, which is a bug in the provider:`, ...lines.map((odd) => `  ${odd}`)].join('\n'));
 }
 
 /** Plans are made against a read, so an unknown or a name outside the schema is refused. */
@@ -102,19 +102,20 @@ export function checkDataSourceGiven(type: string, schema: Schema, given: Record
   const lines = changed.map(({ path, planned, returned }) =>
     touchesSensitive(sensitive, path) ? `  ${undisclosed(path)}` : `  ${spelled(path)} = ${shown(returned)}, where the configuration gave ${shown(planned)}`
   );
-  throw new Error([`${type} read what its configuration did not give, which is a bug in the provider:`, ...lines].join('\n'));
+  throw new ExpectedError([`${type} read what its configuration did not give, which is a bug in the provider:`, ...lines].join('\n'));
 }
 
 /** Otherwise a bad definition would only fail when a saved plan holding it is read back. */
 function checkDefinitions(named: string, schema: unknown, owner = 'provider'): asserts schema is Schema {
-  if (!isRecord(schema)) throw new Error(`${named} gives no schema, which is a bug in the ${owner}`);
+  if (!isRecord(schema)) throw new ExpectedError(`${named} gives no schema, which is a bug in the ${owner}`);
 
   for (const [name, definition] of Object.entries(schema)) {
-    if (!isRecord(definition)) throw new Error(`${named} gives ${name} no definition, which is a bug in the ${owner}`);
-    if (!isType(definition.type)) throw new Error(`${named} gives ${name} a type Clay cannot read, which is a bug in the ${owner}`);
-    if (typeNestingOf(definition.type) > MAX_NESTING) throw new Error(`${named} gives ${name} a type nested more than ${MAX_NESTING} levels deep, which is a bug in the ${owner}`);
+    if (!isRecord(definition)) throw new ExpectedError(`${named} gives ${name} no definition, which is a bug in the ${owner}`);
+    if (!isType(definition.type)) throw new ExpectedError(`${named} gives ${name} a type Clay cannot read, which is a bug in the ${owner}`);
+    if (typeNestingOf(definition.type) > MAX_NESTING)
+      throw new ExpectedError(`${named} gives ${name} a type nested more than ${MAX_NESTING} levels deep, which is a bug in the ${owner}`);
     const flag = SCHEMA_FLAGS.find((each) => definition[each] !== undefined && typeof definition[each] !== 'boolean');
-    if (flag !== undefined) throw new Error(`${named} gives ${name} a ${flag} that is no boolean, which is a bug in the ${owner}`);
+    if (flag !== undefined) throw new ExpectedError(`${named} gives ${name} a ${flag} that is no boolean, which is a bug in the ${owner}`);
   }
 }
 
@@ -131,7 +132,7 @@ function sensitiveWithProblem(schema: Schema, name: string, { computed, sensitiv
 function checkSensitiveWith(named: string, schema: Schema): void {
   for (const [name, definition] of Object.entries(schema)) {
     const problem = sensitiveWithProblem(schema, name, definition);
-    if (problem) throw new Error(`${named} marks ${name} sensitive with ${problem}, which is a bug in the provider`);
+    if (problem) throw new ExpectedError(`${named} marks ${name} sensitive with ${problem}, which is a bug in the provider`);
   }
 }
 
@@ -151,7 +152,7 @@ function oneOfProblem(schema: Schema, name: string, { oneOf, required, computed,
 function checkOneOf(named: string, schema: Schema, owner = 'provider'): void {
   for (const [name, definition] of Object.entries(schema)) {
     const problem = oneOfProblem(schema, name, definition);
-    if (problem) throw new Error(`${named} ${problem}, which is a bug in the ${owner}`);
+    if (problem) throw new ExpectedError(`${named} ${problem}, which is a bug in the ${owner}`);
   }
 }
 
@@ -167,7 +168,7 @@ function heldDefault(name: string, definition: SchemaDefinition): unknown {
 
 /** A default stands in for what the configuration leaves out, so it must be a value the configuration could set, written as a plan holds it. */
 function checkDefault(type: string, name: string, definition: SchemaDefinition): void {
-  const bug = (problem: string) => new Error(`${type} gives ${name} a default${problem}, which is a bug in the provider`);
+  const bug = (problem: string) => new ExpectedError(`${type} gives ${name} a default${problem}, which is a bug in the provider`);
 
   if (definition.default === undefined) return;
   if (definition.default === null) throw bug(' of null');
@@ -187,7 +188,7 @@ export function checkSchema(type: string, schema: unknown): Schema {
   checkSensitiveWith(type, schema);
   for (const [name, definition] of Object.entries(schema)) {
     if (definition.kept && !definition.computed)
-      throw new Error(`${type} keeps ${name}, which it does not compute; only a computed value can be kept, which is a bug in the provider`);
+      throw new ExpectedError(`${type} keeps ${name}, which it does not compute; only a computed value can be kept, which is a bug in the provider`);
     checkDefault(type, name, definition);
   }
   checkOneOf(type, schema);
@@ -200,7 +201,7 @@ function checkGivenOnly(what: string, owner: string, schema: unknown): Schema {
   checkDefinitions(what, schema, owner);
   for (const [name, definition] of Object.entries(schema)) {
     const flag = (['forceNew', 'computed', 'optional', 'kept', 'sensitiveWith', 'default'] as const).find((key) => definition[key] !== undefined);
-    if (flag) throw new Error(`${what} gives ${name} ${flag}, but only a resource takes it, which is a bug in the ${owner}`);
+    if (flag) throw new ExpectedError(`${what} gives ${name} ${flag}, but only a resource takes it, which is a bug in the ${owner}`);
   }
   checkOneOf(what, schema, owner);
 
@@ -221,8 +222,8 @@ export function checkDataSourceSchema(type: string, schema: unknown): Schema {
   checkSensitiveWith(`data source ${type}`, schema);
   for (const [name, definition] of Object.entries(schema)) {
     const flag = definition.forceNew ? 'forceNew' : definition.kept ? 'kept' : undefined;
-    if (flag) throw new Error(`data source ${type} marks ${name} ${flag}, but only a resource can be ${flag}, which is a bug in the provider`);
-    if (definition.default !== undefined) throw new Error(`data source ${type} gives ${name} a default, but only a resource can have one, which is a bug in the provider`);
+    if (flag) throw new ExpectedError(`data source ${type} marks ${name} ${flag}, but only a resource can be ${flag}, which is a bug in the provider`);
+    if (definition.default !== undefined) throw new ExpectedError(`data source ${type} gives ${name} a default, but only a resource can have one, which is a bug in the provider`);
   }
   checkOneOf(`data source ${type}`, schema);
 
@@ -238,7 +239,7 @@ export function tooDeep(values: Record<string, unknown>): string[] {
 export function checkNesting(type: string, did: string, values: unknown): asserts values is Record<string, unknown> {
   checkObject(type, did, values);
   const lines = tooDeep(values).map((name) => `  ${spelled([name])} is nested more than ${MAX_NESTING} levels deep`);
-  if (lines.length > 0) throw new Error([`${type} ${did} what Clay cannot hold, which is a bug in the provider:`, ...lines].join('\n'));
+  if (lines.length > 0) throw new ExpectedError([`${type} ${did} what Clay cannot hold, which is a bug in the provider:`, ...lines].join('\n'));
 }
 
 /** A value of the wrong type or nested too deep is a provider bug; `did` names the step in the message. */
@@ -247,7 +248,7 @@ export function heldBy(type: string, did: string, schema: Schema, values: unknow
   try {
     return typedValues(schema, values);
   } catch (error) {
-    if (error instanceof TypeMismatch) throw new Error(`${type} ${did} what its schema does not hold, which is a bug in the provider: ${error.message}`, { cause: error });
+    if (error instanceof TypeMismatch) throw new ExpectedError(`${type} ${did} what its schema does not hold, which is a bug in the provider: ${error.message}`, { cause: error });
     throw error;
   }
 }
@@ -306,24 +307,24 @@ function namesIn(refusal: Refusal, whose: Whose): string[] | undefined {
 const sendsSensitiveIn = (sent: readonly Sent[], names: readonly string[]): boolean =>
   sent.some(({ sensitive, values }) => holdsValue({ sensitive: sensitive.filter(([name]) => typeof name === 'string' && names.includes(name)), values }));
 
-/** A refusal, each part read once, as reading it runs the provider's code; undefined where a list cannot be read. */
-function refusalIn(error: unknown): Refusal | undefined {
+/** A refusal with the `message` read from it, each part read once, as reading it runs the provider's code; undefined where a list cannot be read. */
+function refusalIn(error: unknown, message: () => string): Refusal | undefined {
   if (!(error instanceof Refusal)) return undefined;
 
   const quotes = namesIn(error, 'quotes');
   const quotesConfig = namesIn(error, 'quotesConfig');
   if (quotes === undefined || quotesConfig === undefined) return undefined;
 
-  return new Refusal(
-    readable(() => error.message),
-    { quotes, quotesConfig }
-  );
+  return new Refusal(message(), { quotes, quotesConfig });
 }
 
 /** Undefined where a refusal has no shorter reason, or one that cannot be read, as reading it runs the provider's code. */
 function shorterIn(error: unknown): Refusal | undefined {
   try {
-    return error instanceof Refusal ? refusalIn(error.shorter) : undefined;
+    if (!(error instanceof Refusal)) return undefined;
+
+    const { shorter } = error;
+    return refusalIn(shorter, () => readable(() => shorter?.message));
   } catch {
     return undefined;
   }
@@ -337,11 +338,11 @@ const mayShow = (refusal: Refusal, sent: readonly Sent[], whose: Whose): boolean
  * The reason, or the shorter one where only that may be shown. It is a copy of what was checked. It keeps its lists and a shorter one that
  * passed, as the reason may be checked again, against other values.
  */
-function plainReason(error: unknown, sent: readonly Sent[], whose: Whose): Refusal | undefined {
-  const refusal = refusalIn(error);
+function plainReason({ thrown, message }: OutsideError, sent: readonly Sent[], whose: Whose): Refusal | undefined {
+  const refusal = refusalIn(thrown, () => message);
   if (refusal === undefined) return undefined;
 
-  const given = shorterIn(error);
+  const given = shorterIn(thrown);
   const shorter = given !== undefined && mayShow(given, sent, whose) ? given : undefined;
   if (!mayShow(refusal, sent, whose)) return shorter;
 
@@ -349,7 +350,7 @@ function plainReason(error: unknown, sent: readonly Sent[], whose: Whose): Refus
 }
 
 /** Why a call failed, left out as a value given to it is sensitive; the message says which call. */
-export class HiddenReason extends Error {
+export class HiddenReason extends ExpectedError {
   constructor(type: string, doing: string) {
     super(`${type} failed ${doing}; a value given to it is sensitive, so the reason is not shown`);
     this.name = 'HiddenReason';
@@ -364,8 +365,9 @@ export async function hidingReason<T>(type: string, sent: readonly Sent[], ask: 
   try {
     return await ask();
   } catch (error) {
-    if (!sendsSensitive(sent)) throw error;
+    if (!(error instanceof OutsideError) || !sendsSensitive(sent)) throw error;
 
-    throw plainReason(error, sent, whose) ?? new HiddenReason(type, doing);
+    const shown = plainReason(error, sent, whose);
+    throw shown === undefined ? new HiddenReason(type, doing) : new OutsideError(shown);
   }
 }

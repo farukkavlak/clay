@@ -1,4 +1,4 @@
-import { Address, BlockAddress, ModuleAddress, Resource, State } from '@clay/core';
+import { Address, BlockAddress, ExpectedError, ModuleAddress, Resource, State } from '@clay/core';
 import { ImportBlock, spell } from '@clay/parser';
 import { DesiredResource, PlanAction } from '@clay/planner';
 
@@ -17,7 +17,7 @@ export function importsIn(modules: LoadedModule[]): ImportBlock[] {
   return modules.flatMap(({ address, program }) =>
     program.flatMap((statement) => {
       if (statement.type !== 'Import') return [];
-      if (!address.isRoot()) throw withPlace(new Error('import is taken only in the root module'), statement.position, spell(statement), address);
+      if (!address.isRoot()) throw withPlace(new ExpectedError('import is taken only in the root module'), statement.position, spell(statement), address);
 
       return [statement];
     })
@@ -192,6 +192,6 @@ export function checkImportedFrom(actions: PlanAction[], imports: ImportBlock[])
 
     const address = Address.of(action);
     if (!exact.has(address.toString()) && !anyOf.has(blockKey(address.block())))
-      throw new Error(`The saved plan imports ${address.toString()} from "${importedFrom}", which the configuration does not. Plan again.`);
+      throw new ExpectedError(`The saved plan imports ${address.toString()} from "${importedFrom}", which the configuration does not. Plan again.`);
   }
 }

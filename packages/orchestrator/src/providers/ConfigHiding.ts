@@ -1,3 +1,4 @@
+import { askOutside } from '@clay/core';
 import type { CreateRequest, Identity, PlannedChange, PlanRequest, Provider, UpdateRequest } from '@clay/provider';
 
 import { hidingReason, Sent } from './providerResult';
@@ -54,6 +55,6 @@ export class ConfigHiding implements ConfiguredProvider {
   }
 
   private async hiding<T>(type: string, doing: string, ask: () => Promise<T>): Promise<T> {
-    return await hidingReason(type, [this.config], ask, doing, 'quotesConfig');
+    return await hidingReason(type, [this.config], () => askOutside(ask), doing, 'quotesConfig');
   }
 }

@@ -1,4 +1,4 @@
-import { utf8Text } from '@clay/core';
+import { ExpectedError, utf8Text } from '@clay/core';
 import { BackendBlock, ModuleFile, NamedPackage, parseModule } from '@clay/parser';
 import * as fs from 'node:fs';
 import path from 'node:path';
@@ -34,7 +34,7 @@ export function moduleFiles(files: ConfigFiles, dir: string): ModuleFile[] {
   return names.map((name) => {
     const file = path.posix.join(dir, name);
     const content = files.read(file);
-    if (content === undefined) throw new Error(`${file} is listed but not found`);
+    if (content === undefined) throw new ExpectedError(`${file} is listed but not found`);
 
     return { file, content };
   });

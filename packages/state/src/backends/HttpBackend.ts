@@ -1,5 +1,5 @@
-import { emptyState, reasonOf, State, utf8Text, WrittenState } from '@clay/core';
-import { ClientCertificate, NoReply, Outgoing, redirectTarget, Reply, Retry, Roots, shownAddress, Sleep, Tls, trusted, tryAgain } from '@clay/http';
+import { emptyState, ExpectedError, reasonOf, State, utf8Text, WrittenState } from '@clay/core';
+import { ClientCertificate, HandshakeFailed, NoReply, Outgoing, redirectTarget, Reply, Retry, Roots, shownAddress, Sleep, Tls, trusted, tryAgain } from '@clay/http';
 import { NoAnswer } from '@clay/provider';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -56,8 +56,11 @@ function unexpectedAnswer(method: string, url: URL, answer: Answer, withCredenti
   const retryAfter = answer.headers['retry-after'];
   const asked = retryAfter === undefined ? '' : `; it asks to be tried again after ${retryAfter}`;
 
-  return new Error(`${method} ${url.href} answered ${answer.status}${triedOf(answer.tries)}${why(url, answer, withCredentials)}${asked}`);
+  return new ExpectedError(`${method} ${url.href} answered ${answer.status}${triedOf(answer.tries)}${why(url, answer, withCredentials)}${asked}`);
 }
+
+/** No request reached the server, as the handshake failed. */
+export class NotReached extends ExpectedError {}
 
 function settled(reply: Reply | NoReply, tries: number): Answer {
   if (reply instanceof NoReply) throw new NoAnswer(`${reply.message}${triedOf(tries)}`, reply.cause);
@@ -166,7 +169,7 @@ export class HttpBackend implements StateBackend {
       if (isLocked(answer)) return answer;
 
       const error = this.unexpected(lockMethod, lockAddress, answer);
-      throw answer.tries === 1 ? error : new Error(`${error.message}. ${mayHold(info.id)}`);
+      throw answer.tries === 1 ? error : new ExpectedError(`${error.message}. ${mayHold(info.id)}`);
     }
 
     this.held = { id: info.id, body };
@@ -183,7 +186,7 @@ export class HttpBackend implements StateBackend {
     try {
       return await sent;
     } catch (error) {
-      if (error instanceof NoAnswer) throw new Error(`${error.message}. ${mayHold(id)}`, { cause: error });
+      if (error instanceof NoAnswer) throw new ExpectedError(`${error.message}. ${mayHold(id)}`, { cause: error });
 
       throw error;
     }
@@ -191,7 +194,7 @@ export class HttpBackend implements StateBackend {
 
   /** Sends back what the lock was taken with, as a server that keeps it compares the two. */
   async unlock(id: string): Promise<void> {
-    if (this.held?.id !== id) throw new Error(`This run holds no lock ${id} on ${this.settings.unlockAddress.href}, so it releases none`);
+    if (this.held?.id !== id) throw new ExpectedError(`This run holds no lock ${id} on ${this.settings.unlockAddress.href}, so it releases none`);
 
     await this.release(id, this.held.body);
     this.held = undefined;
@@ -221,7 +224,7 @@ export class HttpBackend implements StateBackend {
       // Whatever stopped the release, the lock taken to ask may still be held.
       const why = reasonOf(error);
       const left = `the one taken to ask could not be released (${why}); if it is still held, ${forceUnlockWith(id)}`;
-      throw new Error(`No lock was held at ${this.settings.lockAddress.href}, and ${left}`, { cause: error });
+      throw new ExpectedError(`No lock was held at ${this.settings.lockAddress.href}, and ${left}`, { cause: error });
     }
   }
 
@@ -234,7 +237,7 @@ export class HttpBackend implements StateBackend {
     const error = this.unexpected(unlockMethod, unlockAddress, answer);
     if (answer.tries === 1) throw error;
 
-    throw new Error(`${error.message}. A try before it may have released lock ${id} all the same`);
+    throw new ExpectedError(`${error.message}. A try before it may have released lock ${id} all the same`);
   }
 
   /** The body of a 200, or undefined where the server holds no state, which 204, 404 and an empty body all say. */
@@ -251,8 +254,14 @@ export class HttpBackend implements StateBackend {
   private async send(url: URL, request: Outgoing): Promise<Answer> {
     const outgoing = this.authorization === undefined ? request : { ...request, headers: { ...request.headers, Authorization: this.authorization } };
 
-    const { reply, tries } = await tryAgain(url, outgoing, { retry: this.settings.retry, repeatable: true, tls: this.tls, sleep: this.sleep });
-    return settled(reply, tries);
+    try {
+      const { reply, tries } = await tryAgain(url, outgoing, { retry: this.settings.retry, repeatable: true, tls: this.tls, sleep: this.sleep });
+      return settled(reply, tries);
+    } catch (error) {
+      if (error instanceof HandshakeFailed) throw new NotReached(error.message, { cause: error });
+
+      throw error;
+    }
   }
 
   private unexpected(method: string, url: URL, answer: Answer): Error {

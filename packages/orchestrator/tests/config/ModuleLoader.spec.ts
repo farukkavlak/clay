@@ -103,6 +103,18 @@ describe('ModuleLoader', () => {
     );
   });
 
+  it('refuses a source with a NUL character, at the source', () => {
+    const files = new InMemoryFiles({ 'main.clay': String.raw`module "app" { source = "./a\u0000b" }` });
+
+    expect(() => new ModuleLoader(files, new ScopeManager(new Versions())).loadModuleTree()).toThrow(
+      expect.objectContaining({
+        message: 'module "app" has a NUL character in its source, which no path holds',
+        position: { file: 'main.clay', line: 1, column: 25 },
+        block: 'module "app"',
+      })
+    );
+  });
+
   it('refuses a root module whose source is the directory it is in', () => {
     const files = new InMemoryFiles({ 'main.clay': 'module "self" { source = "./" }' });
 

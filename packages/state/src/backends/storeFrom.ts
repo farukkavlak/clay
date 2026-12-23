@@ -1,4 +1,4 @@
-import { reasonOf } from '@clay/core';
+import { askOutsideNow, isExpected, OutsideError, reasonOf } from '@clay/core';
 import { isRecord, StateStore, StoreSetting } from '@clay/provider';
 
 import { CheckedStore, Guard, isObject } from './CheckedStore';
@@ -78,7 +78,7 @@ function checkedValues(settings: Settings, store: StateStore): Readonly<Record<s
   );
 }
 
-/** The store's own code runs in `work`, so it may throw anything; what Clay or the store refuses is placed already. */
+/** What Clay or the store refuses is placed already. */
 function placed<T>(settings: Settings, work: (refuse: Settings['refuse']) => T): T {
   let refused: unknown;
   const refuse = (problem: string, name?: string): never => {
@@ -93,7 +93,9 @@ function placed<T>(settings: Settings, work: (refuse: Settings['refuse']) => T):
   try {
     return work(refuse);
   } catch (error) {
-    if (refused !== undefined && error === refused) throw error;
+    const thrown = error instanceof OutsideError ? error.thrown : error;
+    if (refused !== undefined && thrown === refused) throw refused;
+    if (!isExpected(error)) throw error;
 
     return settings.cannotUse(reasonOf(error), undefined, error);
   }
@@ -109,7 +111,7 @@ export function storeFrom(settings: Settings, env: Environment, from: PackageSto
   return placed(settings, (refuse) => {
     const refuseValue = (name: string, problem: string) => refuse(`${name} of ${settings.backend} ${problem}`, name);
     // Copies, so nothing the store adds to what it is handed is recorded.
-    const opened: unknown = declared.open({ key, values: { ...values }, env: { ...env }, refuse: refuseValue });
+    const opened: unknown = askOutsideNow(() => declared.open({ key, values: { ...values }, env: { ...env }, refuse: refuseValue }));
     const store = new CheckedStore(opened, from.guard);
     const tooLong = store.tooLong(`${key}.lock`);
     if (tooLong !== undefined) refuseValue(KEY, `would give its lock ${tooLong}`);

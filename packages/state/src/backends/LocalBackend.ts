@@ -3,7 +3,7 @@ import { Dirent, Stats } from 'node:fs';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { emptyState, isWorkspaceName, State, utf8Text, WrittenState } from '@clay/core';
+import { emptyState, ExpectedError, isWorkspaceName, State, utf8Text, WrittenState } from '@clay/core';
 
 import { LockInfo, lockInfoIn, noLockAt, notTakenAt, otherLockAt, StateLocked } from '../lockInfo';
 import { BackendChoice, DEFAULT_WORKSPACE, NamedWorkspace, WORKSPACES_FOLDER } from '../StateBackend';
@@ -135,7 +135,7 @@ export class LocalBackend implements NamedWorkspace {
 
   /** The journal goes first, so a stopped removal never leaves lines a new state of this workspace would read. */
   async remove(): Promise<void> {
-    if (this.filePath === this.defaultPath) throw new Error('The state of the default workspace is not removed');
+    if (this.filePath === this.defaultPath) throw new ExpectedError('The state of the default workspace is not removed');
 
     for (const file of [this.journalPath, `${this.filePath}.bak`, this.filePath]) await fs.rm(file, { force: true });
     await syncDir(path.dirname(this.filePath));
@@ -156,11 +156,11 @@ export class LocalBackend implements NamedWorkspace {
 
   async check(): Promise<void> {
     const file = await statOf(this.filePath);
-    if (file?.isDirectory()) throw new Error(`${this.filePath} is a directory, and the state is a file`);
+    if (file?.isDirectory()) throw new ExpectedError(`${this.filePath} is a directory, and the state is a file`);
 
     const parent = path.dirname(this.filePath);
     const holder = await statOf(parent);
-    if (!holder?.isDirectory()) throw new Error(`${parent} is not a directory, so the state cannot be kept in it; Clay makes none`);
+    if (!holder?.isDirectory()) throw new ExpectedError(`${parent} is not a directory, so the state cannot be kept in it; Clay makes none`);
   }
 
   /** Only ENOENT means missing; any other error is thrown. */
@@ -239,8 +239,9 @@ export class LocalBackend implements NamedWorkspace {
       await this.copyBefore();
     } catch (error) {
       // No state file yet means nothing to back up; any other failure would leave no backup.
-      const { code, message } = error as NodeJS.ErrnoException;
-      if (code !== 'ENOENT') throw new Error(`Could not back up ${this.filePath} to ${this.filePath}.bak (${code ?? message}); the state was not written`, { cause: error });
+      const { code } = error as NodeJS.ErrnoException;
+      if (code === undefined) throw error;
+      if (code !== 'ENOENT') throw new ExpectedError(`Could not back up ${this.filePath} to ${this.filePath}.bak (${code}); the state was not written`, { cause: error });
     }
 
     this.backedUp = true;
@@ -290,7 +291,7 @@ export class LocalBackend implements NamedWorkspace {
   }
 
   private missing(): Error {
-    return new Error(noWorkspace(this.workspaceName));
+    return new ExpectedError(noWorkspace(this.workspaceName));
   }
 
   private async lockCreated(info: LockInfo, linked: () => void): Promise<boolean> {
@@ -326,10 +327,11 @@ export class LocalBackend implements NamedWorkspace {
     try {
       bytes = await fs.readFile(this.lockFilePath);
     } catch (error) {
-      const { code, message } = error as NodeJS.ErrnoException;
+      const { code } = error as NodeJS.ErrnoException;
       if (code === 'ENOENT') return undefined;
+      if (code === undefined) throw error;
 
-      throw new Error(`The lock ${this.lockFilePath} cannot be read (${code ?? message})`, { cause: error });
+      throw new ExpectedError(`The lock ${this.lockFilePath} cannot be read (${code})`, { cause: error });
     }
 
     return { holder: lockInfoIn(bytes) };

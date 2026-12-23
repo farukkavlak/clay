@@ -631,7 +631,7 @@ describe('a TLS handshake that fails', () => {
     server = await HttpStateServer.start({ tls: true });
 
     await expect(backendWith(server.url).read()).rejects.toMatchObject({
-      name: 'HandshakeFailed',
+      cause: { name: 'HandshakeFailed' },
       message: `GET ${server.url}/state failed the TLS handshake (UNABLE_TO_VERIFY_LEAF_SIGNATURE); name the CA that signed its certificate in ca_certificate of the backend block`,
     });
     expect(server.received).toEqual([]);
@@ -642,7 +642,7 @@ describe('a TLS handshake that fails', () => {
     server = await HttpStateServer.start({ tls: true });
 
     await expect(backendWith(server.url).lock(newLockInfo('apply'))).rejects.toMatchObject({
-      name: 'HandshakeFailed',
+      cause: { name: 'HandshakeFailed' },
       message: `LOCK ${server.url}/lock failed the TLS handshake (UNABLE_TO_VERIFY_LEAF_SIGNATURE); name the CA that signed its certificate in ca_certificate of the backend block`,
     });
     expect(server.received).toEqual([]);
@@ -658,7 +658,7 @@ describe('a TLS handshake that fails', () => {
     const roots = trust === undefined ? undefined : () => [fixture(trust)];
 
     await expect(backendAt(server.url, {}, 'state', ONCE, undefined, roots).read()).rejects.toMatchObject({
-      name: 'HandshakeFailed',
+      cause: { name: 'HandshakeFailed' },
       message: `GET ${server.url}/state failed the TLS handshake (${code})${HINT}`,
     });
   });
@@ -667,7 +667,7 @@ describe('a TLS handshake that fails', () => {
     server = await HttpStateServer.start({ tls: true, shows: 'client' });
 
     await expect(backendAt(server.url, {}, 'state', ONCE, undefined, () => [fixture('ca.pem')]).read()).rejects.toMatchObject({
-      name: 'HandshakeFailed',
+      cause: { name: 'HandshakeFailed' },
       message: `GET ${server.url}/state failed the TLS handshake (INVALID_PURPOSE)`,
     });
   });
@@ -687,7 +687,7 @@ describe('a TLS handshake that fails', () => {
     );
 
     await expect(backend.read()).rejects.toMatchObject({
-      name: 'HandshakeFailed',
+      cause: { name: 'HandshakeFailed' },
       message: `GET ${server.url}/state failed the TLS handshake (ERR_SSL_TLSV13_ALERT_CERTIFICATE_REQUIRED)`,
     });
     expect(server.received).toEqual([]);
@@ -698,7 +698,7 @@ describe('a TLS handshake that fails', () => {
     server = await HttpStateServer.start();
     const base = server.url.replace('http:', 'https:');
 
-    await expect(backendWith(base).read()).rejects.toMatchObject({ name: 'HandshakeFailed', message: `GET ${base}/state failed the TLS handshake (EPROTO)` });
+    await expect(backendWith(base).read()).rejects.toMatchObject({ cause: { name: 'HandshakeFailed' }, message: `GET ${base}/state failed the TLS handshake (EPROTO)` });
     expect(server.received).toEqual([]);
     expect(waits).toEqual([]);
   });

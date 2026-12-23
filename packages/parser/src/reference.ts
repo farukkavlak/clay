@@ -1,4 +1,4 @@
-import { spelledAsName } from '@clay/core';
+import { ExpectedError, spelledAsName } from '@clay/core';
 
 import type { AttributeValue, BoundNode, CallNode, ReferenceNode, Step } from './ast';
 import { ConfigError } from './ConfigError';
@@ -107,7 +107,7 @@ export function spellSteps(steps: Step[]): string {
 
 /** Without a position, the engine adds one where the value was read. */
 function refuse(message: string, position?: Position): never {
-  throw position ? new ConfigError(message, position) : new Error(message);
+  throw position ? new ConfigError(message, position) : new ExpectedError(message);
 }
 
 /** The step as a name; an index, or a key not spelled as a name, is refused. */

@@ -1,4 +1,4 @@
-import { Address, Resource, State } from '@clay/core';
+import { Address, isExpected, Resource, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { ConfigError, ResourceBlock, spell } from '@clay/parser';
 import { changesState, PlanAction } from '@clay/planner';
@@ -43,9 +43,8 @@ const isFailure = (event: RunEvent) => event.type === 'failed';
 const isOfBlock = (error: unknown): error is Error => (error instanceof ConfigError && !(error instanceof PlanMismatch)) || error instanceof ProviderRefusal;
 
 /** Shown at the action's block, unless it has a place of its own; an object whose block is gone has none. */
-function placedAt(block: ResourceBlock | undefined, action: PlanAction, error: unknown): Error {
-  const read = asError(error);
-  return block ? withPlace(read, block.position, spell(block), Address.of(action)) : read;
+function placedAt(block: ResourceBlock | undefined, action: PlanAction, error: unknown): unknown {
+  return block ? withPlace(error, block.position, spell(block), Address.of(action)) : error;
 }
 
 /** State is written whole before the first action and after the last; each action in between records its own address, so a killed run loses nothing done before it. */
@@ -228,7 +227,11 @@ export class PlanRunner {
     } catch (error) {
       const stateError = await this.saveAfterFailure(state, Address.of(action).toString());
       if (lost()) yield { type: 'destroyed', action };
-      yield { type: 'failed', action, error: placedAt(block, action, error), stateError };
+      const placed = placedAt(block, action, error);
+      // A bug in Clay stops the run, as what it did next could not be relied on.
+      if (!isExpected(placed)) throw placed;
+
+      yield { type: 'failed', action, error: placed, stateError };
       return false;
     }
   }

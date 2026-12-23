@@ -1,5 +1,5 @@
 import { Type, types } from '@clay/provider';
-import { BlockAddress, DataBlockAddress, didYouMean, Module } from '@clay/core';
+import { BlockAddress, DataBlockAddress, didYouMean, ExpectedError, Module } from '@clay/core';
 import { VariableInput } from '@clay/planner';
 import { ARGUMENTS_BESIDE, ConfigError, ModuleBlock, ModuleFile, OutputBlock, parseModule, ResourceBlock, Statement, spell, VariableBlock } from '@clay/parser';
 import path from 'node:path';
@@ -92,7 +92,7 @@ export class ModuleLoader {
     const written = this.parseConfig('.');
     // Nothing is left to read a value, so none given is checked, not even a clay.clayvars kept beside the state.
     if (written === undefined && part === 'providers') return [];
-    if (written === undefined) throw new Error('no .clay file in the directory');
+    if (written === undefined) throw new ExpectedError('no .clay file in the directory');
 
     const whole = withGiven(written, inputs);
     const slice = providerSlice(whole);
@@ -132,6 +132,8 @@ export class ModuleLoader {
     // Registry and remote modules are not supported, and an absolute path ties the configuration to one machine.
     if (!/^\.\.?\//.test(source.value))
       throw new ConfigError(`module "${stmt.name}" has source "${source.value}", which is not a local path: a source starts with ./ or ../`, source.position, place);
+
+    if (source.value.includes('\0')) throw new ConfigError(`module "${stmt.name}" has a NUL character in its source, which no path holds`, source.position, place);
 
     // The trailing "." normalizes the path, so a cycle is detected on the hop that closes it.
     const moduleDir = path.posix.join(parentDirs.at(-1)!, source.value, '.');

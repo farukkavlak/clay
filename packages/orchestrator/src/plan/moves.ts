@@ -1,4 +1,4 @@
-import { Address, InstanceKey, Module, ModuleAddress, ModuleStep, Resource, spellKey, State } from '@clay/core';
+import { Address, ExpectedError, InstanceKey, Module, ModuleAddress, ModuleStep, Resource, spellKey, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { MovedBlock, spell } from '@clay/parser';
 import { Plan, PlanAction } from '@clay/planner';
@@ -54,7 +54,7 @@ export function movesIn(modules: LoadedModule[]): Move[] {
   return modules.flatMap(({ address, program }) => program.flatMap((statement) => (statement.type === 'Moved' ? [{ block: statement, module: address }] : [])));
 }
 
-const refuse = ({ block, module }: Move, message: string) => withPlace(new Error(message), block.position, spell(block), module);
+const refuse = ({ block, module }: Move, message: string) => withPlace(new ExpectedError(message), block.position, spell(block), module);
 
 type ModuleMove = Extract<MovedBlock, { kind: 'module' }>;
 
@@ -313,8 +313,8 @@ function checkMovedFrom(actions: PlanAction[], record: Moves): void {
     const origin = record.originOf(address.toString());
     if (deposed || movedFrom === origin) continue;
 
-    if (movedFrom === undefined) throw new Error(`The saved plan does not move ${address} from ${origin}, which the configuration does. Plan again.`);
-    throw new Error(`The saved plan moves ${address} from ${movedFrom}, which the configuration does not. Plan again.`);
+    if (movedFrom === undefined) throw new ExpectedError(`The saved plan does not move ${address} from ${origin}, which the configuration does. Plan again.`);
+    throw new ExpectedError(`The saved plan moves ${address} from ${movedFrom}, which the configuration does not. Plan again.`);
   }
 }
 

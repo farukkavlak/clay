@@ -1,4 +1,4 @@
-import { closestName, reasonOf } from '@clay/core';
+import { closestName, ExpectedError, OutsideError, reasonOf } from '@clay/core';
 import { ConfigFiles, rootPackages } from '@clay/orchestrator';
 import { BackendBlock, ConfigError, Label } from '@clay/parser';
 import { kit, NoAnswer } from '@clay/provider';
@@ -13,9 +13,9 @@ async function asked<T>(work: () => Promise<T>): Promise<T> {
     return await unlessStuck(work);
   } catch (error) {
     if (error instanceof NeverEnded) throw new NoAnswer(`the state store gave no answer: ${error.message}`, error);
-    if (error instanceof Error) throw error;
+    if (error instanceof NoAnswer) throw error;
 
-    throw new Error(reasonOf(error), { cause: error });
+    throw new OutsideError(error);
   }
 }
 
@@ -60,5 +60,5 @@ export async function storesOfBlock(cwd: string, files: ConfigFiles, block: Back
 export async function storesOfRecord(cwd: string, name: string | undefined): Promise<PackageStores | undefined> {
   if (name === undefined) return undefined;
 
-  return storesFrom(cwd, { name, failed: (problem, cause) => new Error(`package "${name}", whose state store \`clay init\` took before, ${problem}`, { cause }) });
+  return storesFrom(cwd, { name, failed: (problem, cause) => new ExpectedError(`package "${name}", whose state store \`clay init\` took before, ${problem}`, { cause }) });
 }

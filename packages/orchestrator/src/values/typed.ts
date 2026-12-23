@@ -1,3 +1,4 @@
+import { ExpectedError } from '@clay/core';
 import { AttributePath, ExactNumber, isRecord, isUnknown, ObjectType, Schema, TupleType, Type, typeIn } from '@clay/provider';
 
 import { setOf } from './setMembers';
@@ -5,7 +6,7 @@ import { items, spelled } from '../spelled';
 import { article, inferred, Value, valueOf } from './Value';
 import { withLeftOut } from './withLeftOut';
 
-export class TypeMismatch extends Error {
+export class TypeMismatch extends ExpectedError {
   constructor(message: string) {
     super(message);
     this.name = 'TypeMismatch';

@@ -1,5 +1,5 @@
 import { AttributePath, Schema } from '@clay/provider';
-import { ModuleAddress, reasonOf, Resource } from '@clay/core';
+import { askOutside, ExpectedError, isExpected, ModuleAddress, reasonOf, Resource } from '@clay/core';
 import { PlanAction } from '@clay/planner';
 import { AttributeValue, ProviderBlock, spell, spellProvider } from '@clay/parser';
 
@@ -27,7 +27,7 @@ export interface Written {
 export type Handled = (Resource | PlanAction | { resourceType: string; alias: string | undefined }) & { position?: never };
 
 /** A provider no block configures said no, so there is no place to show it at. */
-export class ProviderRefusal extends Error {}
+export class ProviderRefusal extends ExpectedError {}
 
 /** What `configure` is given, and the paths of it that are sensitive. */
 interface Configuration {
@@ -52,7 +52,7 @@ export class ProviderInstances {
   async configure(name: string, written?: Written): Promise<void> {
     const { config, sensitive } = await this.check(name, written);
     const provider = this.registry.create(name);
-    await this.ask(name, written, { config, sensitive }, async () => provider.configure?.(config), 'to configure');
+    await this.ask(name, written, { config, sensitive }, () => askOutside(() => provider.configure?.(config)), 'to configure');
 
     this.configured.set(providerKey(name, written?.block.alias?.value), new ConfigHiding(provider, { sensitive, values: [config] }));
   }
@@ -86,6 +86,7 @@ export class ProviderInstances {
       await hidingReason(type, [{ sensitive, values: [config] }], () => this.limit.run(asked), doing);
     } catch (error) {
       if (written) throw withPlace(error, written.block.position, spell(written.block), ModuleAddress.root);
+      if (!isExpected(error)) throw error;
 
       throw new ProviderRefusal(`${type}: ${reasonOf(error)}`, { cause: error });
     }
@@ -94,7 +95,7 @@ export class ProviderInstances {
   /** With no provider block, nothing is set, which a provider that requires a value refuses. */
   private async unwritten(name: string): Promise<Configuration> {
     const problem = nameProblem(`provider "${name}"`, namesOf(await this.limit.run(() => this.registry.configSchema(name))), []);
-    if (problem) throw new Error(`${problem.message}, but the configuration has no provider "${name}" block`);
+    if (problem) throw new ExpectedError(`${problem.message}, but the configuration has no provider "${name}" block`);
 
     return { config: {}, sensitive: [] };
   }
@@ -109,11 +110,11 @@ export class ProviderInstances {
   }
 
   async validate(type: string, config: Record<string, unknown>): Promise<void> {
-    await this.registry.get(type).validate(type, config);
+    await this.registry.validate(type, config);
   }
 
   async validateDataSource(type: string, config: Record<string, unknown>): Promise<void> {
-    await this.registry.reader(type).validateDataSource(type, config);
+    await this.registry.validateDataSource(type, config);
   }
 
   async schema(type: string): Promise<Schema> {

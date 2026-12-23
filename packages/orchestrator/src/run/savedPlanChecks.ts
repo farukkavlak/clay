@@ -1,4 +1,4 @@
-import { Address, DataAddress, ModuleAddress, Output, State } from '@clay/core';
+import { Address, DataAddress, ExpectedError, ModuleAddress, Output, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { ConfigError, OutputBlock, spell, Statement } from '@clay/parser';
 import { Plan, PlanAction } from '@clay/planner';
@@ -30,7 +30,7 @@ export interface Checked {
 export class PlanMismatch extends ConfigError {}
 
 export function undeclared(address: Address | string): Error {
-  return new Error(`The plan has "${address}", which the configuration does not declare`);
+  return new ExpectedError(`The plan has "${address}", which the configuration does not declare`);
 }
 
 /** A saved plan may hold an action with no block, which would be silently skipped, or a key unlike its block's, which would run another instance. */
@@ -57,7 +57,7 @@ export function checkActedOnce(actions: PlanAction[]): void {
 
   for (const action of actions) {
     const object = objectOf(action);
-    if (seen.has(object)) throw new Error(`The saved plan has two actions for ${object}. Plan again.`);
+    if (seen.has(object)) throw new ExpectedError(`The saved plan has two actions for ${object}. Plan again.`);
 
     seen.add(object);
   }
@@ -70,7 +70,9 @@ export function checkActionsHeld(actions: PlanAction[], { resources, deposed = {
     const held = Object.hasOwn(action.deposed ? deposed : resources, Address.of(action).toString());
     const free = action.type === 'CREATE' || imports;
     if (held === free)
-      throw new Error(`The saved plan ${imports ? 'imports' : DOES[action.type]} ${objectOf(action)}, which the state ${held ? 'already holds' : 'does not hold'}. Plan again.`);
+      throw new ExpectedError(
+        `The saved plan ${imports ? 'imports' : DOES[action.type]} ${objectOf(action)}, which the state ${held ? 'already holds' : 'does not hold'}. Plan again.`
+      );
   }
 }
 
@@ -90,7 +92,7 @@ function checkFlagMatches(stmt: OutputBlock, { held, inPlan }: PlannedOutput): v
   if (held.sensitive === stmt.sensitive) return;
 
   const was = `the plan ${inPlan ? 'showed' : 'left'} ${stmt.name} as ${held.sensitive ? 'sensitive' : 'not sensitive'}`;
-  throw withPlace(new Error(`${was}, but it is ${stmt.sensitive ? 'sensitive' : 'not sensitive'} now. Plan again.`), stmt.position, spell(stmt), ModuleAddress.root);
+  throw withPlace(new ExpectedError(`${was}, but it is ${stmt.sensitive ? 'sensitive' : 'not sensitive'} now. Plan again.`), stmt.position, spell(stmt), ModuleAddress.root);
 }
 
 export function checkOutputsMatch(planned: PlannedOutputs, program: Statement[]): void {
@@ -98,13 +100,13 @@ export function checkOutputsMatch(planned: PlannedOutputs, program: Statement[])
 
   for (const stmt of declared) {
     const output = planned.get(stmt.name);
-    if (!output) throw withPlace(new Error(`The plan has no output "${stmt.name}", which the configuration declares`), stmt.position, spell(stmt), ModuleAddress.root);
+    if (!output) throw withPlace(new ExpectedError(`The plan has no output "${stmt.name}", which the configuration declares`), stmt.position, spell(stmt), ModuleAddress.root);
 
     checkFlagMatches(stmt, output);
   }
 
   const names = new Set(declared.map((stmt) => stmt.name));
-  for (const name of planned.keys()) if (!names.has(name)) throw new Error(`The plan has output "${name}", which the configuration does not declare`);
+  for (const name of planned.keys()) if (!names.has(name)) throw new ExpectedError(`The plan has output "${name}", which the configuration does not declare`);
 }
 
 /** By block. A saved plan may name a data source with no block, whose value would be silently dropped. */

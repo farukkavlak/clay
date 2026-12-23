@@ -54,4 +54,11 @@ describe('heldReasons', () => {
   ])('is undefined for %s', (_title, thrown) => {
     expect(heldReasons(thrown)).toBeUndefined();
   });
+
+  it('reads a message once, so what is checked of it is what it says', () => {
+    let reads = 0;
+    const error = Object.defineProperty(new Error('x'), 'message', { get: () => `read ${(reads += 1)}` });
+
+    expect(reasonOf(error)).toBe('read 1');
+  });
 });

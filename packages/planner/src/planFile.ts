@@ -1,5 +1,5 @@
 import { AttributePath, ExactNumber, isRecord, isUnknown, NestingError, NumberError, UNKNOWN, unknownPaths } from '@clay/provider';
-import { jsonText, readPaths, readResources } from '@clay/core';
+import { ExpectedError, jsonText, readPaths, readResources } from '@clay/core';
 
 import { checkDataAddresses, checkImported, checkPlanFile, checkSchemasCover } from './checkPlanFile';
 import { Changes, Plan, PLAN_FILE_VERSION, PlanAction, PlanFile } from './Plan';
@@ -136,17 +136,17 @@ export function parsePlanFile(content: string, source: string): PlanFile {
   try {
     parsed = readPlan(content);
   } catch (error) {
-    if (error instanceof SyntaxError) throw new Error(`${source} is not a plan file: the file is not JSON`, { cause: error });
+    if (error instanceof SyntaxError) throw new ExpectedError(`${source} is not a plan file: the file is not JSON`, { cause: error });
 
-    if (error instanceof NumberError || error instanceof NestingError) throw new Error(`${source} is not a plan file: ${error.message}`, { cause: error });
+    if (error instanceof NumberError || error instanceof NestingError) throw new ExpectedError(`${source} is not a plan file: ${error.message}`, { cause: error });
 
     throw error;
   }
 
   const version = planVersion(parsed);
-  if (version !== undefined && version !== PLAN_FILE_VERSION) throw new Error(`${source} was written by another Clay, plan version ${version}`);
+  if (version !== undefined && version !== PLAN_FILE_VERSION) throw new ExpectedError(`${source} was written by another Clay, plan version ${version}`);
   const say = (problem: string): never => {
-    throw new Error(`${source} is not a plan file: ${problem}`);
+    throw new ExpectedError(`${source} is not a plan file: ${problem}`);
   };
   checkPlanFile(parsed, say);
   readResources(parsed.prevRun, 'its prevRun resources', say);

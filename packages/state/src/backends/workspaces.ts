@@ -1,4 +1,4 @@
-import { isWorkspaceName, reasonOf, utf8Text } from '@clay/core';
+import { ExpectedError, isWorkspaceName, reasonOf, utf8Text } from '@clay/core';
 import * as fs from 'node:fs';
 import path from 'node:path';
 
@@ -11,7 +11,7 @@ import { DEFAULT_WORKSPACE, NamedWorkspace, StateBackend, WORKSPACES_FOLDER } fr
 export function checkWorkspaceName(name: string, source: string): string {
   if (isWorkspaceName(name)) return name;
 
-  throw new Error(
+  throw new ExpectedError(
     `Workspace name ${JSON.stringify(name)} in ${source} is not valid: use lowercase letters, digits and "-", 1 to 63 characters, starting and ending with a letter or digit`
   );
 }
@@ -118,14 +118,14 @@ export async function refuseIfGone(workspace: Pick<StateBackend, 'exists' | 'unl
   } catch (unlockError) {
     const left = new LockNotReleased(unlockError, { id: lockId, workspace: name });
     const said = `${reasonOf(failure)}. The lock could not be released: ${left.message}`;
-    throw new Error(said, { cause: new AggregateError([failure, unlockError], 'the lock was refused, and its release failed') });
+    throw new ExpectedError(said, { cause: new AggregateError([failure, unlockError], 'the lock was refused, and its release failed') });
   }
   throw failure;
 }
 
 /** The backend of named workspace `name`, whether its state exists or not. */
 export function namedWorkspace(backend: StateBackend, name: string): NamedWorkspace {
-  if (backend.workspace === undefined) throw new Error(`Backend "${backend.choice.type}" keeps one state, so workspace "${name}" cannot be used`);
+  if (backend.workspace === undefined) throw new ExpectedError(`Backend "${backend.choice.type}" keeps one state, so workspace "${name}" cannot be used`);
 
   return backend.workspace(name);
 }
@@ -135,7 +135,7 @@ export async function workspaceBackend(backend: StateBackend, name: string): Pro
   if (name === DEFAULT_WORKSPACE) return backend;
 
   const named = namedWorkspace(backend, name);
-  if (!(await named.exists())) throw new Error(`${noWorkspace(name)}; run \`clay workspace new ${name}\` to make it`);
+  if (!(await named.exists())) throw new ExpectedError(`${noWorkspace(name)}; run \`clay workspace new ${name}\` to make it`);
 
   return named;
 }

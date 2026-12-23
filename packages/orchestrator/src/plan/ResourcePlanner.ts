@@ -1,5 +1,5 @@
 import { AttributePath, containsUnknown, own, planFromSchema, PlannedChange, PlanRequest, Schema, valueAt } from '@clay/provider';
-import { isAttributePaths, Resource, sensitiveUnder, touchesSensitive } from '@clay/core';
+import { ExpectedError, isAttributePaths, Resource, sensitiveUnder, touchesSensitive } from '@clay/core';
 import { isDeepStrictEqual } from 'node:util';
 
 import { conformed } from '../values/conformValues';
@@ -72,12 +72,12 @@ function checkPlanned(type: string, schema: Schema, config: Record<string, unkno
     if (isDeepStrictEqual(got, value)) continue;
 
     const against = Object.hasOwn(config, name) ? `the configuration sets ${shown(value)}` : `its default is ${shown(value)}`;
-    throw new Error(plannedOtherwise(type, name, got, against, sensitive));
+    throw new ExpectedError(plannedOtherwise(type, name, got, against, sensitive));
   }
 
   for (const name of Object.keys(after))
     if (!Object.hasOwn(given, name) && !(Object.hasOwn(schema, name) && schema[name].computed))
-      throw new Error(`${type} planned ${name}, which the configuration does not set and ${type} does not compute`);
+      throw new ExpectedError(`${type} planned ${name}, which the configuration does not set and ${type} does not compute`);
 }
 
 /** An update may not plan a `kept` value as unknown: it is fixed from create until replace. */
@@ -86,10 +86,10 @@ function checkKept(type: string, schema: Schema, prior: Record<string, unknown>,
     if (!schema[name].kept || !containsUnknown(own(after, name))) continue;
 
     if (!Object.hasOwn(prior, name))
-      throw new Error(
+      throw new ExpectedError(
         `the state holds no ${name}, which ${type} keeps until the resource is replaced. Restore the state from its backup, or remove the resource with clay state rm`
       );
-    throw new Error(`${type} planned ${name} as known after apply on a change in place, though it keeps it until it is replaced, which is a bug in the provider`);
+    throw new ExpectedError(`${type} planned ${name} as known after apply on a change in place, though it keeps it until it is replaced, which is a bug in the provider`);
   }
 }
 
@@ -185,7 +185,7 @@ export class ResourcePlanner {
     ];
     const change: unknown = await hidingReason(type, sent, () => this.limit.run(() => provider.plan(type, request)));
     checkObject(type, 'planned', change);
-    if (!isAttributePaths(change.replace)) throw new Error(`${type} planned a replace that is no list of paths, which is a bug in the provider`);
+    if (!isAttributePaths(change.replace)) throw new ExpectedError(`${type} planned a replace that is no list of paths, which is a bug in the provider`);
     const after = plainOf(heldBy(type, 'planned', schema, change.after));
     checkPlanned(type, schema, request.config, after, sensitive);
 

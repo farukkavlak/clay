@@ -12,7 +12,10 @@ export function readable(read: () => unknown): string {
 
 function ownReason(error: unknown): unknown {
   if (!(error instanceof Error)) return error;
-  return typeof error.message === 'string' && error.message !== '' ? error.message : error.name;
+
+  // Read once, as each read may give another text.
+  const message: unknown = error.message;
+  return typeof message === 'string' && message !== '' ? message : error.name;
 }
 
 function errorsIn(error: unknown): readonly unknown[] {

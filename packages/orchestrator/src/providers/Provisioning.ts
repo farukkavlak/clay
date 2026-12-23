@@ -1,5 +1,5 @@
 import { AttributePath } from '@clay/provider';
-import { DestroyProvisioner, reasonOf } from '@clay/core';
+import { askOutside, DestroyProvisioner, ExpectedError, OutsideError } from '@clay/core';
 import { ProvisionerBlock } from '@clay/parser';
 
 import { conformed, writtenAt } from '../values/conformValues';
@@ -28,7 +28,7 @@ export function keptFor(provisioner: ProvisionerBlock, { config, sensitive }: Pr
 }
 
 /** A provisioner that ran and failed, as against a value refused before it runs. */
-export class ProvisionerFailed extends Error {}
+export class ProvisionerFailed extends ExpectedError {}
 
 /** Checks what a provisioner block gives, at plan with what is known and at apply with every value, and runs it on an object once it is made. */
 export class Provisioning {
@@ -45,7 +45,7 @@ export class Provisioning {
       const values = conformed(type, schema, given);
       const config = plainOf(values);
       const sensitive = marksOf(schema, values);
-      await this.limit.run(() => hidingReason(type, [{ sensitive, values: [config] }], () => this.provisioners.get(type).validate(config)));
+      await this.limit.run(() => hidingReason(type, [{ sensitive, values: [config] }], () => this.provisioners.validate(type, config)));
       return { config, sensitive };
     } catch (error) {
       throw withPlace(error, writtenAt(error, provisioner), declaration, at);
@@ -65,14 +65,16 @@ export class Provisioning {
         () =>
           this.limit.run(async () => {
             if (hidden) print('a value given to it is sensitive, so what it prints is not shown');
-            await provisioner.run(config, hidden ? () => {} : print);
+            await askOutside(() => provisioner.run(config, hidden ? () => {} : print));
           }),
         'to run'
       );
     } catch (error) {
-      // Whatever it throws, the step failed, and the message says which one; a hidden reason says so itself.
-      const message = reasonOf(error);
-      throw new ProvisionerFailed(error instanceof HiddenReason ? message : `${type} failed: ${message}`, { cause: error });
+      // The message says which step failed; a hidden reason says so itself.
+      if (error instanceof HiddenReason) throw new ProvisionerFailed(error.message, { cause: error });
+      if (error instanceof OutsideError) throw new ProvisionerFailed(`${type} failed: ${error.message}`, { cause: error });
+
+      throw error;
     }
   }
 }

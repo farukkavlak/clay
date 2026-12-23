@@ -1,3 +1,4 @@
+import { ExpectedError } from './ExpectedError';
 import { jsonText } from './jsonText';
 import { InstanceKey, ModuleAddress, ModuleStep } from './ModuleAddress';
 import { isName, NAME_RULE, RESERVED_PREFIXES } from './name';
@@ -19,7 +20,7 @@ export function checkNames(module: ModuleAddress, type: string, name: string, re
 }
 
 /** Thrown where text is not an address, so a check can tell a refusal from a bug. */
-export class AddressError extends Error {}
+export class AddressError extends ExpectedError {}
 
 export function invalid(input: string): Refuse {
   return (reason) => {

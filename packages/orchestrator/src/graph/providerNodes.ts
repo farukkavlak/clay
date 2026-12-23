@@ -1,4 +1,4 @@
-import { Address, Module, State } from '@clay/core';
+import { Address, ExpectedError, Module, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { spellProvider } from '@clay/parser';
 
@@ -60,11 +60,11 @@ export function addProviders(graph: Graph<GraphNode, NodeKey>, registry: Provide
 
   const blocksOf = addForBlocks(graph, registry, add);
   for (const { key, type, alias } of objectsHeld(state)) {
-    if (!registry.handles(type)) throw new Error(`${key}: No provider handles "${type}". ${FROM_PACKAGE}`);
+    if (!registry.handles(type)) throw new ExpectedError(`${key}: No provider handles "${type}". ${FROM_PACKAGE}`);
 
     const { name } = registry.get(type);
     if (alias !== undefined && !graph.hasNode(providerKey(name, alias)))
-      throw new Error(`${key}: ${spellProvider(name, alias)} made it, but the configuration declares no such block, so nothing can refresh or destroy it`);
+      throw new ExpectedError(`${key}: ${spellProvider(name, alias)} made it, but the configuration declares no such block, so nothing can refresh or destroy it`);
     for (const block of blocksOf.get(type) ?? [undefined]) add(name, alias, block);
   }
 }

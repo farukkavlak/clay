@@ -1,3 +1,4 @@
+import { ExpectedError } from '@clay/core';
 import { AttributePath, CollectionType, isRecord, isUnknown, ObjectType, Type, typeAt, types } from '@clay/provider';
 import { AttributeValue, TypeDefaults } from '@clay/parser';
 
@@ -180,7 +181,7 @@ export function outputAs(name: string, value: Value, declared: Declared, read: D
   const given = givenTo('output', name, value, declared, read);
   if (root && !declared.sensitive && (maybe ? mayBeSensitive(given) : isSensitive(given))) {
     const holds = isSensitive(given) ? 'holds a sensitive value' : 'may hold a sensitive value, by what the apply finds';
-    throw new Error(`output "${name}" ${holds}; write sensitive = true to export it`);
+    throw new ExpectedError(`output "${name}" ${holds}; write sensitive = true to export it`);
   }
 
   return given;

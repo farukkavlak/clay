@@ -1,3 +1,4 @@
+import { ExpectedError } from '@clay/core';
 import { ClientCertificate, clientCertificate, readCertificates, Roots } from '@clay/http';
 import path from 'node:path';
 
@@ -30,8 +31,8 @@ export function clientFrom(env: Environment): ClientCertificate | undefined {
   if (cert === undefined && key === undefined) return undefined;
   if (cert === undefined || key === undefined) {
     const [set, unset] = cert === undefined ? [CLIENT_KEY, CLIENT_CERTIFICATE] : [CLIENT_CERTIFICATE, CLIENT_KEY];
-    throw new Error(`${set} is set and ${unset} is not; a client certificate is sent only with its key`);
+    throw new ExpectedError(`${set} is set and ${unset} is not; a client certificate is sent only with its key`);
   }
 
-  return clientCertificate(cert, key, { cert: CLIENT_CERTIFICATE, key: CLIENT_KEY });
+  return clientCertificate(cert, key, { cert: CLIENT_CERTIFICATE, key: CLIENT_KEY }, (message, cause) => new ExpectedError(message, { cause }));
 }

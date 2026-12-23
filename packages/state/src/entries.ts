@@ -1,4 +1,4 @@
-import { Address, dependenciesCovering, movedDependency, State } from '@clay/core';
+import { Address, dependenciesCovering, ExpectedError, movedDependency, State } from '@clay/core';
 
 /** Changes the dependencies of every resource and deposed object. */
 function mapDependencies(state: State, change: (dependencies: string[]) => string[]): void {
@@ -76,7 +76,7 @@ function placeEntries(state: State, taken: Taken[]): void {
  */
 export function moveResources(state: State, moves: [Address, Address][]): void {
   // Moving a missing entry would create an empty one.
-  for (const [from] of moves) if (!Object.hasOwn(state.resources, from.toString())) throw new Error(`Cannot move ${from.toString()}: state has no resource there`);
+  for (const [from] of moves) if (!Object.hasOwn(state.resources, from.toString())) throw new ExpectedError(`Cannot move ${from.toString()}: state has no resource there`);
 
   const taken = takeEntries(state, moves);
   const untouched = spellingsOf(objectsIn(state));

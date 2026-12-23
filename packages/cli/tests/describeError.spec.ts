@@ -1,5 +1,6 @@
+import { ExpectedError } from '@clay/core';
 import { ConfigFiles, InMemoryFiles } from '@clay/orchestrator';
-import { ConfigError } from '@clay/parser';
+import { ConfigError, PlacedBug } from '@clay/parser';
 import { FailedWithLocksLeft } from '@clay/state';
 import { describe, expect, it } from 'vitest';
 
@@ -81,7 +82,18 @@ describe('describeError', () => {
     const atEscape = new ConfigError('Unexpected character: "\u001B"', { file: 'main.clay', line: 1, column: 1 });
 
     expect(describeError(atEscape, files)).toBe('Unexpected character: "\u241B"\n\n  on main.clay line 1:\n\n  1: \u241B\n     ^');
-    expect(describeError(new Error('\u001B[31mx.clay is listed but not found'), files)).toBe('\u241B[31mx.clay is listed but not found');
+    expect(describeError(new ExpectedError('\u001B[31mx.clay is listed but not found'), files)).toBe('\u241B[31mx.clay is listed but not found');
+  });
+
+  it('says a bug in Clay is one, with what it was working on and where it was thrown', () => {
+    const files = new InMemoryFiles({ 'main.clay': 'x = y' });
+    const bug = Object.assign(new TypeError('y is undefined'), { stack: 'TypeError: y is undefined\n    at upper (functions.js:1:1)' });
+    const said = 'this is a bug in Clay, not in your configuration.';
+
+    expect(describeError(bug, files)).toBe(`${said}\n\n${bug.stack}`);
+    expect(describeError(new PlacedBug(bug, { file: 'main.clay', line: 1, column: 5 }, { block: 'locals', module: 'module.m' }), files)).toBe(
+      `${said}\n\n  while working on main.clay line 1, in locals:\n\n  1: x = y\n         ^\n\n  in module.m\n\n${bug.stack}`
+    );
   });
 
   it('lets a failure that is no file error through, rather than hide it behind the one being shown', () => {

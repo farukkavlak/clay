@@ -1,3 +1,4 @@
+import { ExpectedError } from '@clay/core';
 import path from 'node:path';
 
 import { StateBackend } from '../StateBackend';
@@ -14,7 +15,7 @@ export function defaultLocal(workingDir: string): LocalBackend {
   const backend = new LocalBackend(workingDir);
   const workspace = workspaceAt(backend.location.split(path.sep));
   if (workspace !== undefined)
-    throw new Error(`${backend.location} is where Clay keeps the state of workspace "${workspace}"; run Clay elsewhere, or name another path in a backend block`);
+    throw new ExpectedError(`${backend.location} is where Clay keeps the state of workspace "${workspace}"; run Clay elsewhere, or name another path in a backend block`);
 
   return backend;
 }
@@ -25,6 +26,7 @@ function localFrom(settings: Settings, workingDir: string): StateBackend {
   const file = settings.text('path');
   if (file === undefined) return defaultLocal(workingDir);
 
+  if (file.includes('\0')) settings.refuse('path of backend "local" has a NUL character, which no path holds', 'path');
   // The next load would read the state as configuration, once the write had replaced what was there.
   if (file.toLowerCase().endsWith('.clay')) settings.refuse(`path of backend "local" is "${file}", and a file ending in .clay is configuration`, 'path');
 

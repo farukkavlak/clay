@@ -1,4 +1,4 @@
-import { DataBlockAddress, Module, State } from '@clay/core';
+import { DataBlockAddress, ExpectedError, Module, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { AttributeValue, callsIn, DataBlock, MetaArguments, ModuleBlock, Position, ProviderBlock, ReferenceNode, ResourceBlock, spell, Statement } from '@clay/parser';
 
@@ -115,7 +115,7 @@ export class DependencyGraphBuilder {
     const message = `Dependency cycle detected: ${cycle.map((key) => spellNode(graph.getNode(key))).join(' -> ')}`;
     for (const [i, node] of cycle.slice(0, -1).entries()) {
       const reference = this.references.get(edgeKey(cycle[i + 1], node));
-      if (reference) throw withPlace(new Error(message), reference.position, reference.declaration, reference.context);
+      if (reference) throw withPlace(new ExpectedError(message), reference.position, reference.declaration, reference.context);
     }
   }
 

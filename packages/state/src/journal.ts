@@ -1,5 +1,5 @@
 import { ExactNumber, isRecord, NestingError, NumberError } from '@clay/provider';
-import { isAddress, readDeposed, readResources, State } from '@clay/core';
+import { ExpectedError, isAddress, readDeposed, readResources, State } from '@clay/core';
 
 /** What one address holds after an action, which changes no other, and the serial the state has once it is read with the line. */
 export function journalLine(state: State, key: string, serial: number): string {
@@ -92,7 +92,7 @@ export function replay(state: unknown, journal: string, source: string): void {
   if (!isRecord(state) || !isRecord(state.resources)) return;
 
   const say: Say = (problem) => {
-    throw new Error(`${source} is not a valid journal: ${problem}`);
+    throw new ExpectedError(`${source} is not a valid journal: ${problem}`);
   };
   const lines = journal.split('\n');
   const { resources } = state;

@@ -1,4 +1,4 @@
-import { Address, inAddressOrder, Marks, Resource, State } from '@clay/core';
+import { Address, ExpectedError, inAddressOrder, Marks, Resource, State } from '@clay/core';
 import { ConfigFiles } from '@clay/orchestrator';
 import { forgetDependencies, moveResource, serializeState, StateBackend, StateManager } from '@clay/state';
 import { Command } from 'commander';
@@ -61,7 +61,7 @@ function findResource(state: State, address: string): Resource | undefined {
 function checkedMove(state: State, source: string, destination: string): void {
   const from = Address.parse(source);
   const to = Address.parse(destination);
-  if (from.resourceType !== to.resourceType) throw new Error(`Cannot move ${source} to ${destination}: the type changes`);
+  if (from.resourceType !== to.resourceType) throw new ExpectedError(`Cannot move ${source} to ${destination}: the type changes`);
 
   moveResource(state, from, to);
 }
@@ -146,9 +146,9 @@ export function createStateCommand(): Command {
       runHere('Error moving resource:', async ({ cwd, files }) => {
         const manager = await getStateManager(cwd, files, options.lockTimeout);
         return underLock(manager, 'state mv', async (state) => {
-          if (!findResource(state, source)) throw new Error(`Source resource not found: ${source}`);
+          if (!findResource(state, source)) throw new ExpectedError(`Source resource not found: ${source}`);
 
-          if (findResource(state, destination)) throw new Error(`Destination resource already exists: ${destination}`);
+          if (findResource(state, destination)) throw new ExpectedError(`Destination resource already exists: ${destination}`);
 
           console.log(styleText('yellow', `Moving ${source} to ${destination}...`));
 
@@ -172,7 +172,7 @@ export function createStateCommand(): Command {
         return underLock(manager, 'state rm', async (state) => {
           const key = Address.parse(address).toString();
 
-          if (!Object.hasOwn(state.resources, key) && !(state.deposed && Object.hasOwn(state.deposed, key))) throw new Error(`Resource not found in state: ${address}`);
+          if (!Object.hasOwn(state.resources, key) && !(state.deposed && Object.hasOwn(state.deposed, key))) throw new ExpectedError(`Resource not found in state: ${address}`);
 
           console.log(styleText('yellow', `Removing ${key}...`));
           delete state.resources[key];

@@ -1,4 +1,4 @@
-import { reasonOf } from '@clay/core';
+import { isExpected, reasonOf } from '@clay/core';
 import { ConfigFiles, Orchestrator, rootPackages } from '@clay/orchestrator';
 import { ConfigError, NamedPackage } from '@clay/parser';
 import { kit, Provider, ProviderPackage, RunPlace } from '@clay/provider';
@@ -139,9 +139,8 @@ export function registerPackaged(orchestrator: Orchestrator, { named, make }: Pa
   try {
     orchestrator.registerProvider(create, named.provider.value);
   } catch (error) {
-    if (error instanceof ConfigError) throw error;
+    if (error instanceof ConfigError || !isExpected(error)) throw error;
 
-    // Reading what a provider is may run its own code, so it may throw anything.
     throw new ConfigError(`package "${named.package.value}": ${reasonOf(error)}`, named.provider.position, {}, { cause: error });
   }
 }
