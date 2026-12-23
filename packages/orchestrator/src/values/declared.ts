@@ -3,7 +3,7 @@ import { AttributeValue, TypeDefaults } from '@clay/parser';
 
 import { converted, SchemaMismatch, toldWhole } from './conformValues';
 import { setOf } from './setMembers';
-import { itemTypes } from './itemTypes';
+import { itemTypes, mapItems } from './itemTypes';
 import { convertedLater, joinedLater, laterOf, unified, unjoined, Unjoinable } from './unify';
 import { allSensitiveIf, child, mayBeSensitive, objectOf, tupleOf, unordered, Value, valueOf } from './Value';
 import { isSensitive, wholeAs } from './sensitive';
@@ -30,28 +30,24 @@ function namesOptional(type: Type): boolean {
 /** Replaces each `any` with the found type, which keeps the places `laterOf` marks; a collection's items share one type, as with `tolist`. */
 function settled(declared: Type, found: Type): Type {
   if (!namesAny(declared)) return declared;
-  if (declared.kind === 'object') return types.object(Object.fromEntries(Object.entries(declared.attributes).map(([name, type]) => [name, settled(type, typeAt(found, name))])));
-  if (declared.kind === 'tuple') return types.tuple(declared.elements.map((type, index) => settled(type, typeAt(found, index))));
+  if (declared.kind === 'dynamic') return found;
   if ('element' in declared) return types[declared.kind](settled(declared.element, joinedLater(itemTypes(found))));
 
-  // Only `any` itself is left.
-  return found;
+  return mapItems(declared, (type, step) => settled(type, typeAt(found, step)));
 }
 
 /** After filling, every attribute is present, so all become required. */
 export function required(type: Type): Type {
   if (!namesOptional(type)) return type;
-  if (type.kind === 'object') return types.object(Object.fromEntries(Object.entries(type.attributes).map(([name, attribute]) => [name, required(attribute)])));
-  if (type.kind === 'tuple') return types.tuple(type.elements.map((element) => required(element)));
 
-  return type.kind === 'list' || type.kind === 'set' || type.kind === 'map' ? types[type.kind](required(type.element)) : type;
+  const items = mapItems(type, required);
+  return items.kind === 'object' ? types.object(items.attributes) : items;
 }
 
 /** A list or set taken as a tuple, or a map taken as an object, comes to the declared shape, each place filled in as it says. */
 function filledItemsType(type: CollectionType, declared: Type, fill: (type: Type, declared: Type) => Type): Type {
-  if (declared.kind === 'tuple' && type.kind !== 'map') return types.tuple(declared.elements.map((element) => fill(type.element, element)));
-  if (declared.kind === 'object' && type.kind === 'map')
-    return types.object(Object.fromEntries(Object.entries(declared.attributes).map(([name, attribute]) => [name, fill(type.element, attribute)])));
+  const isMapping = type.kind === 'map';
+  if (declared.kind === (isMapping ? 'object' : 'tuple')) return mapItems(declared, (item) => fill(type.element, item));
 
   return 'element' in declared ? types[type.kind](fill(type.element, declared.element)) : type;
 }
@@ -60,20 +56,13 @@ function filledItemsType(type: CollectionType, declared: Type, fill: (type: Type
 function filledType(type: Type, declared: Type): Type {
   if (!namesOptional(declared)) return type;
 
-  if (type.kind === 'object' && declared.kind === 'object') {
-    const given = Object.entries(type.attributes).map(([name, attribute]) => [
-      name,
-      Object.hasOwn(declared.attributes, name) ? filledType(attribute, declared.attributes[name]) : attribute,
-    ]);
-    const left = (declared.optional ?? []).filter((name) => !Object.hasOwn(type.attributes, name)).map((name) => [name, declared.attributes[name]]);
-    return types.object(Object.fromEntries([...given, ...left]));
-  }
-  if (type.kind === 'object')
-    return types.object(Object.fromEntries(Object.entries(type.attributes).map(([name, attribute]) => [name, filledType(attribute, typeAt(declared, name))])));
-  if (type.kind === 'tuple') return types.tuple(type.elements.map((element, index) => filledType(element, typeAt(declared, index))));
   if ('element' in type) return filledItemsType(type, declared, filledType);
 
-  return type;
+  const given = mapItems(type, (item, step) => filledType(item, typeAt(declared, step)));
+  if (given.kind !== 'object' || declared.kind !== 'object') return given;
+
+  const left = (declared.optional ?? []).filter((name) => !Object.hasOwn(given.attributes, name)).map((name) => [name, declared.attributes[name]]);
+  return types.object({ ...given.attributes, ...Object.fromEntries(left) }, given.optional && [...given.optional]);
 }
 
 /** `walk` is passed in because objects and their items recurse into each other. */

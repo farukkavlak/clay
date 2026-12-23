@@ -2,7 +2,7 @@ import { AttributePath, isRecord, isUnknown, ObjectType, own, TupleType, Type, t
 import { spellSteps, Step } from '@clay/parser';
 
 import { converted } from './conformValues';
-import { itemTypes } from './itemTypes';
+import { itemTypes, mapItems } from './itemTypes';
 import { article, child, objectOf, sensitiveOf, tupleOf, Value, valueOf, withSensitive } from './Value';
 
 export class Unjoinable extends Error {
@@ -152,49 +152,19 @@ function dataAt(data: unknown, step: string | number): unknown {
 /** `type` with a part of no type still to come wherever one of `found`, each `type` with some such parts, has one. */
 function laterUnion(type: Type, found: readonly Type[]): Type {
   if (found.includes(LATER)) return LATER;
-  if (type.kind === 'tuple')
-    return types.tuple(
-      type.elements.map((element, index) =>
-        laterUnion(
-          element,
-          found.map((each) => typeAt(each, index))
-        )
-      )
-    );
-  if (type.kind === 'object')
-    return types.object(
-      Object.fromEntries(
-        Object.entries(type.attributes).map(([name, attribute]) => [
-          name,
-          laterUnion(
-            attribute,
-            found.map((each) => typeAt(each, name))
-          ),
-        ])
-      ),
-      type.optional && [...type.optional]
-    );
 
-  return 'element' in type
-    ? types[type.kind](
-        laterUnion(
-          type.element,
-          found.map((each) => typeAt(each, 0))
-        )
-      )
-    : type;
+  return mapItems(type, (item, step) =>
+    laterUnion(
+      item,
+      found.map((each) => typeAt(each, step))
+    )
+  );
 }
 
 /** The type of `data`, with each part not known yet that has no type as one that may be of any type. */
 function laterType(type: Type, data: unknown): Type {
   if (type.kind === 'dynamic') return isUnknown(data) ? LATER : type;
-  if (type.kind === 'tuple') return types.tuple(type.elements.map((element, index) => laterType(element, dataAt(data, index))));
-  if (type.kind === 'object')
-    return types.object(
-      Object.fromEntries(Object.entries(type.attributes).map(([name, attribute]) => [name, laterType(attribute, dataAt(data, name))])),
-      type.optional && [...type.optional]
-    );
-  if (!('element' in type)) return type;
+  if (!('element' in type)) return mapItems(type, (item, step) => laterType(item, dataAt(data, step)));
 
   const items = Array.isArray(data) || isRecord(data) ? Object.values(data) : [data];
   return types[type.kind](
@@ -223,11 +193,8 @@ function hasLater(type: Type): boolean {
 function cleaned(type: Type): Type {
   if (type === LATER) return types.dynamic;
   if (!hasLater(type)) return type;
-  if (type.kind === 'tuple') return types.tuple(type.elements.map((element) => cleaned(element)));
-  if (type.kind === 'object')
-    return types.object(Object.fromEntries(Object.entries(type.attributes).map(([name, attribute]) => [name, cleaned(attribute)])), type.optional && [...type.optional]);
 
-  return 'element' in type ? types[type.kind](cleaned(type.element)) : type;
+  return mapItems(type, cleaned);
 }
 
 /** As `unified`, for types from `laterOf`, keeping each place a part still to come of no type reaches for `convertedLater`. */

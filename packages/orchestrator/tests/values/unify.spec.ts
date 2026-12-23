@@ -86,6 +86,12 @@ describe('unifiedLater', () => {
     expect(unifiedLater([items, other])).toEqual(type);
   });
 
+  it('gives a type that joins as any other does, with no mark left of the part still to come', () => {
+    const joined = unifiedLater([known([UNKNOWN])]);
+
+    expect(unified([joined, types.tuple([number])])).toEqual(types.tuple([number]));
+  });
+
   it('refuses what the values could never join into, though one is still to come', () => {
     expect(() => unifiedLater([later, known(['a']), known([['a']])])).toThrow('cannot join a string and a tuple into one type');
   });
