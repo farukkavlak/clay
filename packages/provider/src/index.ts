@@ -16,5 +16,5 @@ export type { Schema, SchemaDefinition } from './Schema';
 export { NoAnswer } from './StateStore';
 export type { ListedText, OpenRequest, Raced, StateStore, StoredText, StoreSetting, StoreValues, TextStore } from './StateStore';
 export { isType, typeAt, types } from './Type';
-export type { Type } from './Type';
+export type { CollectionType, ObjectType, TupleType, Type } from './Type';
 export { containsUnknown, isUnknown, unknownPaths, UNKNOWN } from './unknown';

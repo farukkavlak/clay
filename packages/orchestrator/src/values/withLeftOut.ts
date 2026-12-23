@@ -1,6 +1,4 @@
-import { Type } from '@clay/provider';
-
-export type ObjectType = Extract<Type, { kind: 'object' }>;
+import { ObjectType } from '@clay/provider';
 
 /** An optional attribute left out is null, so an object has one form whoever gives it. */
 export function withLeftOut(type: ObjectType, given: Record<string, unknown>): Record<string, unknown> {

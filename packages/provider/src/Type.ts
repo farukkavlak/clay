@@ -1,14 +1,25 @@
 import { isRecord } from './isRecord';
 
-/**
- * A set's members are unordered and unique. An object's attributes are required unless `optional` lists them, unlike a schema's `optional` flag.
- * `dynamic` means the type comes from the value itself.
- */
-export type Type =
-  | { readonly kind: 'string' | 'number' | 'bool' | 'dynamic' }
-  | { readonly kind: 'list' | 'set' | 'map'; readonly element: Type }
-  | { readonly kind: 'object'; readonly attributes: Readonly<Record<string, Type>>; readonly optional?: readonly string[] }
-  | { readonly kind: 'tuple'; readonly elements: readonly Type[] };
+/** A set's members are unordered and unique. */
+export interface CollectionType {
+  readonly kind: 'list' | 'set' | 'map';
+  readonly element: Type;
+}
+
+/** The attributes are required unless `optional` lists them, unlike a schema's `optional` flag. */
+export interface ObjectType {
+  readonly kind: 'object';
+  readonly attributes: Readonly<Record<string, Type>>;
+  readonly optional?: readonly string[];
+}
+
+export interface TupleType {
+  readonly kind: 'tuple';
+  readonly elements: readonly Type[];
+}
+
+/** `dynamic` means the type comes from the value itself. */
+export type Type = { readonly kind: 'string' | 'number' | 'bool' | 'dynamic' } | CollectionType | ObjectType | TupleType;
 
 export const types = {
   string: Object.freeze({ kind: 'string' } satisfies Type),

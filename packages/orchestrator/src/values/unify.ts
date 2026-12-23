@@ -1,4 +1,4 @@
-import { AttributePath, isRecord, isUnknown, own, Type, typeAt, types, UNKNOWN } from '@clay/provider';
+import { AttributePath, isRecord, isUnknown, ObjectType, own, TupleType, Type, typeAt, types, UNKNOWN } from '@clay/provider';
 import { spellSteps, Step } from '@clay/parser';
 
 import { converted } from './conformValues';
@@ -48,11 +48,9 @@ function primitive(found: readonly Type[], at: Step[], loose: boolean): Type {
 
 type Join = (found: readonly Type[], at: Step[]) => Type;
 
-type Tuple = Extract<Type, { kind: 'tuple' }>;
-
 /** Tuples of one length stay a tuple, unified by position; anything else becomes a list, or a set if any is a set. */
 function sequence(found: readonly Type[], at: Step[], join: Join): Type {
-  const tuples = found.filter((type): type is Tuple => type.kind === 'tuple');
+  const tuples = found.filter((type): type is TupleType => type.kind === 'tuple');
   const { length } = tuples[0]?.elements ?? [];
   if (tuples.length === found.length && tuples.every((tuple) => tuple.elements.length === length))
     return types.tuple(
@@ -70,8 +68,6 @@ function sequence(found: readonly Type[], at: Step[], join: Join): Type {
   );
   return found.some((type) => type.kind === 'set') ? types.set(element) : types.list(element);
 }
-
-type ObjectType = Extract<Type, { kind: 'object' }>;
 
 /** A name one of `found` has and another lacks. */
 function otherName(found: readonly ObjectType[]): string | undefined {

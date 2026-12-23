@@ -1,8 +1,8 @@
-import { Type } from '@clay/provider';
+import { ObjectType, TupleType, Type } from '@clay/provider';
 
 type Fits = (planned: Type, actual: Type) => boolean;
 
-function objectFits(planned: Extract<Type, { kind: 'object' }>, actual: Type, fits: Fits): boolean {
+function objectFits(planned: ObjectType, actual: Type, fits: Fits): boolean {
   if (actual.kind !== 'object') return false;
 
   const names = Object.keys(planned.attributes);
@@ -12,7 +12,7 @@ function objectFits(planned: Extract<Type, { kind: 'object' }>, actual: Type, fi
   );
 }
 
-function tupleFits(planned: Extract<Type, { kind: 'tuple' }>, actual: Type, fits: Fits): boolean {
+function tupleFits(planned: TupleType, actual: Type, fits: Fits): boolean {
   return actual.kind === 'tuple' && planned.elements.length === actual.elements.length && planned.elements.every((element, index) => fits(element, actual.elements[index]));
 }
 

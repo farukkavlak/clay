@@ -1,4 +1,4 @@
-import { AttributePath, isRecord, isUnknown, Type, typeAt, types } from '@clay/provider';
+import { AttributePath, CollectionType, isRecord, isUnknown, ObjectType, Type, typeAt, types } from '@clay/provider';
 import { AttributeValue, TypeDefaults } from '@clay/parser';
 
 import { converted, SchemaMismatch, toldWhole } from './conformValues';
@@ -13,8 +13,6 @@ export interface Defaults {
   tree: TypeDefaults;
   read: (node: AttributeValue) => Value;
 }
-
-type ObjectType = Extract<Type, { kind: 'object' }>;
 
 /** Own keys only, since an attribute may be named `constructor`. */
 function ownIn<T>(record: Record<string, T> | undefined, name: string | number): T | undefined {
@@ -50,7 +48,7 @@ export function required(type: Type): Type {
 }
 
 /** A list or set taken as a tuple, or a map taken as an object, comes to the declared shape, each place filled in as it says. */
-function filledItemsType(type: Extract<Type, { element: Type }>, declared: Type, fill: (type: Type, declared: Type) => Type): Type {
+function filledItemsType(type: CollectionType, declared: Type, fill: (type: Type, declared: Type) => Type): Type {
   if (declared.kind === 'tuple' && type.kind !== 'map') return types.tuple(declared.elements.map((element) => fill(type.element, element)));
   if (declared.kind === 'object' && type.kind === 'map')
     return types.object(Object.fromEntries(Object.entries(declared.attributes).map(([name, attribute]) => [name, fill(type.element, attribute)])));

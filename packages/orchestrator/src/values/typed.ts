@@ -1,9 +1,9 @@
-import { AttributePath, ExactNumber, isRecord, isUnknown, Schema, Type, typeIn } from '@clay/provider';
+import { AttributePath, ExactNumber, isRecord, isUnknown, ObjectType, Schema, TupleType, Type, typeIn } from '@clay/provider';
 
 import { setOf } from './setMembers';
 import { items, spelled } from '../spelled';
 import { article, inferred, Value, valueOf } from './Value';
-import { ObjectType, withLeftOut } from './withLeftOut';
+import { withLeftOut } from './withLeftOut';
 
 export class TypeMismatch extends Error {
   constructor(message: string) {
@@ -48,7 +48,7 @@ function checkNames(type: ObjectType, data: Record<string, unknown>, path: Attri
   if (missing !== undefined) throw new TypeMismatch(`${spelled(path)} has no "${missing}", which its type requires`);
 }
 
-function tupleItems(type: Extract<Type, { kind: 'tuple' }>, data: unknown[], path: AttributePath, read: Read): unknown[] {
+function tupleItems(type: TupleType, data: unknown[], path: AttributePath, read: Read): unknown[] {
   if (data.length !== type.elements.length) throw new TypeMismatch(`${spelled(path)} holds ${items(data.length)}, where its type has ${items(type.elements.length)}`);
 
   return data.map((item, index) => read(type.elements[index], item, [...path, index]));

@@ -1,4 +1,4 @@
-import { AttributePath, ExactNumber, isRecord, isUnknown, NumberError, Schema, Type, typeAt, UNKNOWN } from '@clay/provider';
+import { AttributePath, ExactNumber, isRecord, isUnknown, NumberError, ObjectType, Schema, Type, typeAt, UNKNOWN } from '@clay/provider';
 import { didYouMean, isExact, isMaybe, MAYBE, SENSITIVE } from '@clay/core';
 import { Attributes, Position } from '@clay/parser';
 
@@ -8,7 +8,7 @@ import { shown } from '../shown';
 import { items, spelled } from '../spelled';
 import { article, child, described, nullSource, plainOf, sensitiveOf, unordered, Value, valueOf, withSensitive } from './Value';
 import { isSensitive, mayBeAllSensitive } from './sensitive';
-import { ObjectType, withLeftOut } from './withLeftOut';
+import { withLeftOut } from './withLeftOut';
 
 /** Carries the attribute, so the caller can report its position; undefined for a missing attribute. `atName` where the name itself is wrong. */
 export class SchemaMismatch extends Error {

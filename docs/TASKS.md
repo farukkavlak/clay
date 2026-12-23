@@ -1514,7 +1514,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       it are the same type (`ModuleAddress`, `Address`, `DataAddress`), so one passes where
       the other is wanted. Code drops the keys by hand with `withoutKeys()` where it needs the
       written one
-- [ ] The type of an object type is spelled out three times in the orchestrator, in
+- [x] The type of an object type is spelled out three times in the orchestrator, in
       `withLeftOut.ts`, `declared.ts` and `unify.ts`
 - [x] Comments that restate the code: the `// e.g., "my_file"` trailers in `ast.ts`, the
       `// {` and `// }` trailers in `tokens.ts`, the `forceNew` explanations in the local
