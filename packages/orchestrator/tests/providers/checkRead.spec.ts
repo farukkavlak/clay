@@ -214,6 +214,8 @@ describe('a schema that cannot be copied', () => {
   list.element = list;
   const map: Record<string, unknown> = {};
   map.self = map;
+  const doubled = Array.from({ length: 40 }).reduce<Type>((inner) => types.object({ a: inner, b: inner }), types.string);
+  const half = { type: types.string, default: 'x'.repeat(32 * 1024 * 1024) };
   const { proxy: gone, revoke } = Proxy.revocable({}, {});
   revoke();
 
@@ -228,6 +230,8 @@ describe('a schema that cannot be copied', () => {
     it.each([
       ['a type that holds itself', { lid: { type: list } }, 'lid a type that is nested more than 100 levels deep'],
       ['a default that holds itself', { lid: { type: types.dynamic, default: map } }, 'lid a default that is nested more than 100 levels deep'],
+      ['a type too large to walk', { lid: { type: doubled } }, 'lid a type that is larger than 64 MB'],
+      ['definitions that are too large together', { box: half, lid: half }, 'lid a default that is larger than 64 MB'],
       ['a type whose reading throws', { lid: throwing('type') }, 'lid a type that cannot be read'],
       ['a kind of a type whose reading throws', { lid: { type: throwing('kind') } }, 'lid a type that cannot be read'],
       ['a flag whose reading throws', { lid: throwing('computed', { type: types.string }) }, 'lid a computed that cannot be read'],

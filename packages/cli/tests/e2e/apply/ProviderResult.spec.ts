@@ -825,9 +825,13 @@ const throwing = (name: string, values: Record<string, unknown> = {}) =>
 const cannotHold = (did: string, problem: string) => `${did} what Clay cannot hold, which is a bug in the provider:\n  extra ${problem}`;
 const noValue = (did: string, kind: string) => `${did} what its schema does not hold, which is a bug in the provider: extra is ${kind}, which is no value Clay holds`;
 
+/** Small, though it stands for a map of 2 ** 40 texts. */
+const doubled = Array.from({ length: 40 }).reduce<unknown>((inner) => ({ a: inner, b: inner }), 'x');
+
 const UNHELD: [string, unknown, (did: string) => string][] = [
   ['a BigInt', 10n, (did) => noValue(did, 'a bigint')],
   ['an object that holds itself', holdingItself(), (did) => cannotHold(did, 'is nested more than 100 levels deep')],
+  ['a map too large to walk', doubled, (did) => cannotHold(did, 'is larger than 64 MB')],
   ['an object whose reading throws', throwing('part'), (did) => cannotHold(did, 'cannot be read')],
   ['an object of a class', new Date(0), (did) => noValue(did, 'a object')],
   ['a number JSON does not have', Number.NaN, (did) => noValue(did, 'a JavaScript number')],
