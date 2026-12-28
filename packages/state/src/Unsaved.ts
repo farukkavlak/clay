@@ -3,6 +3,8 @@ import { State } from '@clay/core';
 /** Where the state of a run goes when its backend does not take it. */
 export interface UnsavedPlace {
   readonly name: string;
+  /** What to run to put the state back. */
+  readonly pushWith: string;
   write(state: State): Promise<void>;
   remove(): Promise<void>;
 }
@@ -11,6 +13,7 @@ export interface UnsavedPlace {
 export interface UnsavedChanges {
   readonly addresses: readonly string[];
   readonly file: string;
+  readonly pushWith: string;
   /** Why the file could not be written either; `before` where it holds the state from an earlier failed write of the run. */
   readonly failure?: { readonly error: unknown; readonly before: boolean };
 }
@@ -33,7 +36,7 @@ export class Unsaved {
   get changes(): UnsavedChanges | undefined {
     if (!this.place || this.missing.size === 0) return undefined;
 
-    return { addresses: [...this.missing], file: this.place.name, ...(this.failure && { failure: this.failure }) };
+    return { addresses: [...this.missing], file: this.place.name, pushWith: this.place.pushWith, ...(this.failure && { failure: this.failure }) };
   }
 
   /**

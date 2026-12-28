@@ -116,13 +116,13 @@ function reportUnsaved({ unsaved, unsavedLeft }: StateManager, files: ConfigFile
     );
   if (!unsaved) return;
 
-  const { addresses, file, failure } = unsaved;
+  const { addresses, file, pushWith, failure } = unsaved;
   console.error(styleText('red', `What this run changed is not in the saved state: ${printable(addresses.join(', '))}`));
   if (failure) console.error(styleText('red', `The whole state could not be kept in ${file} either:`), describeError(failure.error, files));
   if (failure && !failure.before) return;
 
   const held = failure ? `The state from earlier in this run is in ${file}` : `The whole state is in ${file}`;
-  console.error(styleText('yellow', `${held}, which may hold secrets.\nOnce the state can be written again, run \`clay state push ${file}\`.`));
+  console.error(styleText('yellow', `${held}, which may hold secrets.\nOnce the state can be written again, ${pushWith}.`));
 }
 
 /** How the messages name the run. */
@@ -175,13 +175,15 @@ interface ApplyOptions extends RunFlags {
  */
 export async function applyFromDisk(cwd: string, recording: RecordingFiles, options: ApplyOptions): Promise<number> {
   const { workspace, backend } = await selectedState(cwd, recording);
-  const manager = new StateManager(backend, lockWait(options.lockTimeout), new UnsavedFile(cwd, workspace));
+  const unsavedFile = new UnsavedFile(cwd, workspace);
+  const manager = new StateManager(backend, lockWait(options.lockTimeout), unsavedFile);
   const orchestrator = newOrchestrator(recording, manager, workspace, await loadPackages(cwd, recording), { root: cwd });
 
   return releasedAfter(manager, async () => {
     console.log(styleText('blue', `Calculating plan${inWorkspace(workspace)}...`));
     const plan = await stoppedAtOnce([manager], async () => {
       await manager.lock(options.destroy ? 'destroy' : 'apply');
+      await unsavedFile.refuseIfThere();
       const { refresh, parallelism, destroy, variables } = options;
       return orchestrator.plan({ refresh, parallelism, destroy, variables });
     });
@@ -222,7 +224,8 @@ async function executeApplyFromPlan(cwd: string, planFile: PlanFile, files: Conf
   const { parallelism } = options;
   checkPlanWorkspace(cwd, planFile.workspace);
   const { workspace, backend } = await selectedState(cwd, files);
-  const manager = new StateManager(backend, lockWait(options.lockTimeout), new UnsavedFile(cwd, workspace));
+  const unsavedFile = new UnsavedFile(cwd, workspace);
+  const manager = new StateManager(backend, lockWait(options.lockTimeout), unsavedFile);
 
   console.log(styleText('blue', `Applying from saved plan${inWorkspace(workspace)}...`));
   console.log(styleText('gray', `Plan created: ${planFile.timestamp}`));
@@ -232,7 +235,10 @@ async function executeApplyFromPlan(cwd: string, planFile: PlanFile, files: Conf
 
   const orchestrator = newOrchestrator(files, manager, workspace, await loadPackages(cwd, files), { root: cwd });
   return releasedAfter(manager, async () => {
-    await stoppedAtOnce([manager], () => manager.lock('apply'));
+    await stoppedAtOnce([manager], async () => {
+      await manager.lock('apply');
+      await unsavedFile.refuseIfThere();
+    });
     return runAndReport(manager, (signal) => orchestrator.runPlan(planFile, { parallelism, signal }), planFile, files);
   });
 }

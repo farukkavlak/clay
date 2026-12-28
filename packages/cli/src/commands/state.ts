@@ -1,6 +1,5 @@
 import { Address, ExpectedError, inAddressOrder, Marks, Resource, State } from '@clay/core';
-import { ConfigFiles } from '@clay/orchestrator';
-import { forgetDependencies, isToWrite, moveResource, parseState, serializeState, StateBackend, StateManager } from '@clay/state';
+import { forgetDependencies, isToWrite, moveResource, parseState, serializeState, StateBackend, StateManager, UnsavedFile } from '@clay/state';
 import { Argument, Command } from 'commander';
 import { styleText } from 'node:util';
 
@@ -9,9 +8,9 @@ import { stoppedAtOnce } from '../interruptible';
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
 import { attributeName, printable } from '../printable';
 import { releasedAfter } from '../released';
-import { runHere } from '../runHere';
+import { Here, runHere } from '../runHere';
 import { show } from '../showPlan';
-import { stateFile } from '../stateFile';
+import { selectedState, stateFile } from '../stateFile';
 
 /** A resource's attributes as `state show` prints them, a sensitive part hidden. */
 function printAttributes(resourceType: string, name: string, attributes: Record<string, unknown>, sensitive: Resource['sensitive']): void {
@@ -30,18 +29,34 @@ function forgetDeposed(state: State, key: string): void {
   if (Object.keys(state.deposed).length === 0) delete state.deposed;
 }
 
-async function getStateManager(cwd: string, files: ConfigFiles, lockTimeout?: number): Promise<StateManager> {
-  return new StateManager(await stateFile(cwd, files), lockWait(lockTimeout));
+/** What a command that changes the state works on, under its lock. */
+interface Held {
+  readonly state: State;
+  readonly manager: StateManager;
+  readonly unsavedFile: UnsavedFile;
+}
+
+interface ChangeOptions {
+  readonly operation: string;
+  readonly lockTimeout: number | undefined;
+  /** The file `push` writes from, which may be the one that stops every other change. */
+  readonly pushed?: string;
 }
 
 /** What stops the command until the state is read makes it exit at once; from there on, the change and the release are let finish. */
-async function underLock(manager: StateManager, operation: string, change: (state: State) => Promise<number>): Promise<number> {
+async function underLock({ cwd, files }: Here, { operation, lockTimeout, pushed }: ChangeOptions, change: (held: Held) => Promise<number>): Promise<number> {
+  const { workspace, backend } = await selectedState(cwd, files);
+  const unsavedFile = new UnsavedFile(cwd, workspace);
+  const manager = new StateManager(backend, lockWait(lockTimeout));
+
   return releasedAfter(manager, async () => {
     const state = await stoppedAtOnce([manager], async () => {
       await manager.lock(operation);
+      if (pushed !== undefined) unsavedFile.refuseOther(pushed);
+      if (pushed === undefined || !(await unsavedFile.isAt(pushed))) await unsavedFile.refuseIfThere();
       return manager.read();
     });
-    return change(state);
+    return change({ state, manager, unsavedFile });
   });
 }
 
@@ -96,8 +111,7 @@ export function createStateCommand(): Command {
     .argument('<address>', 'Resource address')
     .action((address: string) =>
       runHere('Error showing resource:', async ({ cwd, files }) => {
-        const manager = await getStateManager(cwd, files);
-        const state = await manager.read();
+        const state = await new StateManager(await stateFile(cwd, files)).read();
         const resource = findResource(state, address);
         const parsed = Address.parse(address);
         const deposed = state.deposed && Object.hasOwn(state.deposed, parsed.toString()) ? state.deposed[parsed.toString()] : [];
@@ -143,17 +157,16 @@ export function createStateCommand(): Command {
     .addArgument(new Argument('<file>', 'State file, as `state pull` prints it').argParser(fileName('file')))
     .addOption(lockTimeoutOption())
     .action((file: string, options: { lockTimeout?: number }) =>
-      runHere('Error pushing state:', async ({ cwd, files }) => {
-        const pushed = parseState(await readNamed(cwd, file), file);
-        const manager = await getStateManager(cwd, files, options.lockTimeout);
-        return underLock(manager, 'state push', async (held) => {
-          if (!isToWrite(pushed, held, file)) {
-            console.log(styleText('green', printable(`The state already holds what is in ${file}.`)));
-            return 0;
-          }
+      runHere('Error pushing state:', async (here) => {
+        return underLock(here, { operation: 'state push', lockTimeout: options.lockTimeout, pushed: file }, async ({ state, manager, unsavedFile }) => {
+          // Under the lock, since the run it waited for may have written the file again.
+          const pushed = parseState(await readNamed(here.cwd, file), file);
+          const toWrite = isToWrite(pushed, state, file);
+          if (toWrite) await manager.write(pushed);
+          console.log(styleText('green', printable(toWrite ? `Successfully pushed ${file}.` : `The state already holds what is in ${file}.`)));
 
-          await manager.write(pushed);
-          console.log(styleText('green', printable(`Successfully pushed ${file}.`)));
+          // There only where it is the file pushed.
+          await unsavedFile.remove();
           return 0;
         });
       })
@@ -166,9 +179,8 @@ export function createStateCommand(): Command {
     .argument('<destination>', 'Destination address')
     .addOption(lockTimeoutOption())
     .action((source: string, destination: string, options: { lockTimeout?: number }) =>
-      runHere('Error moving resource:', async ({ cwd, files }) => {
-        const manager = await getStateManager(cwd, files, options.lockTimeout);
-        return underLock(manager, 'state mv', async (state) => {
+      runHere('Error moving resource:', async (here) => {
+        return underLock(here, { operation: 'state mv', lockTimeout: options.lockTimeout }, async ({ state, manager }) => {
           if (!findResource(state, source)) throw new ExpectedError(`Source resource not found: ${source}`);
 
           if (findResource(state, destination)) throw new ExpectedError(`Destination resource already exists: ${destination}`);
@@ -190,9 +202,8 @@ export function createStateCommand(): Command {
     .argument('<address>', 'Resource address')
     .addOption(lockTimeoutOption())
     .action((address: string, options: { lockTimeout?: number }) =>
-      runHere('Error removing resource:', async ({ cwd, files }) => {
-        const manager = await getStateManager(cwd, files, options.lockTimeout);
-        return underLock(manager, 'state rm', async (state) => {
+      runHere('Error removing resource:', async (here) => {
+        return underLock(here, { operation: 'state rm', lockTimeout: options.lockTimeout }, async ({ state, manager }) => {
           const key = Address.parse(address).toString();
 
           if (!Object.hasOwn(state.resources, key) && !(state.deposed && Object.hasOwn(state.deposed, key))) throw new ExpectedError(`Resource not found in state: ${address}`);

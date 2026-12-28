@@ -1210,7 +1210,7 @@ Terraform has it since backends replaced `-state`.
 - [x] An `import` block in a root module may name a resource inside a module
 - [x] `clay state pull`: print the state as JSON, for a script or a backup
 - [x] `clay state push`: write a state from a file, refused where it would drop a later one
-- [ ] A backend that keeps no journal, as `http` or S3, and refuses a write in the middle of an
+- [x] A backend that keeps no journal, as `http` or S3, and refuses a write in the middle of an
       apply loses the object just made. Keep the state in a file here, for `state push`, and
       refuse `plan` and `apply` while it is there
 - [x] `clay destroy`, and `plan -destroy`: today the only way to remove everything is to

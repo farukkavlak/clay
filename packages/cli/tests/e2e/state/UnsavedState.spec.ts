@@ -63,7 +63,7 @@ describe('a state its backend does not take during an apply', () => {
 
     expect(code).toBe(1);
     expect(stderr).toContain(
-      `What this run changed is not in the saved state: local_file.b\nThe whole state is in ${UNSAVED}, which may hold secrets.\nOnce the state can be written again, run \`clay state push ${UNSAVED}\`.\n`
+      `What this run changed is not in the saved state: local_file.b\nThe whole state is in ${UNSAVED}, which may hold secrets.\nOnce the state can be written again, run clay state push ${UNSAVED} with CLAY_WORKSPACE=default.\n`
     );
     expect(stdout + stderr).not.toContain('secret-');
     expect(onServer()).toEqual(['local_file.a']);
@@ -71,6 +71,7 @@ describe('a state its backend does not take during an apply', () => {
 
     await clayOutput(dir, 'state', 'push', UNSAVED);
 
+    expect(await exists(UNSAVED)).toBe(false);
     expect(await clayOutput(dir, 'plan')).toContain('Plan: 1 to add, 0 to change, 0 to destroy.');
   });
 
@@ -166,14 +167,13 @@ describe('a state its backend does not take during an apply', () => {
   });
 
   it('is told where the file cannot be written either, with the objects named and no secret shown', async () => {
-    await configure(made('a'));
+    await configure(`resource "command_exec" "a" {\n  command = "mkdir -p ${UNSAVED}/taken # \${sensitive("secret-a")}"\n}\n`);
     await clayOutput(dir, 'init');
-    await fs.mkdir(path.join(file(UNSAVED), 'taken'), { recursive: true });
     server.override('POST /state', TAKEN, REFUSED, REFUSED);
 
     const { stdout, stderr } = await failureIn(dir, 'apply', '--yes');
 
-    expect(stderr).toMatch(/What this run changed is not in the saved state: local_file\.a\nThe whole state could not be kept in clay\.state\.json\.unsaved either: E[A-Z]+: /);
+    expect(stderr).toMatch(/What this run changed is not in the saved state: command_exec\.a\nThe whole state could not be kept in clay\.state\.json\.unsaved either: E[A-Z]+: /);
     expect(stderr).toContain('Apply failed: POST ');
     expect(stderr).not.toContain('clay state push');
     expect(stdout + stderr).not.toContain('secret-');
@@ -239,7 +239,7 @@ describe('a state on this disk that cannot be written', () => {
     expect(code).toBe(1);
     expect(stderr).toContain('What this run changed is not in the saved state: command_exec.a\n');
     const name = 'clay.state.json.dev.unsaved';
-    expect(stderr).toContain(`run \`clay state push ${name}\``);
+    expect(stderr).toContain(`run clay state push ${name} with CLAY_WORKSPACE=dev`);
 
     await fs.rm(path.join(dir, `${at}.journal`), { force: true });
     await fs.rm(path.join(dir, `${at}.tmp`), { recursive: true });

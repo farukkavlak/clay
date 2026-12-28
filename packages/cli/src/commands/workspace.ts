@@ -11,6 +11,7 @@ import {
   selectedWorkspace,
   selectWorkspace,
   StateManager,
+  UnsavedFile,
   workspaceBackend,
 } from '@clay/state';
 import { Command } from 'commander';
@@ -69,10 +70,13 @@ const missing = (name: string) => new ExpectedError(noWorkspace(name));
 
 const holdsObjects = ({ resources, deposed }: State) => Object.keys(resources).length > 0 || Object.keys(deposed ?? {}).length > 0;
 
-async function deletedUnderLock(named: NamedWorkspace, manager: StateManager, name: string, force: boolean): Promise<number> {
+async function deletedUnderLock(named: NamedWorkspace, manager: StateManager, unsavedFile: UnsavedFile, name: string, force: boolean): Promise<number> {
   const holds = await stoppedAtOnce([manager], async () => {
     await manager.lock('workspace delete');
-    return !force && holdsObjects(await manager.read());
+    if (force) return false;
+
+    await unsavedFile.refuseIfThere();
+    return holdsObjects(await manager.read());
   });
   if (holds)
     throw new ExpectedError(
@@ -80,6 +84,8 @@ async function deletedUnderLock(named: NamedWorkspace, manager: StateManager, na
     );
 
   await named.remove();
+  // Left by --force alone, and a new workspace of this name is another state.
+  await unsavedFile.remove();
   console.log(styleText('green', `✓ Deleted workspace "${name}"`));
   return 0;
 }
@@ -94,7 +100,7 @@ async function deleteWorkspace(cwd: string, files: ConfigFiles, name: string, op
   if (!(await named.exists())) throw missing(name);
   const manager = new StateManager(named, lockWait(options.lockTimeout));
 
-  return releasedAfter(manager, () => deletedUnderLock(named, manager, name, options.force ?? false));
+  return releasedAfter(manager, () => deletedUnderLock(named, manager, new UnsavedFile(cwd, name), name, options.force ?? false));
 }
 
 async function list(cwd: string, files: ConfigFiles): Promise<number> {

@@ -63,7 +63,7 @@ function gated(calls: string[]) {
   return { backend, take: () => take?.() };
 }
 
-const place = () => ({ name: 'kept', write: () => Promise.resolve(), remove: () => Promise.resolve() });
+const place = () => ({ name: 'kept', pushWith: 'push it', write: () => Promise.resolve(), remove: () => Promise.resolve() });
 
 const holding = (name: string): State => ({ version: STATE_VERSION, serial: 0, resources: { [`rt.${name}`]: { resourceType: 'rt', name, attributes: {} } } });
 
@@ -455,7 +455,7 @@ describe('StateManager', () => {
       await expect(manager.record(state, 'rt.a')).rejects.toThrow('append failed');
       await expect(manager.record(state, 'rt.b')).rejects.toThrow('write 1 failed');
 
-      expect(manager.unsaved).toEqual({ addresses: ['rt.a', 'rt.b'], file: 'kept' });
+      expect(manager.unsaved).toEqual({ addresses: ['rt.a', 'rt.b'], file: 'kept', pushWith: 'push it' });
     });
 
     it('is kept at the highest serial a write was tried with, as the backend may have taken it', async () => {
@@ -536,7 +536,7 @@ describe('StateManager', () => {
       await manager.write(state);
       await expect(manager.record(state, 'rt.b')).rejects.toThrow('write 3 failed');
 
-      expect(manager.unsaved).toEqual({ addresses: ['rt.b'], file: 'kept' });
+      expect(manager.unsaved).toEqual({ addresses: ['rt.b'], file: 'kept', pushWith: 'push it' });
     });
   });
 });

@@ -839,6 +839,11 @@ owner can read it, except on Windows, where the folder decides. The command name
 state misses. `clay state push <file>` puts it back once the state can be written again. A
 later write in the same run that works removes the file.
 
+While the file is there, `plan`, `apply`, `destroy`, `state mv`, `state rm`, a `state push`
+of another file and `workspace delete` are refused for its workspace: they would make its
+objects again, or change the state it is to replace. The `state push` that puts it back
+removes it. Remove it by hand to forget what it holds, as `workspace delete --force` does.
+
 `http` keeps the state on a server, in the protocol Terraform's `http` backend uses:
 
 ```

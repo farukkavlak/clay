@@ -1,6 +1,6 @@
 import { PlanOptions, RecordingFiles } from '@clay/orchestrator';
 import { serializePlan } from '@clay/planner';
-import { StateManager } from '@clay/state';
+import { StateManager, UnsavedFile } from '@clay/state';
 import { Command, Option } from 'commander';
 import fs from 'node:fs/promises';
 import { styleText } from 'node:util';
@@ -42,6 +42,7 @@ async function executePlan(cwd: string, files: RecordingFiles, options: PlanOpti
   const code = await releasedAfter(manager, async () => {
     const planned = await stoppedAtOnce([manager], async () => {
       await manager.lock('plan');
+      await new UnsavedFile(cwd, workspace).refuseIfThere();
       return orchestrator.plan(options);
     });
     displayPlan(planned);
