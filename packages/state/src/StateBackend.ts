@@ -40,7 +40,7 @@ export interface StateBackend {
   write(state: WrittenState): Promise<void>;
 
   /** Adds lines of the journal, each ending in a newline, over the state last written; a backend without one is written whole instead. */
-  append?(lines: string): Promise<void>;
+  append?(lines: readonly string[]): Promise<void>;
 
   /** Called under the lock. */
   writeIfAbsent(state: WrittenState): Promise<boolean>;

@@ -13,13 +13,7 @@ import { StateManager } from '../src/StateManager';
 const resource = (name: string, content = name): Resource => ({ resourceType: 'rt', name, attributes: { content } });
 
 /** The serials each append to the backend carried, one list per append. */
-const appended = (spy: { mock: { calls: string[][] } }) =>
-  spy.mock.calls.map(([lines]) =>
-    lines
-      .split('\n')
-      .filter((line) => line !== '')
-      .map((line) => (JSON.parse(line) as { serial: number }).serial)
-  );
+const appended = (spy: { mock: { calls: (readonly string[])[][] } }) => spy.mock.calls.map(([lines]) => lines.map((line) => (JSON.parse(line) as { serial: number }).serial));
 
 describe('the journal', () => {
   let tmpDir: string;
@@ -143,6 +137,17 @@ describe('the journal', () => {
       expect(state.serial).toBe(4);
       expect(await manager.read()).toEqual(state);
     });
+
+    it('are saved where their lines are longer together than one text can be', async () => {
+      const content = 'x'.repeat(60 * 1024 * 1024);
+      const keys = Array.from({ length: 9 }, (_, at) => `rt.r${at}`);
+      for (const key of keys) state.resources[key] = resource(key.slice(3), content);
+
+      await Promise.all(keys.map((key) => manager.record(state, key)));
+
+      expect(state.serial).toBe(10);
+      expect(await heldKeys()).toEqual(['rt.a', ...keys]);
+    }, 60_000);
 
     it('are not joined by one asked for once their turn has come', async () => {
       const spy = vi.spyOn(backend, 'append');

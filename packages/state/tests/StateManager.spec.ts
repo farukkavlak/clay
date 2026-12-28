@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import path from 'node:path';
 
 import { emptyState, State, STATE_VERSION } from '@clay/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { LocalBackend } from '../src/backends/LocalBackend';
 import { StateBackend } from '../src/StateBackend';
@@ -456,6 +456,21 @@ describe('StateManager', () => {
       await expect(manager.record(state, 'rt.b')).rejects.toThrow('write 1 failed');
 
       expect(manager.unsaved).toEqual({ addresses: ['rt.a', 'rt.b'], file: 'kept', pushWith: 'push it' });
+    });
+
+    it('is an address whose journal line cannot be made, and the next one is still appended', async () => {
+      const append = vi.fn(async () => {});
+      const manager = new StateManager({ ...slow([], []), append }, undefined, place());
+      await manager.lock('apply');
+      const state = holding('a');
+      state.resources['rt.a'].attributes = { content: 1n };
+
+      await expect(manager.record(state, 'rt.a')).rejects.toThrow('BigInt');
+
+      expect(append).not.toHaveBeenCalled();
+      await manager.record(state, 'rt.b');
+      expect(append).toHaveBeenCalledOnce();
+      expect(manager.unsaved).toEqual({ addresses: ['rt.a'], file: 'kept', pushWith: 'push it' });
     });
 
     it('is kept at the highest serial a write was tried with, as the backend may have taken it', async () => {

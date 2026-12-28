@@ -1551,8 +1551,11 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       refused before anything is made
 - [x] A journal cut inside a character by a killed run, or longer than Node can hold as one string,
       cannot be read, so neither can the state
-- [ ] A state longer than Node can hold as one string is not saved, so an object just created is
-      lost from it. Many objects can add up to it, though each is within its limit
+- [x] Objects made at the same time are all lost from a local state where their journal lines are
+      longer together than Node can hold as one string
+- [ ] A state longer than Node can hold as one string is not saved whole, nor backed up with its
+      journal, so nothing can make it smaller. Many objects can add up to it, though each is within
+      its limit
 - [ ] `jsonText` runs out of memory on a text of tens of millions of characters it escapes itself,
       as DEL or a zero-width space, and Node ends with the state not written
 - [ ] Reading each item of a list works out the paths of all its sensitive parts again, so a list

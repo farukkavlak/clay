@@ -31,7 +31,7 @@ describe('LocalBackend', () => {
     const backend = new LocalBackend(dir).workspace('dev');
     await fs.mkdir(devFolder(), { recursive: true });
     await backend.write({ ...emptyState(), lineage: 'dev' });
-    await backend.append('line\n');
+    await backend.append(['line\n']);
     await fs.writeFile(`${backend.location}.bak`, 'before', 'utf8');
     await fs.writeFile(`${backend.location}.lock`, JSON.stringify(lockInfo), 'utf8');
     return backend;
@@ -148,7 +148,7 @@ describe('LocalBackend', () => {
       await backend.write({ ...emptyState(), lineage: 'dev' });
       await backend.lock(lockInfo);
       await backend.write({ ...emptyState(), serial: 1, lineage: 'dev' });
-      await backend.append('line\n');
+      await backend.append(['line\n']);
 
       await expect(fs.readdir(path.join(dir, 'clay.workspaces', 'dev'))).resolves.toEqual([
         'clay.state.json',

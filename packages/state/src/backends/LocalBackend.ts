@@ -214,7 +214,7 @@ export class LocalBackend implements NamedWorkspace {
     await writeSynced(`${this.filePath}.bak`, journal ? serializeState(parseState(utf8Text(content, this.filePath), this.filePath, journal)) : content);
   }
 
-  async append(lines: string): Promise<void> {
+  async append(lines: readonly string[]): Promise<void> {
     await appendSynced(this.journalPath, lines);
     if (this.journalNamed) return;
 

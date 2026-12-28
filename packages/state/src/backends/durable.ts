@@ -2,10 +2,10 @@ import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 
-async function writeFlushed(target: string, content: string | Uint8Array, flag: 'w' | 'a', mode?: number): Promise<void> {
+async function writeFlushed(target: string, parts: Iterable<string | Uint8Array>, flag: 'w' | 'a', mode?: number): Promise<void> {
   const handle = await fs.open(target, flag, mode);
   try {
-    await handle.writeFile(content, 'utf8');
+    for (const part of parts) await handle.writeFile(part, 'utf8');
     await handle.sync();
   } finally {
     await handle.close();
@@ -13,9 +13,10 @@ async function writeFlushed(target: string, content: string | Uint8Array, flag: 
 }
 
 /** On disk once it returns, so a power loss cannot leave the file empty. Its name is the directory's, flushed by `syncDir`. */
-export const writeSynced = (target: string, content: string | Uint8Array, mode?: number) => writeFlushed(target, content, 'w', mode);
+export const writeSynced = (target: string, content: string | Uint8Array, mode?: number) => writeFlushed(target, [content], 'w', mode);
 
-export const appendSynced = (target: string, content: string) => writeFlushed(target, content, 'a');
+/** Each line apart, as together they can be longer than one text can be. */
+export const appendSynced = (target: string, lines: readonly string[]) => writeFlushed(target, lines, 'a');
 
 /** A rename, a link or a new file lives in its directory, which a file's flush leaves behind. */
 export async function syncDir(dir: string): Promise<void> {

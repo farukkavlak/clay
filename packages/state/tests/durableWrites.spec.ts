@@ -69,7 +69,7 @@ describe('a local write a power loss cannot undo', () => {
   async function leftByAStoppedRun(): Promise<void> {
     const backend = new LocalBackend(dir);
     await backend.write(holding(1));
-    await backend.append('{"serial":2,"lineage":"lineage","key":"rt.a","resource":null,"deposed":null}\n');
+    await backend.append(['{"serial":2,"lineage":"lineage","key":"rt.a","resource":null,"deposed":null}\n']);
     seen.steps.length = 0;
   }
 
@@ -93,20 +93,20 @@ describe('a local write a power loss cannot undo', () => {
     await expect(fs.readFile(path.join(dir, 'clay.state.json.journal'), 'utf8')).resolves.toContain('"serial":2');
   });
 
-  it('flushes a journal line, and the directory that names the journal', async () => {
-    await new LocalBackend(dir).append('{}\n');
+  it('flushes journal lines once, and the directory that names the journal', async () => {
+    await new LocalBackend(dir).append(['{}\n', '{}\n']);
 
     expect(seen.steps).toEqual(['sync clay.state.json.journal', 'sync dir']);
   });
 
   it('flushes only the line once the directory names the journal, and the directory again for a journal made after a write', async () => {
     const backend = new LocalBackend(dir);
-    await backend.append('{}\n');
+    await backend.append(['{}\n']);
     seen.steps.length = 0;
 
-    await backend.append('{}\n');
+    await backend.append(['{}\n']);
     await backend.write(holding(1));
-    await backend.append('{}\n');
+    await backend.append(['{}\n']);
 
     expect(seen.steps).toEqual([
       'sync clay.state.json.journal',
@@ -122,7 +122,7 @@ describe('a local write a power loss cannot undo', () => {
   it('passes on a journal line that cannot be flushed', async () => {
     seen.failing = 'clay.state.json.journal';
 
-    await expect(new LocalBackend(dir).append('{}\n')).rejects.toThrow('EIO: the disk failed');
+    await expect(new LocalBackend(dir).append(['{}\n'])).rejects.toThrow('EIO: the disk failed');
   });
 
   it('flushes a first state before it is linked, and the directory after', async () => {

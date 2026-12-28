@@ -71,7 +71,7 @@ export class StateManager {
     return turn;
   }
 
-  private async appendAll(append: (lines: string) => Promise<void>, state: State, keys: string[]): Promise<void> {
+  private async appendAll(append: (lines: readonly string[]) => Promise<void>, state: State, keys: string[]): Promise<void> {
     // The lines are taken now, so a record asked for from here on waits for the next turn.
     if (this.gathering?.keys === keys) this.gathering = undefined;
     this.requireLock('A write');
@@ -80,15 +80,23 @@ export class StateManager {
       return;
     }
 
-    const lines = keys.map((key, index) => journalLine(state, key, state.serial + 1 + index));
     try {
-      await append(lines.join(''));
+      const lines = keys.map((key, index) => journalLine(state, key, state.serial + 1 + index));
+      await this.appendOrBreak(append, lines);
     } catch (error) {
-      this.journalBroken = true;
       await this.unsavedChanges.failed(state, state.serial + keys.length, keys);
       throw error;
     }
     state.serial += keys.length;
+  }
+
+  private async appendOrBreak(append: (lines: readonly string[]) => Promise<void>, lines: readonly string[]): Promise<void> {
+    try {
+      await append(lines);
+    } catch (error) {
+      this.journalBroken = true;
+      throw error;
+    }
   }
 
   private inTurn(save: () => Promise<void>): Promise<void> {
