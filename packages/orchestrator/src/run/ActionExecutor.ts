@@ -9,7 +9,8 @@ import { tryAt, withPlace } from '../place';
 import { resourceBlockIn } from '../keys';
 import { keepPrior } from '../plan/ignoredChanges';
 import { ConfiguredProvider } from '../providers/ConfigHiding';
-import { checkNesting, checkObject, heldBy, hidingReason, inconsistent, tooDeep } from '../providers/providerResult';
+import { Answer, answerOf, fitsState } from '../providers/answer';
+import { heldBy, hidingReason, inconsistent } from '../providers/providerResult';
 import { Limit } from '../providers/Limit';
 import { ProviderInstances } from '../providers/ProviderInstances';
 import { SameObjects } from '../checks/sameObject';
@@ -203,27 +204,37 @@ export class ActionExecutor {
     return final;
   }
 
-  /**
-   * Sets are reordered as a plan holds them, so the two compare. The resource exists whatever it holds, so data outside the schema is kept as returned,
-   * but a value nested too deep is left out, as state could not be read back with it.
-   */
-  private returned({ schema }: Sending, returned: Record<string, unknown>): Record<string, unknown> {
-    const deep = new Set(tooDeep(returned));
-    const attributes = Object.fromEntries(Object.entries(returned).filter(([name]) => !deep.has(name)));
-
+  /** Sets are reordered as a plan holds them, so the two compare. The resource exists whatever it holds, so data off its schema is kept as returned. */
+  private typedOrAsReturned(schema: Schema, values: Record<string, unknown>): Record<string, unknown> {
     try {
-      return plainOf(typedValues(schema, attributes));
+      return plainOf(typedValues(schema, values));
     } catch (error) {
       if (!(error instanceof TypeMismatch)) throw error;
-      return attributes;
+      return values;
     }
   }
 
+  /** What the state keeps of an answer, and the names of what it cannot hold. */
+  private returned({ schema }: Sending, { values, unheld }: Answer): { attributes: Record<string, unknown>; lost: ReadonlySet<string> } {
+    const held = Object.entries(this.typedOrAsReturned(schema, values));
+    const lost = new Set([...unheld.keys(), ...held.filter(([, value]) => !fitsState(value)).map(([name]) => name)]);
+
+    return { attributes: Object.fromEntries(held.filter(([name]) => !lost.has(name))), lost };
+  }
+
+  /** A value the state cannot hold stays as it was, with its marks, since the object may be found by it. */
+  private keepUpdated(resource: Resource, sending: Sending, updated: Answer): void {
+    const { attributes, lost } = this.returned(sending, updated);
+    const before = Object.entries(resource.attributes).filter(([name]) => lost.has(name));
+    const marked = (resource.sensitive ?? []).filter(([name]) => lost.has(String(name)));
+
+    resource.attributes = Object.fromEntries([...Object.entries(attributes), ...before]);
+    mark(resource, [...sending.sensitive, ...marked]);
+  }
+
   /** Runs after the result is in state, since the resource exists whatever its schema or the plan said. */
-  private holdToPlan(type: string, { inputs, after, hidden, schema }: Sending, returned: Record<string, unknown>, kept: Record<string, unknown>): void {
-    checkNesting(type, 'returned', returned);
-    heldBy(type, 'returned', schema, kept);
-    const mismatches = offApply(schema, after, inputs, kept);
+  private holdToPlan(type: string, { inputs, after, hidden, schema }: Sending, returned: Answer): void {
+    const mismatches = offApply(schema, after, inputs, plainOf(heldBy(type, 'returned', schema, returned)));
     if (mismatches.length > 0) throw inconsistent(type, 'apply', mismatches, hidden);
   }
 
@@ -261,7 +272,7 @@ export class ActionExecutor {
       },
     };
 
-    let created: Record<string, unknown>;
+    let created: Answer;
     try {
       const returned: unknown = await hidingReason(
         action.resourceType,
@@ -269,17 +280,14 @@ export class ActionExecutor {
         () => this.limit.run(() => provider.create(action.resourceType, request)),
         'to create'
       );
-      checkObject(action.resourceType, 'returned', returned);
-      created = returned;
+      created = answerOf(action.resourceType, 'returned', returned);
     } catch (error) {
       if (made) this.keepMade(action, currentState, sending, made.object, replacing, error);
       throw error;
     }
-    const attributes = this.returned(sending, created);
-
-    const kept = this.keep(action, currentState, sending, attributes, replacing);
+    const kept = this.keep(action, currentState, sending, this.returned(sending, created).attributes, replacing);
     try {
-      this.holdToPlan(action.resourceType, sending, created, attributes);
+      this.holdToPlan(action.resourceType, sending, created);
     } catch (error) {
       // Not what the plan approved, so the next plan replaces it.
       kept.tainted = true;
@@ -290,9 +298,9 @@ export class ActionExecutor {
 
   /** Whatever the failure, what the provider made exists, so the state keeps it for the next plan to replace. */
   private keepMade(action: PlanAction, currentState: State, sending: Sending, object: unknown, replacing: Resource | undefined, failure: unknown): void {
-    if (!isRecord(object)) throw new ExpectedError(`${action.resourceType} reported it made something that is no object, which is a bug in the provider`, { cause: failure });
+    const { values, unheld } = answerOf(action.resourceType, 'reported it made', object, failure);
 
-    this.keep(action, currentState, sending, this.returned(sending, known(object)), replacing).tainted = true;
+    this.keep(action, currentState, sending, this.returned(sending, { values: known(values), unheld }).attributes, replacing).tainted = true;
   }
 
   /** The object a create made becomes the current one. */
@@ -324,15 +332,14 @@ export class ActionExecutor {
       { sensitive: sending.hidden, values: [request.config, request.planned] },
       { sensitive: currentResource.sensitive ?? [], values: [request.prior] },
     ];
-    const updated: unknown = await hidingReason(action.resourceType, sent, () => this.limit.run(() => provider.update(action.resourceType, request)), 'to update');
-    checkObject(action.resourceType, 'returned', updated);
-    currentResource.attributes = this.returned(sending, updated);
+    const answer: unknown = await hidingReason(action.resourceType, sent, () => this.limit.run(() => provider.update(action.resourceType, request)), 'to update');
+    const updated = answerOf(action.resourceType, 'returned', answer);
+    this.keepUpdated(currentResource, sending, updated);
     currentResource.dependencies = action.dependencies ?? [];
-    mark(currentResource, sending.sensitive);
     protect(currentResource, action);
     this.wrote(action);
     await this.provisioners.keepForDestroy(Address.of(action), resource, currentState);
-    this.holdToPlan(action.resourceType, sending, updated, currentResource.attributes);
+    this.holdToPlan(action.resourceType, sending, updated);
   }
 
   /** Dependencies, which parts are sensitive, whether a destroy is prevented and what runs before it can change while values do not, so a no-op still updates them. */

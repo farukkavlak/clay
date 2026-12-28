@@ -6,7 +6,8 @@ import { Loaded, LoadedModule } from '../config/ModuleLoader';
 import { aliasIn, blockKey } from '../keys';
 import { withPlace } from '../place';
 import { Limit } from '../providers/Limit';
-import { checkObject, hidingReason } from '../providers/providerResult';
+import { answerOf, refuseUnheld } from '../providers/answer';
+import { hidingReason } from '../providers/providerResult';
 import { ProviderInstances } from '../providers/ProviderInstances';
 import { ProviderRegistry } from '../providers/ProviderRegistry';
 import { checkKeys, ImportTarget, ImportTo, refuseImport } from './importTargets';
@@ -130,9 +131,10 @@ export class Imports {
         'to import'
       );
       if (found === null) throw nothing();
-      checkObject(address.resourceType, 'imported', found);
+      const imported = answerOf(address.resourceType, 'imported', found);
+      refuseUnheld(address.resourceType, 'imported', imported);
 
-      const resource: Resource = { ...fieldsOf(address), ...aliasIn(alias), attributes: found, ...(sensitive.length > 0 && { sensitive }) };
+      const resource: Resource = { ...fieldsOf(address), ...aliasIn(alias), attributes: imported.values, ...(sensitive.length > 0 && { sensitive }) };
       const attributes = await this.limit.run(() => this.readBack(address.toString(), resource));
       if (attributes === null) throw nothing();
 

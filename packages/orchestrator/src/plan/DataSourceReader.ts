@@ -5,6 +5,7 @@ import { DataBlock, spell } from '@clay/parser';
 import { conformed, writtenAt } from '../values/conformValues';
 import { DataNode } from '../graph/nodes';
 import { dataBlockIn } from '../keys';
+import { answerOf } from '../providers/answer';
 import { checkDataSourceGiven, checkDataSourceRead, heldBy, hidingReason } from '../providers/providerResult';
 import { Limit } from '../providers/Limit';
 import { ProviderInstances } from '../providers/ProviderInstances';
@@ -46,7 +47,7 @@ export class DataSourceReader {
         () => this.limit.run(() => provider.readDataSource(stmt.dataSourceType, config)),
         'to read'
       );
-      const held = heldBy(stmt.dataSourceType, 'read', schema, read);
+      const held = heldBy(stmt.dataSourceType, 'read', schema, answerOf(stmt.dataSourceType, 'read', read));
       checkDataSourceRead(stmt.dataSourceType, schema, plainOf(held));
       // A null reads as left out, so it never replaces what the configuration gave.
       const valued = Object.fromEntries(Object.entries(held).filter(([, value]) => value.data !== null));

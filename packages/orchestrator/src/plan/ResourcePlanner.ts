@@ -5,7 +5,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { conformed } from '../values/conformValues';
 import { keepPrior } from './ignoredChanges';
 import { ConfiguredProvider } from '../providers/ConfigHiding';
-import { checkObject, heldBy, hidingReason, undisclosed } from '../providers/providerResult';
+import { answerOf, partsIn } from '../providers/answer';
+import { heldBy, hidingReason, undisclosed } from '../providers/providerResult';
 import { Limit } from '../providers/Limit';
 import { ProviderInstances } from '../providers/ProviderInstances';
 import { shown } from '../shown';
@@ -184,11 +185,12 @@ export class ResourcePlanner {
       { sensitive: priorSensitive, values: [request.prior ?? {}] },
     ];
     const change: unknown = await hidingReason(type, sent, () => this.limit.run(() => provider.plan(type, request)));
-    checkObject(type, 'planned', change);
-    if (!isAttributePaths(change.replace)) throw new ExpectedError(`${type} planned a replace that is no list of paths, which is a bug in the provider`);
-    const after = plainOf(heldBy(type, 'planned', schema, change.after));
+    const parts = partsIn(type, 'planned', change);
+    const { replace } = answerOf(type, 'planned', { replace: parts.replace }).values;
+    if (!isAttributePaths(replace)) throw new ExpectedError(`${type} planned a replace that is no list of paths, which is a bug in the provider`);
+    const after = plainOf(heldBy(type, 'planned', schema, answerOf(type, 'planned', parts.after)));
     checkPlanned(type, schema, request.config, after, sensitive);
 
-    return { after, replace: change.replace };
+    return { after, replace };
   }
 }

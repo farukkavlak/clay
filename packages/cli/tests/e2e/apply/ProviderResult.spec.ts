@@ -581,14 +581,14 @@ describe('a value a provider gives nested too deep', () => {
     expect(state.resources['deep.a'].attributes).toEqual({ label: 'a' });
   });
 
-  it('stops the run when updated deeper than planned, and keeps the object in state without that value', async () => {
+  it('stops the run when updated deeper than planned, and keeps the value before it in state', async () => {
     expect(await apply(new DeepProvider('x'), 'resource "deep" "a" { label = "a" }')).toEqual([]);
 
     const failures = await apply(new DeepProvider(UNKNOWN, nestedList(20_000)), 'resource "deep" "a" { label = "b" }');
 
     expect(failures.map(({ message }) => message)).toEqual([tooDeep('deep', 'returned', 'out')]);
     const state = await new LocalBackend(dir).read();
-    expect(state.resources['deep.a'].attributes).toEqual({ label: 'b' });
+    expect(state.resources['deep.a'].attributes).toEqual({ label: 'b', out: 'x' });
   });
 
   it('is refused at the resource when a refresh reads it', async () => {
@@ -716,7 +716,7 @@ describe('what a provider gives that is no object', () => {
     ['a plan', 'plan', undefined, ECHO, 'echo planned no object, which is a bug in the provider'],
     ['what a plan gives after', 'after', null, ECHO, 'echo planned no object, which is a bug in the provider'],
     ['a plan with no list of paths to replace', 'replace', 'label', ECHO, 'echo planned a replace that is no list of paths, which is a bug in the provider'],
-    ['an identity', 'identify', 'echo a', ECHO, 'echo gave an identity with no key or name, which is a bug in the provider'],
+    ['an identity', 'identify', 'echo a', ECHO, 'echo identified no object, which is a bug in the provider'],
     ['an identity with no key', 'identify', { name: 'the echo a' }, ECHO, 'echo gave an identity with no key or name, which is a bug in the provider'],
     ['an identity with no name', 'identify', { key: 'echo a' }, ECHO, 'echo gave an identity with no key or name, which is a bug in the provider'],
     ['a data source schema', 'getDataSourceSchema', null, '\ndata "vague" "v" {}', 'data source vague gives no schema, which is a bug in the provider'],
@@ -747,10 +747,38 @@ describe('what a provider gives that is no object', () => {
     ['a string', 'str'],
     ['nothing', null],
   ])('stops the run at a create that reports it made %s, and keeps nothing', async (_, given) => {
-    expect(await failures('made', given, ECHO)).toEqual(['echo reported it made something that is no object, which is a bug in the provider']);
+    expect(await failures('made', given, ECHO)).toEqual(['echo reported it made no object, which is a bug in the provider']);
 
     const state = await new LocalBackend(dir).read();
     expect(state.resources).toEqual({});
+  });
+
+  it('stops the run at an update that gives a value not known, and keeps the one before it', async () => {
+    await applied(ECHO);
+
+    expect(await failures('update', { label: UNKNOWN }, ECHO.replace('label = "a"', 'label = "b"'))).toEqual([
+      'echo returned what the plan did not show, which is a bug in the provider:\n  label is not known; an apply returns every value',
+    ]);
+    const state = await new LocalBackend(dir).read();
+    expect(state.resources['echo.a'].attributes).toEqual({ label: 'a' });
+  });
+
+  it('keeps the mark of a value an update leaves as it was, and only of that, where the block gives it as sensitive no more', async () => {
+    const secret = '\nvariable "s" {\n  default   = "old"\n  sensitive = true\n}\nresource "echo" "a" { label = var.s }';
+    await applied(secret);
+
+    await failures('update', { label: 10n }, ECHO);
+
+    const state = await new LocalBackend(dir).read();
+    expect(state.resources['echo.a']).toMatchObject({ attributes: { label: 'old' }, sensitive: [['label']] });
+
+    await fs.rm(path.join(dir, 'clay.state.json'));
+    await applied(secret);
+    await applied(ECHO);
+
+    const { resources } = await new LocalBackend(dir).read();
+    expect(resources['echo.a'].attributes).toEqual({ label: 'a' });
+    expect(resources['echo.a'].sensitive).toBeUndefined();
   });
 
   it('stops the run at an update, and keeps the object as it was', async () => {
@@ -759,5 +787,156 @@ describe('what a provider gives that is no object', () => {
     expect(await failures('update', null, ECHO.replace('label = "a"', 'label = "b"'))).toEqual(['echo returned no object, which is a bug in the provider']);
     const state = await new LocalBackend(dir).read();
     expect(state.resources['echo.a'].attributes).toEqual({ label: 'a' });
+  });
+});
+
+const holdingItself = () => {
+  const value: Record<string, unknown> = {};
+  value.self = value;
+  return value;
+};
+
+/** Holds the values given, and one whose reading throws. */
+const throwing = (name: string, values: Record<string, unknown> = {}) =>
+  Object.defineProperty({ ...values }, name, {
+    enumerable: true,
+    get: () => {
+      throw new TypeError('x is undefined');
+    },
+  });
+
+const cannotHold = (did: string, problem: string) => `${did} what Clay cannot hold, which is a bug in the provider:\n  extra ${problem}`;
+const noValue = (did: string, kind: string) => `${did} what its schema does not hold, which is a bug in the provider: extra is ${kind}, which is no value Clay holds`;
+
+const UNHELD: [string, unknown, (did: string) => string][] = [
+  ['a BigInt', 10n, (did) => noValue(did, 'a bigint')],
+  ['an object that holds itself', holdingItself(), (did) => cannotHold(did, 'is nested more than 100 levels deep')],
+  ['an object whose reading throws', throwing('part'), (did) => cannotHold(did, 'cannot be read')],
+  ['an object of a class', new Date(0), (did) => noValue(did, 'a object')],
+  ['a number JSON does not have', Number.NaN, (did) => noValue(did, 'a JavaScript number')],
+];
+
+const IMPORT = '\nimport {\n  to = echo.a\n  id = "a"\n}' + ECHO;
+
+describe.each(UNHELD)('%s a provider gives', (_, extra, problem) => {
+  let dir: string;
+
+  const engine = (method: string, given: unknown) => orchestratorIn(dir, new ShapelessProvider(method, given));
+
+  const failures = async (method: string, given: unknown, config: string): Promise<string[]> => {
+    const failed: string[] = [];
+    for await (const event of start(engine(method, given), config)) if (event.type === 'failed') failed.push(event.error.message);
+    return failed;
+  };
+
+  const kept = async () => {
+    const { resources } = await new LocalBackend(dir).read();
+    return resources['echo.a'];
+  };
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-unheld-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it('stops the run at a create, and the object is in state without it, tainted', async () => {
+    expect(await failures('create', { label: 'a', extra }, ECHO)).toEqual([problem('echo returned')]);
+
+    const { attributes, tainted } = await kept();
+    expect({ attributes, tainted }).toEqual({ attributes: { label: 'a' }, tainted: true });
+  });
+
+  it('is left out of the object a create that failed said it made', async () => {
+    expect(await failures('made', { label: 'a', extra }, ECHO)).toEqual(['no luck']);
+
+    const { attributes, tainted } = await kept();
+    expect({ attributes, tainted }).toEqual({ attributes: { label: 'a' }, tainted: true });
+  });
+
+  it('stops the run at an update, and the state holds what else was updated', async () => {
+    expect(await failures('', null, ECHO)).toEqual([]);
+
+    expect(await failures('update', { label: 'b', extra }, ECHO.replace('label = "a"', 'label = "b"'))).toEqual([problem('echo returned')]);
+    const { attributes } = await kept();
+    expect(attributes).toEqual({ label: 'b' });
+  });
+
+  it('leaves the value before an update in state, so the object can still be found', async () => {
+    expect(await failures('update', { label: extra }, ECHO)).toEqual([]);
+
+    const [failure] = await failures('update', { label: extra }, ECHO.replace('label = "a"', 'label = "b"'));
+
+    expect(failure).toMatch(/^echo returned what /);
+    const { attributes } = await kept();
+    expect(attributes).toEqual({ label: 'a' });
+  });
+
+  it.each([
+    ['a plan', 'after', ECHO, 'echo planned'],
+    ['a data source read', 'readDataSource', '\ndata "vague" "v" {}', 'vague read'],
+  ])('is refused in %s, where it is asked for', async (_, method, config, did) => {
+    await expect(engine(method, { label: 'a', extra }).plan(config)).rejects.toMatchObject({ message: problem(did), position: { file: 'main.clay', line: 2, column: 1 } });
+  });
+
+  it('is refused at the refresh, at the resource', async () => {
+    expect(await failures('', null, ECHO)).toEqual([]);
+
+    await expect(engine('read', { label: 'a', extra }).plan(ECHO)).rejects.toThrow(`echo.a: ${problem('echo read')}`);
+  });
+});
+
+describe('an answer that cannot be read', () => {
+  let dir: string;
+
+  const { proxy: gone, revoke } = Proxy.revocable({}, {});
+  revoke();
+
+  const engine = (method: string, given: unknown) => orchestratorIn(dir, new ShapelessProvider(method, given));
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-unread-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it.each([
+    ['a plan', 'plan', throwing('after', { replace: [] }), ECHO, 'echo planned an object that cannot be read, which is a bug in the provider'],
+    ['what a plan gives after', 'after', gone, ECHO, 'echo planned an object that cannot be read, which is a bug in the provider'],
+    ['the paths a plan replaces', 'replace', [gone], ECHO, 'echo planned a replace that is no list of paths, which is a bug in the provider'],
+    ['an identity', 'identify', throwing('key', { name: 'the echo a' }), ECHO, 'echo gave an identity with no key or name, which is a bug in the provider'],
+    ['an import', 'importResource', throwing('extra', { label: 'a' }), IMPORT, cannotHold('echo imported', 'cannot be read')],
+  ])('is refused as %s, where it is asked for', async (_, method, given, config, message) => {
+    await expect(engine(method, given).plan(config)).rejects.toMatchObject({
+      message,
+      position: { file: 'main.clay', line: 2, column: 1 },
+    });
+  });
+
+  it('stops the run at a create that reports it made one, and says why the create failed', async () => {
+    const failed: Error[] = [];
+    for await (const event of start(engine('made', gone), ECHO)) if (event.type === 'failed') failed.push(event.error);
+
+    expect(failed).toMatchObject([{ message: 'echo reported it made an object that cannot be read, which is a bug in the provider', cause: { cause: { message: 'no luck' } } }]);
+  });
+
+  it('is not met by the read of an import, which is given a copy', async () => {
+    let reads = 0;
+    const once = Object.defineProperty({}, 'label', {
+      enumerable: true,
+      get: () => {
+        reads += 1;
+        if (reads > 1) throw new TypeError('x is undefined');
+        return 'a';
+      },
+    });
+
+    const plan = await engine('importResource', once).plan(IMPORT);
+
+    expect(plan.actions.map(({ type }) => type)).toEqual(['NO_OP']);
   });
 });

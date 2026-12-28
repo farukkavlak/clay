@@ -19,23 +19,19 @@ import { ExpectedError, Marks, marksOnly, OutsideError, readable, touchesSensiti
 import { Mismatch, offFinal } from '@clay/planner';
 import { isDeepStrictEqual } from 'node:util';
 
+import { Answer, answerOf, refuseUnheld } from './answer';
 import { shown } from '../shown';
 import { spelled } from '../spelled';
 import { TypeMismatch, typedValues } from '../values/typed';
 import { plainOf, Value } from '../values/Value';
 
-/** What a provider gives is read only once it is shown to be an object. */
-export function checkObject(type: string, did: string, value: unknown): asserts value is Record<string, unknown> {
-  if (!isRecord(value)) throw new ExpectedError(`${type} ${did} no object, which is a bug in the provider`);
-}
-
 /** Nothing where the values do not say yet, or a key and a name. */
 export function checkIdentity(type: string, identity: unknown): Identity | undefined {
   if (identity === undefined) return undefined;
-  if (!isRecord(identity) || typeof identity.key !== 'string' || typeof identity.name !== 'string')
-    throw new ExpectedError(`${type} gave an identity with no key or name, which is a bug in the provider`);
+  const { key, name } = answerOf(type, 'identified', identity).values;
+  if (typeof key !== 'string' || typeof name !== 'string') throw new ExpectedError(`${type} gave an identity with no key or name, which is a bug in the provider`);
 
-  return { key: identity.key, name: identity.name };
+  return { key, name };
 }
 
 /** Says that a sensitive value differs and nothing of either value, as the difference itself could give it away. */
@@ -230,23 +226,11 @@ export function checkDataSourceSchema(type: string, schema: unknown): Schema {
   return schema;
 }
 
-/** Names what is nested too deep for Clay to hold, since every walk over a value recurses. */
-export function tooDeep(values: Record<string, unknown>): string[] {
-  return Object.keys(values).filter((name) => nestingOf(values[name]) > MAX_NESTING);
-}
-
-/** Refused before anything walks it, which could overflow the stack. */
-export function checkNesting(type: string, did: string, values: unknown): asserts values is Record<string, unknown> {
-  checkObject(type, did, values);
-  const lines = tooDeep(values).map((name) => `  ${spelled([name])} is nested more than ${MAX_NESTING} levels deep`);
-  if (lines.length > 0) throw new ExpectedError([`${type} ${did} what Clay cannot hold, which is a bug in the provider:`, ...lines].join('\n'));
-}
-
-/** A value of the wrong type or nested too deep is a provider bug; `did` names the step in the message. */
-export function heldBy(type: string, did: string, schema: Schema, values: unknown): Record<string, Value> {
-  checkNesting(type, did, values);
+/** A value of the wrong type, or one that could not be copied, is a provider bug; `did` names the step in the message. */
+export function heldBy(type: string, did: string, schema: Schema, answer: Answer): Record<string, Value> {
+  refuseUnheld(type, did, answer);
   try {
-    return typedValues(schema, values);
+    return typedValues(schema, answer.values);
   } catch (error) {
     if (error instanceof TypeMismatch) throw new ExpectedError(`${type} ${did} what its schema does not hold, which is a bug in the provider: ${error.message}`, { cause: error });
     throw error;

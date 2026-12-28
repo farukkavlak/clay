@@ -1530,10 +1530,14 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [ ] `ReferenceResolver` builds its own resolvers instead of taking them in its
       constructor, and `DesiredStateBuilder` takes thirteen collaborators, most of them maps
       every component writes to
-- [ ] An object is lost where a provider's `create` returns a value state cannot hold: a
+- [x] An object is lost where a provider's `create` returns a value state cannot hold: a
       BigInt fails the write of the state, and an object that holds itself never ends
-- [ ] A value whose reading throws, as from a getter, in what a provider or a store returns
-      is reported as a bug in Clay
+- [ ] A value whose reading throws, as from a getter, in a schema or in what a store returns
+      is reported as a bug in Clay, and a schema's type or default that holds itself never ends
+- [ ] A small value a provider gives can stand for one too large to walk, as a map that holds
+      one map under two keys, 40 times over, and Clay never ends on it. It needs a limit of size
+- [ ] An object is lost where a provider's `create` returns, or says it made, an instance of a
+      class: the answer is refused as no object, though its fields could be kept
 - [ ] A string longer than Node can hold is reported as a bug in Clay, and not as a mistake
       where it is written
 - [ ] An error met while a lock is released is only named in the message about the lock, so

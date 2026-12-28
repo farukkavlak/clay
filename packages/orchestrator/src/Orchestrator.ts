@@ -12,6 +12,7 @@ import { Walk } from './plan/PlanReader';
 import { applyMoves, checkMovedAway, copyForMoves, Moves, movesIn } from './plan/moves';
 import { checkImports, Imports, importsIn } from './plan/imports';
 import { Refresh } from './plan/refresh';
+import { answerOf } from './providers/answer';
 import { checkRead, heldBy, hidingReason } from './providers/providerResult';
 import { checkPreventDestroy } from './checks/preventDestroy';
 import { checkSameObjects } from './checks/sameObject';
@@ -213,7 +214,7 @@ export class Orchestrator {
       if (read === null) return null;
 
       const schema = await this.providers.schema(resource.resourceType);
-      const held = plainOf(heldBy(resource.resourceType, 'read', schema, read));
+      const held = plainOf(heldBy(resource.resourceType, 'read', schema, answerOf(resource.resourceType, 'read', read)));
       checkRead(resource.resourceType, schema, held);
       return held;
     } catch (error) {
