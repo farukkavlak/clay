@@ -153,6 +153,16 @@ describe('a value too large to walk or to keep', () => {
     await expect(fs.access(path.join(dir, 'clay.state.json'))).rejects.toThrow('ENOENT');
   });
 
+  it('is counted, cut and padded in little memory', async () => {
+    await fs.writeFile(path.join(dir, 'long.txt'), '\u3042'.repeat(5_000_000), 'utf8');
+    await written('locals {\n  t = file("long.txt")\n}\noutput "o" {\n  value = "${length(local.t)} ${format("%.3s", local.t)} ${format("%5s", local.t) == local.t}"\n}\n');
+
+    const { code, stdout, stderr } = await runIn(dir, ['plan'], { ...process.env, NODE_OPTIONS: '--max-old-space-size=150' });
+
+    expect({ code, stderr }).toEqual({ code: 0, stderr: '' });
+    expect(stdout).toContain('+ o = "5000000 \u3042\u3042\u3042 true"');
+  });
+
   it('is kept in little memory where each of its characters is escaped', async () => {
     await fs.writeFile(path.join(dir, 'long.txt'), '\u200B'.repeat(20_000_000), 'utf8');
     await written('output "o" {\n  sensitive = true\n  value     = file("long.txt")\n}\n');

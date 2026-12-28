@@ -4,7 +4,7 @@ import { AttributePath, containsUnknown, ExactNumber, isUnknown, Type, types, UN
 import { didYouMean, EVERY_ITEM, EXACT, holdsFirst, isMarker, sensitiveUnder, SOMEWHERE } from '@clay/core';
 import { CallNode, ConfigError } from '@clay/parser';
 
-import { charactersOf } from './characters';
+import { countCharacters } from './characters';
 import { ConfigFiles } from '../config/ConfigFiles';
 import { fileOf } from './fileFunction';
 import { sensitiveAs } from '../values/conformValues';
@@ -55,7 +55,7 @@ function one(call: OfOne): ClayFunction {
 const keyCounts = new WeakMap<object, number>();
 
 function sizeOf(data: unknown): number {
-  if (typeof data === 'string') return charactersOf(data).length;
+  if (typeof data === 'string') return countCharacters(data);
   if (Array.isArray(data)) return data.length;
 
   const record = data as Record<string, unknown>;

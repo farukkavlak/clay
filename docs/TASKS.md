@@ -1564,8 +1564,12 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       a character that shows nothing, nor into any string where the character is past U+FFFF
 - [x] `jsonText` runs out of memory on a text of tens of millions of characters it escapes itself,
       as DEL or a zero-width space, and Node ends with the state not written
-- [ ] `length` of a text, and `format` with a width or a precision, make a string of each character:
+- [x] `length` of a text, and `format` with a width or a precision, make a string of each character:
       a file of 20 MB takes 7 seconds, and Node runs out of memory on one of 40 MB
+- [ ] An error on a line of tens of MB runs Node out of memory, as the line is split into its
+      characters to place the mark under it
+- [ ] A string of 8 MB written in a configuration is reported as a bug in Clay: the lexer reads it
+      with one regular expression, which runs out of stack
 - [ ] Reading each item of a list works out the paths of all its sensitive parts again, so a list
       of 30,000 sensitive items takes seconds, and one near the size limit minutes
 - [ ] An error met while a lock is released is only named in the message about the lock, so

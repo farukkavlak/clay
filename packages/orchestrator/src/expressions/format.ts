@@ -1,7 +1,7 @@
 import { containsUnknown, ExactNumber, isRecord, isUnknown, NumberError, Type, UNKNOWN } from '@clay/provider';
 import { ExpectedError, jsonText, SENSITIVE } from '@clay/core';
 
-import { charactersOf } from './characters';
+import { countCharacters, firstCharacters } from './characters';
 import { shown } from '../shown';
 import { article, inferred, nullSource, Value } from '../values/Value';
 import { isSensitive } from '../values/sensitive';
@@ -55,16 +55,16 @@ interface Rule {
   readonly write: (writing: Writing) => string;
 }
 
-function padded({ width, flags }: Verb, text: string, fill = flags.includes('0') ? '0' : ' '): string {
-  const missing = (width ?? 0) - charactersOf(text).length;
-  if (missing <= 0) return text;
+function padded({ width = 0, flags }: Verb, text: string, fill = flags.includes('0') ? '0' : ' '): string {
+  const missing = width - countCharacters(text, width);
+  if (missing === 0) return text;
 
   return flags.includes('-') ? text + ' '.repeat(missing) : fill.repeat(missing) + text;
 }
 
 /** A precision keeps at most that many characters of a string. */
 function cut({ precision }: Verb, text: string): string {
-  return precision === undefined ? text : charactersOf(text).slice(0, precision).join('');
+  return precision === undefined ? text : firstCharacters(text, precision);
 }
 
 function refused(writing: Writing, takes: string, problem?: string): never {
