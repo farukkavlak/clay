@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clayOutput, failureIn, refusalIn } from '../helpers';
+import { clayOutput, failureIn, refusalIn, runIn } from '../helpers';
 
 const MEGABYTE = 1024 * 1024;
 
@@ -152,6 +152,16 @@ describe('a value too large to walk or to keep', () => {
     expect(refused.stderr).toContain('local_file is given values larger than 64 MB together\n\n  on main.clay line 1, in resource "local_file" "f":');
     await expect(fs.access(path.join(dir, 'clay.state.json'))).rejects.toThrow('ENOENT');
   });
+
+  it('is kept in little memory where each of its characters is escaped', async () => {
+    await fs.writeFile(path.join(dir, 'long.txt'), '\u200B'.repeat(20_000_000), 'utf8');
+    await written('output "o" {\n  sensitive = true\n  value     = file("long.txt")\n}\n');
+
+    const { code, stderr } = await runIn(dir, ['apply', '--yes'], { ...process.env, NODE_OPTIONS: '--max-old-space-size=550' });
+
+    expect(stderr).toBe('');
+    expect(code).toBe(0);
+  }, 60_000);
 
   it('is kept where it is large and within the limit', async () => {
     await fs.writeFile(path.join(dir, 'long.txt'), 'x'.repeat(40 * MEGABYTE), 'utf8');

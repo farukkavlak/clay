@@ -14,7 +14,26 @@ function escaped(unseen: string): string {
   return text;
 }
 
+/** How much of a text is escaped at once: each character escaped takes memory until its piece is done. */
+const PIECE = 65_536;
+
+const FIRST_HALF = /[\uD800-\uDBFF]/;
+
+/** The text in pieces that cut no character in two. */
+function* piecesOf(text: string): Generator<string> {
+  let start = 0;
+  while (start < text.length) {
+    const last = text[start + PIECE - 1] ?? '';
+    const end = start + PIECE + (FIRST_HALF.test(last) ? 1 : 0);
+    yield text.slice(start, end);
+    start = end;
+  }
+}
+
 /** A JSON value as JSON text with every unseen character escaped, so it reads back as the same value and looks like no other. */
 export function jsonText(value: unknown, indent?: number): string {
-  return JSON.stringify(value, undefined, indent).replaceAll(UNSEEN, escaped);
+  let text = '';
+  for (const piece of piecesOf(JSON.stringify(value, undefined, indent))) text += piece.replaceAll(UNSEEN, escaped);
+
+  return text;
 }

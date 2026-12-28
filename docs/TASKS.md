@@ -1562,8 +1562,10 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       as another one, so every plan replaces the resource that holds it
 - [x] An address Clay prints cannot be pasted into a `moved` or an `import` block where its key holds
       a character that shows nothing, nor into any string where the character is past U+FFFF
-- [ ] `jsonText` runs out of memory on a text of tens of millions of characters it escapes itself,
+- [x] `jsonText` runs out of memory on a text of tens of millions of characters it escapes itself,
       as DEL or a zero-width space, and Node ends with the state not written
+- [ ] `length` of a text, and `format` with a width or a precision, make a string of each character:
+      a file of 20 MB takes 7 seconds, and Node runs out of memory on one of 40 MB
 - [ ] Reading each item of a list works out the paths of all its sensitive parts again, so a list
       of 30,000 sensitive items takes seconds, and one near the size limit minutes
 - [ ] An error met while a lock is released is only named in the message about the lock, so

@@ -39,6 +39,15 @@ describe('jsonText', () => {
     expect(JSON.parse(jsonText(every)) === every).toBe(true);
   });
 
+  it('escapes a character wherever it stands in a long text', () => {
+    const tag = '\u{E0067}';
+
+    for (let before = 65_530; before < 65_540; before++) {
+      const text = `${'x'.repeat(before)}${tag}${'y'.repeat(70_000)}${tag}`;
+      expect(jsonText(text) === `"${text.replaceAll(tag, String.raw`\udb40\udc67`)}"`, `${before} before it`).toBe(true);
+    }
+  });
+
   it('leaves the characters that are not controls as they are', () => {
     expect(jsonText('a\u00A0ü\u202Fb ş \u{1F44D}')).toBe('"a\u00A0ü\u202Fb ş \u{1F44D}"');
   });
