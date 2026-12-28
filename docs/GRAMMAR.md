@@ -219,7 +219,9 @@ key         = IDENTIFIER [ "." IDENTIFIER ] | string
 ```
 
 A string reads `\n`, `\r`, `\t`, `\"` and `\\`, a character by number as `\uNNNN` or
-`\UNNNNNNNN`, and `$${` as the text `${`. Any other escape is refused where it is written.
+`\UNNNNNNNN`, and `$${` as the text `${`. A character past U+FFFF may be written as the two
+halves JSON gives it, `\udb40\udc67` for `\U000E0067`; one half alone is refused. Any other
+escape is refused where it is written.
 An escape is read in a string's text, not inside a `${...}`; a quoted map key reads them
 too, and a block label never holds one.
 

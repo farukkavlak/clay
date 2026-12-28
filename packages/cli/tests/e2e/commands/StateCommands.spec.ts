@@ -11,6 +11,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { clayOutput, failureIn, orchestratorIn, refusalIn } from '../helpers';
 import { start } from '../start';
 
+const keyed = (name: string, key: string) => `resource "null_resource" "${name}" {\n  for_each = { "${key}" = "x" }\n}\n`;
+
 describe('state and output against a real state file', () => {
   let dir: string;
 
@@ -102,6 +104,35 @@ describe('state and output against a real state file', () => {
     await clayOutput(dir, 'plan', '--detailed-exitcode');
     const { resources } = await stored();
     expect(Object.values(resources)).toMatchObject([{ key: scotland, attributes: { triggers: { v: scotland } } }]);
+  });
+
+  describe.each([
+    ['a zero-width space', '\u200B'],
+    ['a character past U+FFFF', '\u{E0067}'],
+  ])('an address whose key is %s, as state list prints it', (_, key) => {
+    it('is taken by a moved block', async () => {
+      await run(keyed('r', key));
+      const listed = await clayOutput(dir, 'state', 'list');
+      const to = listed.replace('.r[', '.s[');
+
+      await fs.writeFile(path.join(dir, 'main.clay'), `${keyed('s', key)}moved {\n  from = ${listed}  to   = ${to}}\n`, 'utf8');
+
+      expect(await clayOutput(dir, 'apply', '--yes')).toContain('0 added, 0 changed, 0 destroyed');
+      expect(await clayOutput(dir, 'state', 'list')).toBe(to);
+    });
+
+    it('is taken by an import block', async () => {
+      const file = path.join(dir, 'a.txt');
+      const config = `resource "local_file" "r" {\n  for_each = { "${key}" = "x" }\n  path     = "${file}"\n  content  = each.value\n}\n`;
+      await run(config);
+      const listed = await clayOutput(dir, 'state', 'list');
+      await clayOutput(dir, 'state', 'rm', listed.trim());
+
+      await fs.writeFile(path.join(dir, 'main.clay'), `${config}import {\n  to = ${listed}  id = "${file}"\n}\n`, 'utf8');
+
+      expect(await clayOutput(dir, 'apply', '--yes')).toContain('0 added, 0 changed, 0 destroyed');
+      expect(await clayOutput(dir, 'state', 'list')).toBe(listed);
+    });
   });
 
   it('exits 1 and unlocks when rm names a resource the state does not hold', async () => {

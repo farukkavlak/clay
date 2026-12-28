@@ -1,4 +1,4 @@
-import { ExpectedError, spelledAsName } from '@clay/core';
+import { ExpectedError, jsonText, spelledAsName } from '@clay/core';
 
 import type { AttributeValue, BoundNode, CallNode, ReferenceNode, Step } from './ast';
 import { ConfigError } from './ConfigError';
@@ -87,10 +87,10 @@ export type ParsedReference =
   | ClayReference
   | SelfReference;
 
-/** A key is spelled in brackets as it was written, since under for_each only that form names an instance. */
+/** A key is spelled in brackets as an address spells it, since under for_each only that form names an instance. */
 function spellStep(part: Step, first: boolean): string {
   if ('index' in part) return `[${part.spelled}]`;
-  if ('key' in part) return `[${JSON.stringify(part.key)}]`;
+  if ('key' in part) return `[${jsonText(part.key)}]`;
 
   return first ? part.name : `.${part.name}`;
 }

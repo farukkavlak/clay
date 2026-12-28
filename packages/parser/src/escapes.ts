@@ -18,6 +18,10 @@ const HEX_DIGITS = new Map([
 
 const KNOWN = '\\n, \\r, \\t, \\", \\\\, \\uNNNN, \\UNNNNNNNN and $${';
 
+/** A character past U+FFFF as JSON escapes it, which is how Clay prints one in an address. */
+const HALVES = /^\\u[Dd][89ABab][\dA-Fa-f]{2}\\u[Dd][C-Fc-f][\dA-Fa-f]{2}$/;
+const HALVES_LENGTH = 12;
+
 /** Undefined for a lone surrogate. */
 function character(hex: string, digits: number): string | undefined {
   if (hex.length !== digits || !/^[\dA-Fa-f]+$/.test(hex)) return undefined;
@@ -43,6 +47,9 @@ function escapeAt(raw: string, cursor: number, position: Position): Step {
 
   const digits = HEX_DIGITS.get(letter);
   if (digits === undefined) throw new ConfigError(`${unknown(letter)}; a string knows ${KNOWN}`, position);
+
+  const halves = raw.slice(cursor, cursor + HALVES_LENGTH);
+  if (HALVES.test(halves)) return { text: JSON.parse(`"${halves}"`) as string, raw: halves };
 
   const written = raw.slice(cursor, cursor + 2 + digits);
   const text = character(written.slice(2), digits);

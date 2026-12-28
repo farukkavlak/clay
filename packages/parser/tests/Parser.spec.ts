@@ -500,13 +500,23 @@ describe('Clay Parser', () => {
       expect(error.position).toEqual(at(1, 23));
     });
 
+    it.each([String.raw`\udb40\udc67`, String.raw`\uDB40\uDC67`, String.raw`\U000E0067`])('reads %s as the one character it names', (written) => {
+      expect(valueOf(`"a${written}b"`)).toEqual({ type: 'String', value: 'a\u{E0067}b', position: at(1, 24) });
+    });
+
     it.each([
       ['an escape the language does not know', String.raw`"a\qb"`, String.raw`Unknown escape "\q"`, at(1, 26)],
       ['a backslash before a character that does not print', '"a\\\rb"', 'Unknown escape: a backslash before U+000D;', at(1, 26)],
       ['a backslash before a character JavaScript writes in two', String.raw`"a\😀"`, String.raw`Unknown escape "\😀"`, at(1, 26)],
       ['a character with too few hex digits', String.raw`"\u12"`, String.raw`"\u12" is not a character`, at(1, 25)],
       ['a character with a digit that is not hex', String.raw`"\u00zz"`, String.raw`"\u00zz" is not a character`, at(1, 25)],
-      ['half of a character JavaScript writes in two', String.raw`"\uD800"`, String.raw`"\uD800" is not a character`, at(1, 25)],
+      ['the first half of a character JSON writes in two', String.raw`"\uD800"`, String.raw`"\uD800" is not a character`, at(1, 25)],
+      ['the second half before the first', String.raw`"\uDC67\uDB40"`, String.raw`"\uDC67" is not a character`, at(1, 25)],
+      ['two first halves', String.raw`"\uDB40\uDB40"`, String.raw`"\uDB40" is not a character`, at(1, 25)],
+      ['two second halves', String.raw`"\uDC67\uDC67"`, String.raw`"\uDC67" is not a character`, at(1, 25)],
+      ['a first half before a whole character', String.raw`"\uDB40\u0041"`, String.raw`"\uDB40" is not a character`, at(1, 25)],
+      ['a first half before a second one not escaped with a u', String.raw`"\uDB40xuDC67"`, String.raw`"\uDB40" is not a character`, at(1, 25)],
+      ['an escape after a character written in two', String.raw`"\uDB40\uDC67\q"`, String.raw`Unknown escape "\q"`, at(1, 37)],
       ['a character past the last one Unicode has', String.raw`"\U00110000"`, String.raw`"\U00110000" is not a character`, at(1, 25)],
       ['an escape after an interpolation', '"${var.x}\\q"', String.raw`Unknown escape "\q"`, at(1, 33)],
       ['an escape in a quoted map key', String.raw`{ "a\q" = 1 }`, String.raw`Unknown escape "\q"`, at(1, 28)],

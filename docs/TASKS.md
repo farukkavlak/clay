@@ -1560,9 +1560,8 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       the last object removed
 - [x] A character past U+FFFF that shows nothing, as in the flag of Scotland, is written to the state
       as another one, so every plan replaces the resource that holds it
-- [ ] An address whose key holds a character past U+FFFF that shows nothing is printed with the
-      two `\u` halves JSON writes it in, which a string in a configuration refuses, so it cannot be
-      pasted into a `moved` or an `import` block
+- [x] An address Clay prints cannot be pasted into a `moved` or an `import` block where its key holds
+      a character that shows nothing, nor into any string where the character is past U+FFFF
 - [ ] `jsonText` runs out of memory on a text of tens of millions of characters it escapes itself,
       as DEL or a zero-width space, and Node ends with the state not written
 - [ ] Reading each item of a list works out the paths of all its sensitive parts again, so a list
