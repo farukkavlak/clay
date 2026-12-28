@@ -1532,8 +1532,10 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       every component writes to
 - [x] An object is lost where a provider's `create` returns a value state cannot hold: a
       BigInt fails the write of the state, and an object that holds itself never ends
-- [ ] A value whose reading throws, as from a getter, in a schema or in what a store returns
-      is reported as a bug in Clay, and a schema's type or default that holds itself never ends
+- [x] A schema's type or default that holds itself never ends, and a schema whose reading
+      throws, as from a getter, is reported as a bug in Clay
+- [ ] A value whose reading throws, as from a getter, in what a store package declares or a
+      store returns is reported as a bug in Clay
 - [ ] A small value a provider gives can stand for one too large to walk, as a map that holds
       one map under two keys, 40 times over, and Clay never ends on it. It needs a limit of size
 - [ ] An object is lost where a provider's `create` returns, or says it made, an instance of a

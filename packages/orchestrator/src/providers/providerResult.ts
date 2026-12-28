@@ -7,7 +7,6 @@ import {
   isType,
   isUnknown,
   MAX_NESTING,
-  nestingOf,
   Refusal,
   Schema,
   SCHEMA_FLAGS,
@@ -20,6 +19,7 @@ import { Mismatch, offFinal } from '@clay/planner';
 import { isDeepStrictEqual } from 'node:util';
 
 import { Answer, answerOf, refuseUnheld } from './answer';
+import { schemaCopy } from './schemaCopy';
 import { shown } from '../shown';
 import { spelled } from '../spelled';
 import { TypeMismatch, typedValues } from '../values/typed';
@@ -101,18 +101,22 @@ export function checkDataSourceGiven(type: string, schema: Schema, given: Record
   throw new ExpectedError([`${type} read what its configuration did not give, which is a bug in the provider:`, ...lines].join('\n'));
 }
 
-/** Otherwise a bad definition would only fail when a saved plan holding it is read back. */
-function checkDefinitions(named: string, schema: unknown, owner = 'provider'): asserts schema is Schema {
-  if (!isRecord(schema)) throw new ExpectedError(`${named} gives no schema, which is a bug in the ${owner}`);
-
+function checkDefinitions(named: string, owner: string, schema: Record<string, Record<string, unknown>>): asserts schema is Record<string, Record<string, unknown>> & Schema {
   for (const [name, definition] of Object.entries(schema)) {
-    if (!isRecord(definition)) throw new ExpectedError(`${named} gives ${name} no definition, which is a bug in the ${owner}`);
     if (!isType(definition.type)) throw new ExpectedError(`${named} gives ${name} a type Clay cannot read, which is a bug in the ${owner}`);
     if (typeNestingOf(definition.type) > MAX_NESTING)
-      throw new ExpectedError(`${named} gives ${name} a type nested more than ${MAX_NESTING} levels deep, which is a bug in the ${owner}`);
+      throw new ExpectedError(`${named} gives ${name} a type that is nested more than ${MAX_NESTING} levels deep, which is a bug in the ${owner}`);
     const flag = SCHEMA_FLAGS.find((each) => definition[each] !== undefined && typeof definition[each] !== 'boolean');
     if (flag !== undefined) throw new ExpectedError(`${named} gives ${name} a ${flag} that is no boolean, which is a bug in the ${owner}`);
   }
+}
+
+/** A copy of what was given. Checked here, as a bad definition would otherwise only fail when a saved plan holding it is read back. */
+function definitionsIn(named: string, given: unknown, owner = 'provider'): Schema {
+  const schema = schemaCopy(named, owner, given);
+  checkDefinitions(named, owner, schema);
+
+  return schema;
 }
 
 function sensitiveWithProblem(schema: Schema, name: string, { computed, sensitiveWith }: SchemaDefinition): string | undefined {
@@ -168,7 +172,6 @@ function checkDefault(type: string, name: string, definition: SchemaDefinition):
 
   if (definition.default === undefined) return;
   if (definition.default === null) throw bug(' of null');
-  if (nestingOf(definition.default) > MAX_NESTING) throw bug(` nested more than ${MAX_NESTING} levels deep`);
   if (containsUnknown(definition.default)) throw bug(' that is not known');
   if (definition.required) throw bug(', but it is required');
   if (definition.computed) throw bug(', but it computes it');
@@ -179,8 +182,8 @@ function checkDefault(type: string, name: string, definition: SchemaDefinition):
 }
 
 /** An invalid schema is a provider bug, refused before anything is planned with it. */
-export function checkSchema(type: string, schema: unknown): Schema {
-  checkDefinitions(type, schema);
+export function checkSchema(type: string, given: unknown): Schema {
+  const schema = definitionsIn(type, given);
   checkSensitiveWith(type, schema);
   for (const [name, definition] of Object.entries(schema)) {
     if (definition.kept && !definition.computed)
@@ -193,8 +196,8 @@ export function checkSchema(type: string, schema: unknown): Schema {
 }
 
 /** What only takes what the configuration gives has nothing planned or computed, so a flag about that is a bug in it. */
-function checkGivenOnly(what: string, owner: string, schema: unknown): Schema {
-  checkDefinitions(what, schema, owner);
+function checkGivenOnly(what: string, owner: string, given: unknown): Schema {
+  const schema = definitionsIn(what, given, owner);
   for (const [name, definition] of Object.entries(schema)) {
     const flag = (['forceNew', 'computed', 'optional', 'kept', 'sensitiveWith', 'default'] as const).find((key) => definition[key] !== undefined);
     if (flag) throw new ExpectedError(`${what} gives ${name} ${flag}, but only a resource takes it, which is a bug in the ${owner}`);
@@ -213,8 +216,8 @@ export function checkConfigSchema(name: string, schema: unknown): Schema {
 }
 
 /** A data source is only read, so `forceNew` or `kept` in its schema is a provider bug. */
-export function checkDataSourceSchema(type: string, schema: unknown): Schema {
-  checkDefinitions(`data source ${type}`, schema);
+export function checkDataSourceSchema(type: string, given: unknown): Schema {
+  const schema = definitionsIn(`data source ${type}`, given);
   checkSensitiveWith(`data source ${type}`, schema);
   for (const [name, definition] of Object.entries(schema)) {
     const flag = definition.forceNew ? 'forceNew' : definition.kept ? 'kept' : undefined;

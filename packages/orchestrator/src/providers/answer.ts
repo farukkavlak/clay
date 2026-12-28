@@ -17,20 +17,20 @@ function partsOf(value: unknown): unknown[] | Record<string, unknown> | undefine
   return askOutsideNow(() => (Array.isArray(value) ? [...(value as unknown[])] : isRecord(value) ? { ...value } : undefined));
 }
 
-/** A value of any other kind is kept as it is, for its type to refuse. */
-function copyOf(value: unknown, levels = 0): unknown {
+/** At most `levels` deep. A value of any other kind is kept as it is, for its type to refuse. */
+function copyOf(value: unknown, levels: number): unknown {
   const parts = partsOf(value);
   if (parts === undefined) return value;
-  if (levels === MAX_NESTING) throw new TooDeep(`is nested more than ${MAX_NESTING} levels deep`);
-  if (Array.isArray(parts)) return parts.map((item) => copyOf(item, levels + 1));
+  if (levels === 0) throw new TooDeep(`is nested more than ${MAX_NESTING} levels deep`);
+  if (Array.isArray(parts)) return parts.map((item) => copyOf(item, levels - 1));
 
-  return Object.fromEntries(Object.entries(parts).map(([name, item]) => [name, copyOf(item, levels + 1)]));
+  return Object.fromEntries(Object.entries(parts).map(([name, item]) => [name, copyOf(item, levels - 1)]));
 }
 
 /** The copy, or why there is none. */
-function copied(read: () => unknown): { value: unknown } | { why: string } {
+export function copied(read: () => unknown, levels = MAX_NESTING): { value: unknown } | { why: string } {
   try {
-    return { value: copyOf(askOutsideNow(read)) };
+    return { value: copyOf(askOutsideNow(read), levels) };
   } catch (error) {
     if (error instanceof TooDeep) return { why: error.message };
     if (error instanceof OutsideError) return { why: 'cannot be read' };

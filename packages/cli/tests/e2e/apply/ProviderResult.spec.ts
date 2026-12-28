@@ -607,14 +607,14 @@ describe('a value a provider gives nested too deep', () => {
 
   it.each([101, 20_000])('is refused at the resource as a schema type %i levels deep', async (levels) => {
     await expect(newOrchestrator(new DeepSchemaEcho(levels)).plan('\nresource "echo" "a" { label = "a" }')).rejects.toMatchObject({
-      message: 'echo gives label a type nested more than 100 levels deep, which is a bug in the provider',
+      message: 'echo gives label a type that is nested more than 100 levels deep, which is a bug in the provider',
       position: { file: 'main.clay', line: 2, column: 1 },
     });
   });
 
   it.each([101, 20_000])('is refused at the resource as a schema default %i levels deep', async (levels) => {
     await expect(newOrchestrator(new DeepDefaultEcho(levels)).plan('\nresource "echo" "a" { label = "a" }')).rejects.toMatchObject({
-      message: 'echo gives extra a default nested more than 100 levels deep, which is a bug in the provider',
+      message: 'echo gives extra a default that is nested more than 100 levels deep, which is a bug in the provider',
       position: { file: 'main.clay', line: 2, column: 1 },
     });
   });
@@ -686,6 +686,10 @@ class ShapelessProvider extends EchoProvider {
   }
 }
 
+/** A list type of itself. */
+const TURTLES: Record<string, unknown> = { kind: 'list' };
+TURTLES.element = TURTLES;
+
 const ECHO = '\nresource "echo" "a" { label = "a" }';
 
 describe('what a provider gives that is no object', () => {
@@ -713,6 +717,13 @@ describe('what a provider gives that is no object', () => {
     ['a resource schema', 'getSchema', null, ECHO, 'echo gives no schema, which is a bug in the provider'],
     ['an attribute of a schema', 'definition', null, ECHO, 'echo gives note no definition, which is a bug in the provider'],
     ['a flag of a schema', 'definition', { type: types.string, computed: 'yes' }, ECHO, 'echo gives note a computed that is no boolean, which is a bug in the provider'],
+    [
+      'a type of a schema that holds itself',
+      'definition',
+      { type: TURTLES },
+      ECHO,
+      'echo gives note a type that is nested more than 100 levels deep, which is a bug in the provider',
+    ],
     ['a plan', 'plan', undefined, ECHO, 'echo planned no object, which is a bug in the provider'],
     ['what a plan gives after', 'after', null, ECHO, 'echo planned no object, which is a bug in the provider'],
     ['a plan with no list of paths to replace', 'replace', 'label', ECHO, 'echo planned a replace that is no list of paths, which is a bug in the provider'],

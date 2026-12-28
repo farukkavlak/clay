@@ -1,7 +1,8 @@
 import { MAX_NESTING, Schema, Type, types, UNKNOWN } from '@clay/provider';
+import { ExpectedError } from '@clay/core';
 import { describe, expect, it } from 'vitest';
 
-import { checkDataSourceRead, checkDataSourceSchema, checkProvisionerSchema, checkRead, checkSchema } from '../../src/providers/providerResult';
+import { checkConfigSchema, checkDataSourceRead, checkDataSourceSchema, checkProvisionerSchema, checkRead, checkSchema } from '../../src/providers/providerResult';
 
 const schema: Schema = { label: { type: types.string, required: true }, made: { type: types.string, computed: true } };
 const bug = 'echo read what the resource cannot hold, which is a bug in the provider:';
@@ -50,7 +51,7 @@ describe('a schema a data source gives', () => {
   });
 
   it('is taken as it is when it marks nothing a resource alone can be', () => {
-    expect(checkDataSourceSchema('echo', schema)).toBe(schema);
+    expect(checkDataSourceSchema('echo', schema)).toEqual(schema);
   });
 });
 
@@ -80,7 +81,7 @@ describe('a schema a provider gives', () => {
   it('takes a default its type holds', () => {
     const given: Schema = { lid: { type: types.bool, default: false } };
 
-    expect(checkSchema('echo', given)).toBe(given);
+    expect(checkSchema('echo', given)).toEqual(given);
   });
 
   it.each([
@@ -109,8 +110,8 @@ describe('a schema a provider gives', () => {
   it('takes a computed value sensitive with others it has', () => {
     const given: Schema = { in: { type: types.string }, out: { type: types.string, computed: true, sensitiveWith: ['in'] } };
 
-    expect(checkSchema('echo', given)).toBe(given);
-    expect(checkDataSourceSchema('echo', given)).toBe(given);
+    expect(checkSchema('echo', given)).toEqual(given);
+    expect(checkDataSourceSchema('echo', given)).toEqual(given);
   });
 
   it('is refused for a data source with a default, which is never planned', () => {
@@ -151,7 +152,7 @@ describe('a schema a provisioner gives', () => {
     ['no schema', 'x', 'provisioner echo gives no schema'],
     ['no definition', { command: 'x' }, 'provisioner echo gives command no definition'],
     ['a type Clay cannot read', { command: { type: { kind: 'text' } } }, 'provisioner echo gives command a type Clay cannot read'],
-    ['a type nested too deep', { command: { type: deep } }, `provisioner echo gives command a type nested more than ${MAX_NESTING} levels deep`],
+    ['a type nested too deep', { command: { type: deep } }, `provisioner echo gives command a type that is nested more than ${MAX_NESTING} levels deep`],
     ['a flag that is no boolean', { command: { type: types.string, required: 'yes' } }, 'provisioner echo gives command a required that is no boolean'],
   ])('is refused where it is %s, as a bug in the provisioner', (_, given, message) => {
     expect(() => checkProvisionerSchema('echo', given)).toThrow(`${message}, which is a bug in the provisioner`);
@@ -160,7 +161,7 @@ describe('a schema a provisioner gives', () => {
   it('is taken as it is when it marks only what the configuration gives', () => {
     const given: Schema = { command: { type: types.string, required: true, sensitive: true } };
 
-    expect(checkProvisionerSchema('echo', given)).toBe(given);
+    expect(checkProvisionerSchema('echo', given)).toEqual(given);
   });
 });
 
@@ -174,7 +175,7 @@ describe('a schema that puts attributes in a group of which exactly one is set',
   ])('is taken for %s', (_, check) => {
     const given: Schema = { text, bytes: text };
 
-    expect(check('echo', given)).toBe(given);
+    expect(check('echo', given)).toEqual(given);
   });
 
   it.each([
@@ -196,5 +197,66 @@ describe('a schema that puts attributes in a group of which exactly one is set',
     ],
   ])('is checked for %s as well', (_, check, message) => {
     expect(check).toThrow(message);
+  });
+});
+
+describe('a schema that cannot be copied', () => {
+  /** Holds the parts given, and one whose reading throws. */
+  const throwing = (name: string, parts: Record<string, unknown> = {}) =>
+    Object.defineProperty({ ...parts }, name, {
+      enumerable: true,
+      get: () => {
+        throw new TypeError('x is undefined');
+      },
+    });
+
+  const list: Record<string, unknown> = { kind: 'list' };
+  list.element = list;
+  const map: Record<string, unknown> = {};
+  map.self = map;
+  const { proxy: gone, revoke } = Proxy.revocable({}, {});
+  revoke();
+
+  const CHECKS: [string, (type: string, given: unknown) => Schema, string, string][] = [
+    ['a resource', checkSchema, 'echo', 'provider'],
+    ['a data source', checkDataSourceSchema, 'data source echo', 'provider'],
+    ['a provider block', checkConfigSchema, 'provider "echo"', 'provider'],
+    ['a provisioner', checkProvisionerSchema, 'provisioner echo', 'provisioner'],
+  ];
+
+  describe.each(CHECKS)('of %s', (_, check, named, owner) => {
+    it.each([
+      ['a type that holds itself', { lid: { type: list } }, 'lid a type that is nested more than 100 levels deep'],
+      ['a default that holds itself', { lid: { type: types.dynamic, default: map } }, 'lid a default that is nested more than 100 levels deep'],
+      ['a type whose reading throws', { lid: throwing('type') }, 'lid a type that cannot be read'],
+      ['a kind of a type whose reading throws', { lid: { type: throwing('kind') } }, 'lid a type that cannot be read'],
+      ['a flag whose reading throws', { lid: throwing('computed', { type: types.string }) }, 'lid a computed that cannot be read'],
+      ['a definition whose reading throws', throwing('lid'), 'lid a definition that cannot be read'],
+      ['a definition that is gone', { lid: gone }, 'lid a definition that cannot be read'],
+      ['a schema that is gone', gone, 'a schema that cannot be read'],
+    ])('is refused for %s', (__, given, problem) => {
+      expect(() => check('echo', given)).toThrow(new ExpectedError(`${named} gives ${problem}, which is a bug in the ${owner}`));
+    });
+
+    it('is taken where an object type is as deep as a type may be', () => {
+      const type = Array.from({ length: MAX_NESTING }).reduce<Type>((inner) => types.object({ in: inner }), types.string);
+
+      expect(check('echo', { lid: { type } })).toEqual({ lid: { type } });
+      expect(() => check('echo', { lid: { type: types.object({ in: type }) } })).toThrow(`${named} gives lid a type that is nested more than 100 levels deep`);
+    });
+  });
+
+  it('is refused with what its reading threw as the cause', () => {
+    expect(() => checkSchema('echo', throwing('lid'))).toThrow(expect.objectContaining({ cause: expect.objectContaining({ thrown: new TypeError('x is undefined') }) }));
+  });
+
+  it('is held as it was, whatever the provider changes in its own after', () => {
+    const attributes: Record<string, Type> = { in: types.string };
+    const given: Schema = { lid: { type: { kind: 'object', attributes } } };
+
+    const held = checkSchema('echo', given);
+    attributes.in = types.bool;
+
+    expect(held).toEqual({ lid: { type: types.object({ in: types.string }) } });
   });
 });
