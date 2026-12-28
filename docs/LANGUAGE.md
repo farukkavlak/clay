@@ -827,6 +827,9 @@ state has to be found before anything has a value.
 empty or end in `.clay`. With no block, or no `path`, the state is `clay.state.json` next to
 the configuration. The lock, the backup and the journal sit beside the file it names.
 
+A state holds at most about 256 MB. A plan that would make it larger is refused before anything
+is made, unless the state is that large already and does not grow.
+
 A state cannot sit where Clay keeps part of another one. `path` cannot end in `.lock`,
 `.bak`, `.journal`, `.tmp` or `.unsaved`, or be `clay.workspaces/<workspace>/<file>`, in any
 case. The same holds for the default state of a directory inside such a folder. The `key` of a

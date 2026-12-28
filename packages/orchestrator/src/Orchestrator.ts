@@ -16,6 +16,7 @@ import { answerOf } from './providers/answer';
 import { checkRead, heldBy, hidingReason } from './providers/providerResult';
 import { checkPreventDestroy } from './checks/preventDestroy';
 import { checkSameObjects } from './checks/sameObject';
+import { checkStateSize } from './checks/stateSize';
 import { ConfigFiles } from './config/ConfigFiles';
 import { inputsFor } from './config/givenValues';
 import { Part, RootValues } from './config/ModuleLoader';
@@ -130,6 +131,7 @@ export class Orchestrator {
       (address) => imports.idOf(address)
     );
     checkPreventDestroy(actions, desiredResources, currentState);
+    checkStateSize(desiredResources, outputs, [prevRun, prior]);
     await checkSameObjects(actions, desiredResources, currentState, run.providers, limit);
     checkApplyOrder(graph, actions, currentState, desiredResources, readAtApply);
     // The refresh only drops resources, so prior has no type prevRun lacks.

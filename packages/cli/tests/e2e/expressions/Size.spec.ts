@@ -1,8 +1,10 @@
+import { emptyState } from '@clay/core';
+import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { clayOutput, failureIn } from '../helpers';
+import { clayOutput, failureIn, refusalIn } from '../helpers';
 
 const MEGABYTE = 1024 * 1024;
 
@@ -70,6 +72,41 @@ describe('a value too large to walk or to keep', () => {
 
     expect(await clayOutput(dir, 'plan')).toContain('Plan: 2 to add');
   });
+
+  it('is refused where the state would hold too much of it, and nothing is made', async () => {
+    await fs.writeFile(path.join(dir, 'long.txt'), 'x'.repeat(40 * MEGABYTE), 'utf8');
+    await written(`resource "local_file" "f" {\n  count   = 7\n  path    = "out\${count.index}.txt"\n  content = file("long.txt")\n}\n`);
+
+    const refused = await failureIn(dir, 'apply', '--yes');
+
+    expect(refused.code).toBe(1);
+    expect(refused.stderr).toBe(
+      'Apply failed: The state would hold about 281 MB, and Clay keeps at most 256 MB. The largest: local_file.f[0] (41 MB), local_file.f[1] (41 MB), local_file.f[2] (41 MB)\n'
+    );
+    expect(await fs.readdir(dir)).not.toContain('out0.txt');
+  });
+
+  it('is refused where the outputs would hold too much of it', async () => {
+    await fs.writeFile(path.join(dir, 'long.txt'), 'x'.repeat(40 * MEGABYTE), 'utf8');
+    await written(Array.from({ length: 7 }, (_, at) => `output "o${at}" {\n  value = file("long.txt")\n}\n`).join(''));
+
+    expect(await refusalIn(dir, 'plan')).toContain('The state would hold about 281 MB, and Clay keeps at most 256 MB. The largest: output o0 (41 MB)');
+  });
+
+  it('is planned over a state that large already, as long as it does not grow', async () => {
+    const t = 'x'.repeat(40 * MEGABYTE);
+    const resources = Object.fromEntries(
+      Array.from({ length: 7 }, (_, key) => [`null_resource.r[${key}]`, { resourceType: 'null_resource', name: 'r', key, attributes: { id: `${key}`, triggers: { t } } }])
+    );
+    await new LocalBackend(dir).write({ ...emptyState(), lineage: 'one', resources });
+    await fs.writeFile(path.join(dir, 'long.txt'), t, 'utf8');
+    const config = 'resource "null_resource" "r" {\n  count    = 8\n  triggers = { t = file("long.txt") }\n}\n';
+
+    await written(config);
+    expect(await refusalIn(dir, 'plan')).toContain('The state would hold about 321 MB');
+    await written(config.replace('8', '7'));
+    await clayOutput(dir, 'plan', '--detailed-exitcode');
+  }, 60_000);
 
   it('is refused where it is read and no state could hold it', async () => {
     await fs.mkdir(path.join(dir, 'm'));

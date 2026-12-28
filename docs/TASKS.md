@@ -1547,6 +1547,8 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       class: the answer is refused as no object, though its fields could be kept
 - [ ] A string longer than Node can hold is reported as a bug in Clay, and not as a mistake
       where it is written
+- [x] A plan whose state would hold more than 256 MB, where one text holds 512 MB at most, is
+      refused before anything is made
 - [ ] A state longer than Node can hold as one string is not saved, so an object just created is
       lost from it. Many objects can add up to it, though each is within its limit
 - [ ] `jsonText` runs out of memory on a text of tens of millions of characters it escapes itself,
