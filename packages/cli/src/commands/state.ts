@@ -29,6 +29,16 @@ function forgetDeposed(state: State, key: string): void {
   if (Object.keys(state.deposed).length === 0) delete state.deposed;
 }
 
+/** All or nothing, so a mistyped address leaves no removal half done. */
+function heldAt(state: State, given: string[]): Address[] {
+  const addresses = new Map(given.map((text) => Address.parse(text)).map((address) => [address.toString(), address]));
+  const missing = [...addresses.keys()].filter((key) => !Object.hasOwn(state.resources, key) && !(state.deposed && Object.hasOwn(state.deposed, key)));
+  if (missing.length === 0) return [...addresses.values()];
+
+  const problem = `${missing.length === 1 ? 'Resource' : 'Resources'} not found in state: ${missing.join(', ')}`;
+  throw new ExpectedError(given.length === 1 ? problem : `${problem}. Nothing was removed.`);
+}
+
 /** What a command that changes the state works on, under its lock. */
 interface Held {
   readonly state: State;
@@ -199,22 +209,22 @@ export function createStateCommand(): Command {
   command
     .command('rm')
     .description('Remove instances from the state')
-    .argument('<address>', 'Resource address')
+    .argument('<address...>', 'Resource addresses')
     .addOption(lockTimeoutOption())
-    .action((address: string, options: { lockTimeout?: number }) =>
+    .action((addresses: string[], options: { lockTimeout?: number }) =>
       runHere('Error removing resource:', async (here) => {
         return underLock(here, { operation: 'state rm', lockTimeout: options.lockTimeout }, async ({ state, manager }) => {
-          const key = Address.parse(address).toString();
-
-          if (!Object.hasOwn(state.resources, key) && !(state.deposed && Object.hasOwn(state.deposed, key))) throw new ExpectedError(`Resource not found in state: ${address}`);
-
-          console.log(styleText('yellow', `Removing ${key}...`));
-          delete state.resources[key];
-          forgetDeposed(state, key);
-          forgetDependencies(state, [Address.parse(key)]);
+          const removed = heldAt(state, addresses);
+          for (const address of removed) {
+            const key = address.toString();
+            console.log(styleText('yellow', `Removing ${key}...`));
+            delete state.resources[key];
+            forgetDeposed(state, key);
+          }
+          forgetDependencies(state, removed);
 
           await manager.write(state);
-          console.log(styleText('green', 'Successfully removed resource.'));
+          console.log(styleText('green', `Successfully removed ${removed.length === 1 ? 'resource' : `${removed.length} resources`}.`));
           return 0;
         });
       })

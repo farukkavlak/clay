@@ -76,7 +76,6 @@ describe('the clay command', () => {
     ['state list x', 0, 1],
     ['state pull x', 0, 1],
     ['state show x y', 1, 2],
-    ['state rm x y', 1, 2],
     ['state mv x y z', 2, 3],
     ['workspace list x', 0, 1],
     ['workspace show x', 0, 1],

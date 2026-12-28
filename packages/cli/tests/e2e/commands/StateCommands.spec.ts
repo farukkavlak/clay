@@ -105,6 +105,34 @@ describe('state and output against a real state file', () => {
     await expect(fs.access(path.join(dir, 'clay.state.json.lock'))).rejects.toThrow();
   });
 
+  it('forgets every resource rm names in one write, a repeated one once, and what depended on them', async () => {
+    await run(
+      'resource "null_resource" "r" {\n  count = 2\n}\nresource "null_resource" "s" {}\nresource "null_resource" "after" {\n  triggers = { r = join(",", null_resource.r[*].id), s = null_resource.s.id }\n}\n'
+    );
+    const before = await stored();
+
+    const output = await clayOutput(dir, 'state', 'rm', 'null_resource.r[1]', 'null_resource.s', 'null_resource.r[0]', 'null_resource.r[1]');
+
+    expect(output).toBe('Removing null_resource.r[1]...\nRemoving null_resource.s...\nRemoving null_resource.r[0]...\nSuccessfully removed 3 resources.\n');
+    const after = await stored();
+    expect(Object.keys(after.resources)).toEqual(['null_resource.after']);
+    expect(before.resources['null_resource.after'].dependencies).toEqual(['null_resource.r', 'null_resource.s']);
+    expect(after.resources['null_resource.after'].dependencies ?? []).toEqual([]);
+    expect(after.serial).toBe(before.serial + 1);
+  });
+
+  it('removes nothing where the state does not hold every resource rm names, and names each it does not', async () => {
+    await applyConfig();
+    const before = await fs.readFile(path.join(dir, 'clay.state.json'), 'utf8');
+
+    const { code, stdout, stderr } = await failureIn(dir, 'state', 'rm', 'local_file.a', 'local_file.b', 'local_file.c');
+
+    expect(code).toBe(1);
+    expect(stdout).toBe('');
+    expect(stderr).toBe('Error removing resource: Resources not found in state: local_file.b, local_file.c. Nothing was removed.\n');
+    expect(await fs.readFile(path.join(dir, 'clay.state.json'), 'utf8')).toBe(before);
+  });
+
   it('exits 1 naming the run that holds the lock, and leaves its lock', async () => {
     await applyConfig();
     await new StateManager(new LocalBackend(dir)).lock('apply');
