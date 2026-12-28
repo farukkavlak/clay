@@ -686,6 +686,8 @@ class ShapelessProvider extends EchoProvider {
   }
 }
 
+const MAY_HAVE_MADE = '\nThe create may have made one that is not in the state. Look for it before the next apply, and import or remove it.';
+
 /** A list type of itself. */
 const TURTLES: Record<string, unknown> = { kind: 'list' };
 TURTLES.element = TURTLES;
@@ -758,7 +760,7 @@ describe('what a provider gives that is no object', () => {
     ['a string', 'str'],
     ['nothing', null],
   ])('stops the run at a create that reports it made %s, and keeps nothing', async (_, given) => {
-    expect(await failures('made', given, ECHO)).toEqual(['echo reported it made no object, which is a bug in the provider']);
+    expect(await failures('made', given, ECHO)).toEqual([`no luck\necho reported it made no object, which is a bug in the provider${MAY_HAVE_MADE}`]);
 
     const state = await new LocalBackend(dir).read();
     expect(state.resources).toEqual({});
@@ -782,6 +784,10 @@ describe('what a provider gives that is no object', () => {
 
     const state = await new LocalBackend(dir).read();
     expect(state.resources['echo.a']).toMatchObject({ attributes: { label: 'old' }, sensitive: [['label']] });
+
+    await failures('update', { label: 10n }, secret.replace('old', 'new'));
+    const again = await new LocalBackend(dir).read();
+    expect(again.resources['echo.a'].sensitive).toEqual([['label']]);
 
     await fs.rm(path.join(dir, 'clay.state.json'));
     await applied(secret);
@@ -932,7 +938,9 @@ describe('an answer that cannot be read', () => {
     const failed: Error[] = [];
     for await (const event of start(engine('made', gone), ECHO)) if (event.type === 'failed') failed.push(event.error);
 
-    expect(failed).toMatchObject([{ message: 'echo reported it made an object that cannot be read, which is a bug in the provider', cause: { cause: { message: 'no luck' } } }]);
+    expect(failed).toMatchObject([
+      { message: `no luck\necho reported it made an object that cannot be read, which is a bug in the provider${MAY_HAVE_MADE}`, cause: { cause: { message: 'no luck' } } },
+    ]);
   });
 
   it('is not met by the read of an import, which is given a copy', async () => {
@@ -949,5 +957,157 @@ describe('an answer that cannot be read', () => {
     const plan = await engine('importResource', once).plan(IMPORT);
 
     expect(plan.actions.map(({ type }) => type)).toEqual(['NO_OP']);
+  });
+});
+
+/** An answer of a class, with its id behind a getter. */
+class Server {
+  readonly #id = 'i-1';
+
+  constructor(readonly label: unknown) {}
+
+  get id(): string {
+    return this.#id;
+  }
+}
+
+/** Answers a create and an update with what `answer` makes of the label, and first reports `made` where one is given. */
+class ServerProvider extends LoudProvider {
+  override readonly name: string = 'server_provider';
+  override readonly resources = ['server'];
+
+  constructor(
+    private answer: (label: unknown) => unknown,
+    private made?: { object: unknown }
+  ) {
+    super();
+  }
+
+  override async getSchema(): Promise<Schema> {
+    return { label: { type: types.string, required: true }, id: { type: types.string, computed: true, kept: true } };
+  }
+
+  override async create(_type: string, { config, made }: CreateRequest): Promise<Record<string, unknown>> {
+    if (this.made) made(this.made.object as Record<string, unknown>);
+    return this.answer(config.label) as Record<string, unknown>;
+  }
+
+  override async update(_type: string, { config }: UpdateRequest): Promise<Record<string, unknown>> {
+    return this.answer(config.label) as Record<string, unknown>;
+  }
+}
+
+const refuse = () => {
+  throw new Error('no luck');
+};
+
+describe('an object of a class a provider answers with', () => {
+  const NOT_PLAIN = 'server returned an object that is not a plain one, which is a bug in the provider';
+  let dir: string;
+
+  const apply = async (provider: Provider, label = 'a') => {
+    const failed: string[] = [];
+    for await (const event of start(orchestratorIn(dir, provider), `resource "server" "s" { label = "${label}" }`)) if (event.type === 'failed') failed.push(event.error.message);
+    return failed;
+  };
+  const kept = async () => {
+    const { resources } = await new LocalBackend(dir).read();
+    return Object.values(resources).map(({ attributes, tainted }) => ({ attributes, tainted }));
+  };
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-instance-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it('stops the run at a create, and what the schema names of it is in state, tainted', async () => {
+    expect(await apply(new ServerProvider((label) => new Server(label)))).toEqual([NOT_PLAIN]);
+
+    expect(await kept()).toEqual([{ attributes: { label: 'a', id: 'i-1' }, tainted: true }]);
+  });
+
+  it('is kept where a create reports it made one and then fails, with why it failed', async () => {
+    expect(await apply(new ServerProvider(refuse, { object: new Server('a') }))).toEqual(['no luck']);
+
+    expect(await kept()).toEqual([{ attributes: { label: 'a', id: 'i-1' }, tainted: true }]);
+  });
+
+  it('is kept where what the create reported before is no object', async () => {
+    expect(await apply(new ServerProvider((label) => new Server(label), { object: null }))).toEqual([NOT_PLAIN]);
+
+    expect(await kept()).toEqual([{ attributes: { label: 'a', id: 'i-1' }, tainted: true }]);
+  });
+
+  it.each([
+    ['an instance', (label: unknown) => new Server(label), { id: 'i-2', label: 'b' }, { label: 'a', id: 'i-1' }],
+    ['an instance with no id', (label: unknown) => Object.create({ label }), { id: 'i-2', label: 'b' }, { label: 'a', id: 'i-2' }],
+    ['an instance, after a report of nothing', (label: unknown) => new Server(label), {}, { label: 'a', id: 'i-1' }],
+    ['an instance, after a report of a null', (label: unknown) => new Server(label), { id: null }, { label: 'a', id: 'i-1' }],
+    ['a plain object with an id Clay cannot hold', (label: unknown) => ({ label, id: 10n }), { id: 'i-2', label: 'b' }, { label: 'a', id: 'i-2' }],
+  ])('is kept as a create answers with %s, and as it reported where that says nothing', async (_, answer, object, attributes) => {
+    expect(await apply(new ServerProvider(answer, { object }))).toHaveLength(1);
+
+    expect(await kept()).toEqual([{ attributes, tainted: true }]);
+  });
+
+  it('leaves out what a create reported and then answers without', async () => {
+    await apply(new ServerProvider((label) => ({ label }), { object: { label: 'a', id: 'i-1' } }));
+
+    const [{ attributes }] = await kept();
+    expect(attributes).toEqual({ label: 'a' });
+  });
+
+  it.each([
+    ['nothing at all', {}, ''],
+    ['only what is null', { id: null }, ''],
+    ['no plain object', new Map(), '\nserver reported it made an object that is not a plain one, which is a bug in the provider'],
+  ])('is said to be lost where a create reports %s and then fails, with why it failed', async (_, object, problem) => {
+    expect(await apply(new ServerProvider(refuse, { object }))).toEqual([`no luck${problem}${MAY_HAVE_MADE}`]);
+
+    expect(await kept()).toEqual([]);
+  });
+
+  it('is said to be lost where neither a report nor the answer says anything of it', async () => {
+    expect(await apply(new ServerProvider(() => null, { object: new Map() }))).toEqual([
+      `server returned no object, which is a bug in the provider\nserver reported it made an object that is not a plain one, which is a bug in the provider${MAY_HAVE_MADE}`,
+    ]);
+  });
+
+  it.each([
+    ['nothing', null, 'server returned no object'],
+    ['a list', ['i-1'], 'server returned no object'],
+    ['an object with nothing the schema names', new Map([['id', 'i-1']]), 'server returned an object that is not a plain one'],
+    ['an object with only what is null or a function', Object.create({ id: null, label: () => 'a' }), 'server returned an object that is not a plain one'],
+  ])('is said to be lost where a create answers with %s', async (_, given, problem) => {
+    expect(await apply(new ServerProvider(() => given))).toEqual([`${problem}, which is a bug in the provider${MAY_HAVE_MADE}`]);
+
+    expect(await kept()).toEqual([]);
+  });
+
+  it('is kept without a part whose reading throws', async () => {
+    expect(await apply(new ServerProvider((label) => Object.create(throwing('id', { label }))))).toEqual([NOT_PLAIN]);
+
+    expect(await kept()).toEqual([{ attributes: { label: 'a' }, tainted: true }]);
+  });
+
+  it('is not said to be lost where a create fails and reported nothing', async () => {
+    expect(await apply(new ServerProvider(refuse))).toEqual(['no luck']);
+  });
+
+  it('stops the run at an update, and the state holds what it gives and the rest as it was', async () => {
+    expect(await apply(new ServerProvider((label) => ({ label, id: 'i-1' })))).toEqual([]);
+
+    expect(await apply(new ServerProvider((label) => Object.create({ label })), 'b')).toEqual([NOT_PLAIN]);
+    expect(await kept()).toEqual([{ attributes: { label: 'b', id: 'i-1' }, tainted: undefined }]);
+  });
+
+  it('leaves the state as it was where an update answers with nothing the schema names', async () => {
+    expect(await apply(new ServerProvider((label) => ({ label, id: 'i-1' })))).toEqual([]);
+
+    expect(await apply(new ServerProvider(() => new Map()), 'b')).toEqual([NOT_PLAIN]);
+    expect(await kept()).toEqual([{ attributes: { label: 'a', id: 'i-1' }, tainted: undefined }]);
   });
 });

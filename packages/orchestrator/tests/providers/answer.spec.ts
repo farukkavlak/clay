@@ -1,7 +1,7 @@
-import { ExactNumber, UNKNOWN } from '@clay/provider';
+import { ExactNumber, types, UNKNOWN } from '@clay/provider';
 import { describe, expect, it } from 'vitest';
 
-import { answerOf, fitsState } from '../../src/providers/answer';
+import { answerOf, fitsState, madeIn } from '../../src/providers/answer';
 
 describe('the copy of what a provider answers', () => {
   it('holds what the answer held, whatever its names and values', () => {
@@ -57,6 +57,15 @@ describe('the copy of what a provider answers', () => {
     expect(() => answerOf('echo', 'reported it made', null, failure)).toThrow(
       expect.objectContaining({ message: 'echo reported it made no object, which is a bug in the provider', cause: failure })
     );
+  });
+});
+
+describe('what is told of an object from an answer that is none', () => {
+  it.each([
+    ['a list', ['x']],
+    ['a text', 'x'],
+  ])('is nothing for %s, though it has a length as the schema does', (_, given) => {
+    expect(() => madeIn('echo', 'returned', { length: { type: types.number } }, given)).toThrow('echo returned no object, which is a bug in the provider');
   });
 });
 

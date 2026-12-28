@@ -2,7 +2,7 @@ import { CreateRequest, ExactNumber, PlanRequest, Provider, Schema, types, UNKNO
 import { Address, emptyState, State, ModuleAddress } from '@clay/core';
 import { AttributeValue, spell } from '@clay/parser';
 import { PlanAction } from '@clay/planner';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { ActionExecutor, Running } from '../../src/run/ActionExecutor';
 import { ProvisionerRunner } from '../../src/run/ProvisionerRunner';
@@ -427,6 +427,24 @@ describe('ActionExecutor', () => {
 
       await expect(run(executor, create({ path: 'p' }), mockState)).rejects.toThrow('refused');
       expect(mockState.resources).toEqual({});
+    });
+
+    it('is not what a bug in Clay after the create is, though the object may be lost', async () => {
+      const bugInClay = new TypeError('x is undefined');
+      vi.mocked(mockProvider.create).mockImplementationOnce(async (_type, { made }) => {
+        made({});
+        return {};
+      });
+      const turn = Limit.prototype.run;
+      const spy = vi.spyOn(Limit.prototype, 'run').mockImplementation(async function (this: Limit, work) {
+        const result = await turn.call(this, work);
+        if (vi.mocked(mockProvider.create).mock.calls.length > 0) throw bugInClay;
+        return result;
+      });
+
+      onTestFinished(() => spy.mockRestore());
+
+      await expect(run(executor, create({ path: 'p' }), mockState)).rejects.toBe(bugInClay);
     });
 
     it('deposes the old object on a replace that creates first, as a create that succeeds does', async () => {

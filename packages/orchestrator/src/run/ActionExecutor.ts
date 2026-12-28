@@ -1,7 +1,8 @@
 import { AttributePath, isRecord, isUnknown, Schema } from '@clay/provider';
-import { Address, DeposedObject, ExpectedError, Resource, State, touchesSensitive } from '@clay/core';
+import { Address, DeposedObject, ExpectedError, isExpected, Resource, State, touchesSensitive } from '@clay/core';
 import { ResourceBlock, spell } from '@clay/parser';
 import { offApply, offFinal, offPlan, PlanAction } from '@clay/planner';
+import { isDeepStrictEqual } from 'node:util';
 
 import { conformValues, writtenAt } from '../values/conformValues';
 import { deposedAt, objectAt } from '../held';
@@ -9,7 +10,7 @@ import { tryAt, withPlace } from '../place';
 import { resourceBlockIn } from '../keys';
 import { keepPrior } from '../plan/ignoredChanges';
 import { ConfiguredProvider } from '../providers/ConfigHiding';
-import { Answer, answerOf, fitsState } from '../providers/answer';
+import { Answer, fitsState, madeIn, NoObject } from '../providers/answer';
 import { heldBy, hidingReason, inconsistent } from '../providers/providerResult';
 import { Limit } from '../providers/Limit';
 import { ProviderInstances } from '../providers/ProviderInstances';
@@ -23,13 +24,13 @@ import { Ignoring, ResourcePlan, ResourcePlanner } from '../plan/ResourcePlanner
 import { ProvisionerPrint, ProvisionerRunner } from './ProvisionerRunner';
 
 /** A create that failed half way may give a value it never came to know, which a state cannot hold. */
-function known(value: Record<string, unknown>): Record<string, unknown>;
-function known(value: unknown): unknown;
-function known(value: unknown): unknown {
+function withNulls(value: Record<string, unknown>): Record<string, unknown>;
+function withNulls(value: unknown): unknown;
+function withNulls(value: unknown): unknown {
   if (isUnknown(value)) return null;
-  if (Array.isArray(value)) return value.map((item) => known(item));
+  if (Array.isArray(value)) return value.map((item) => withNulls(item));
 
-  return isRecord(value) ? Object.fromEntries(Object.entries(value).map(([name, item]) => [name, known(item)])) : value;
+  return isRecord(value) ? Object.fromEntries(Object.entries(value).map(([name, item]) => [name, withNulls(item)])) : value;
 }
 
 /** A value the block gives that is refused now, where the name or the value is written. */
@@ -48,6 +49,24 @@ interface Sending {
   /** Sensitive in the plan or now, so an error hides it whichever way the apply came to differ. */
   hidden: AttributePath[];
   schema: Schema;
+}
+
+/** What a create came to: an answer something of which can be kept, what it reported it made before, or both, and why it is refused. */
+interface Created {
+  answer?: Answer;
+  /** Boxed, so a report of null is told apart from no report. */
+  made?: { object: unknown };
+  failure?: { error: unknown; /** The provider ended well, so it made something. */ ended: boolean };
+}
+
+const MAY_HAVE_MADE = 'The create may have made one that is not in the state. Look for it before the next apply, and import or remove it.';
+
+/** The failure of a create of which nothing can be kept, though it may have made something. A bug in Clay stays one. */
+function mayBeLost({ made, failure }: Created, problem: NoObject | undefined): unknown {
+  const error = failure?.error;
+  if (!isExpected(error) || !(made || failure?.ended)) return error;
+
+  return new ExpectedError([error.message, ...(problem ? [problem.message] : []), MAY_HAVE_MADE].join('\n'), { cause: error });
 }
 
 /** Left out where no part is, so a value sensitive no more loses its mark. */
@@ -226,7 +245,7 @@ export class ActionExecutor {
   private keepUpdated(resource: Resource, sending: Sending, updated: Answer): void {
     const { attributes, lost } = this.returned(sending, updated);
     const before = Object.entries(resource.attributes).filter(([name]) => lost.has(name));
-    const marked = (resource.sensitive ?? []).filter(([name]) => lost.has(String(name)));
+    const marked = (resource.sensitive ?? []).filter((path) => lost.has(String(path[0])) && !sending.sensitive.some((other) => isDeepStrictEqual(other, path)));
 
     resource.attributes = Object.fromEntries([...Object.entries(attributes), ...before]);
     mark(resource, [...sending.sensitive, ...marked]);
@@ -260,34 +279,40 @@ export class ActionExecutor {
     await this.create(action, provider, currentState, await this.sendingFor(action, running.resource, currentState), running);
   }
 
-  /** `replacing` is the object a replace made first leaves deposed, once the new one is in state. */
-  private async create(action: PlanAction, provider: ConfiguredProvider, currentState: State, sending: Sending, { resource, print }: Running, replacing?: Resource): Promise<void> {
-    // Boxed, so a report of null is told apart from no report.
-    let made: { object: unknown } | undefined;
+  private async askToCreate({ resourceType }: PlanAction, provider: ConfiguredProvider, { inputs, after, hidden, schema }: Sending): Promise<Created> {
+    let made: Created['made'];
     const request = {
-      config: sending.inputs,
-      planned: sending.after,
+      config: inputs,
+      planned: after,
       made: (object: Record<string, unknown>) => {
         made = { object };
       },
     };
 
-    let created: Answer;
+    let ended = false;
     try {
-      const returned: unknown = await hidingReason(
-        action.resourceType,
-        [{ sensitive: sending.hidden, values: [request.config, request.planned] }],
-        () => this.limit.run(() => provider.create(action.resourceType, request)),
-        'to create'
-      );
-      created = answerOf(action.resourceType, 'returned', returned);
+      const sent = [{ sensitive: hidden, values: [inputs, after] }];
+      const returned: unknown = await hidingReason(resourceType, sent, () => this.limit.run(() => provider.create(resourceType, request)), 'to create');
+      ended = true;
+      const { answer, problem } = madeIn(resourceType, 'returned', schema, returned);
+      return { answer, made, failure: problem && { error: problem, ended } };
     } catch (error) {
-      if (made) this.keepMade(action, currentState, sending, made.object, replacing, error);
-      throw error;
+      return { made, failure: { error, ended } };
     }
-    const kept = this.keep(action, currentState, sending, this.returned(sending, created).attributes, replacing);
+  }
+
+  /** `replacing` is the object a replace made first leaves deposed, once the new one is in state. */
+  private async create(action: PlanAction, provider: ConfiguredProvider, currentState: State, sending: Sending, { resource, print }: Running, replacing?: Resource): Promise<void> {
+    const created = await this.askToCreate(action, provider, sending);
+    const { answer, failure } = created;
+    const { attributes, problem } = this.known(action, sending, created);
+    if (failure && Object.values(attributes).every((value) => value === null)) throw mayBeLost(created, problem);
+
+    // Whatever the failure, what the provider made exists, so the state keeps it.
+    const kept = this.keep(action, currentState, sending, attributes, replacing);
     try {
-      this.holdToPlan(action.resourceType, sending, created);
+      if (failure) throw failure.error;
+      if (answer) this.holdToPlan(action.resourceType, sending, answer);
     } catch (error) {
       // Not what the plan approved, so the next plan replaces it.
       kept.tainted = true;
@@ -296,11 +321,20 @@ export class ActionExecutor {
     if (resource) await this.provisioners.provision({ address: Address.of(action), declaration: spell(resource), print }, resource, currentState);
   }
 
-  /** Whatever the failure, what the provider made exists, so the state keeps it for the next plan to replace. */
-  private keepMade(action: PlanAction, currentState: State, sending: Sending, object: unknown, replacing: Resource | undefined, failure: unknown): void {
-    const { values, unheld } = answerOf(action.resourceType, 'reported it made', object, failure);
+  /** What the state can hold of an object made: as the create answered, and as it reported before where the answer cannot say. */
+  private known({ resourceType }: PlanAction, sending: Sending, { answer, made }: Created): { attributes: Record<string, unknown>; problem?: NoObject } {
+    const { attributes, lost } = answer ? this.returned(sending, answer) : { attributes: {}, lost: undefined };
+    if (!made) return { attributes };
 
-    this.keep(action, currentState, sending, this.returned(sending, { values: known(values), unheld }).attributes, replacing).tainted = true;
+    try {
+      const { values, unheld } = madeIn(resourceType, 'reported it made', sending.schema, made.object).answer;
+      const reported = this.returned(sending, { values: withNulls(values), unheld }).attributes;
+      const filling = Object.entries(reported).filter(([name]) => !lost || lost.has(name));
+      return { attributes: Object.fromEntries([...Object.entries(attributes), ...filling]) };
+    } catch (error) {
+      if (!(error instanceof NoObject)) throw error;
+      return { attributes, problem: error };
+    }
   }
 
   /** The object a create made becomes the current one. */
@@ -333,12 +367,13 @@ export class ActionExecutor {
       { sensitive: currentResource.sensitive ?? [], values: [request.prior] },
     ];
     const answer: unknown = await hidingReason(action.resourceType, sent, () => this.limit.run(() => provider.update(action.resourceType, request)), 'to update');
-    const updated = answerOf(action.resourceType, 'returned', answer);
+    const { answer: updated, problem } = madeIn(action.resourceType, 'returned', sending.schema, answer);
     this.keepUpdated(currentResource, sending, updated);
     currentResource.dependencies = action.dependencies ?? [];
     protect(currentResource, action);
     this.wrote(action);
     await this.provisioners.keepForDestroy(Address.of(action), resource, currentState);
+    if (problem) throw problem;
     this.holdToPlan(action.resourceType, sending, updated);
   }
 
