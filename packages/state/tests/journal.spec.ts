@@ -1,3 +1,4 @@
+import { constants } from 'node:buffer';
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import path from 'node:path';
@@ -232,6 +233,35 @@ describe('the journal', () => {
 
       expect(await heldKeys()).toEqual(['rt.a', 'rt.b']);
     });
+
+    it('is read without its last line where that line was cut inside a character', async () => {
+      state.resources['rt.b'] = resource('b');
+      await manager.record(state, 'rt.b');
+      await fs.appendFile(journalPath(), Buffer.from('{"serial":3,"key":"rt.c","resource":{"name":"ş').subarray(0, -1));
+
+      expect(await heldKeys()).toEqual(['rt.a', 'rt.b']);
+    });
+
+    it('is refused where a whole line is not UTF-8, with its number', async () => {
+      state.resources['rt.b'] = resource('b');
+      await manager.record(state, 'rt.b');
+      await fs.appendFile(journalPath(), Buffer.from([0x22, 0xff, 0x22, 0x0a]));
+
+      await expect(manager.read()).rejects.toThrow(`${journalPath()} line 2 is not UTF-8 text`);
+    });
+
+    it('is read where it is longer than one text can be', async () => {
+      const content = 'x'.repeat(60 * 1024 * 1024);
+      const keys = Array.from({ length: 9 }, (_, at) => `rt.r${at}`);
+      for (const key of keys) {
+        state.resources[key] = resource(key.slice(3), content);
+        await manager.record(state, key);
+      }
+
+      const { size } = await fs.stat(journalPath());
+      expect(size).toBeGreaterThan(constants.MAX_STRING_LENGTH);
+      expect(await heldKeys()).toEqual(['rt.a', ...keys]);
+    }, 60_000);
 
     it.each([0, 1])('skips a line of serial %i, which the whole write at serial 1 already holds', async (serial) => {
       await fs.writeFile(journalPath(), `${JSON.stringify({ serial, key: 'rt.b', resource: resource('b'), deposed: null })}\n`);

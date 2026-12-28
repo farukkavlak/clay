@@ -61,7 +61,7 @@ describe('reading a state file', () => {
     const file = { ...emptyState(), lineage: 'lineage', resources: { 'b.x': resource('b', 'x') } };
     const after = { ...file, resources: { ...file.resources, 'a.x': resource('a', 'x') } };
 
-    const state = parseState(serializeState(file), 'clay.state.json', { content: journalLine(after, 'a.x', 1), source: 'clay.state.json.journal' });
+    const state = parseState(serializeState(file), 'clay.state.json', { content: Buffer.from(journalLine(after, 'a.x', 1)), source: 'clay.state.json.journal' });
 
     expect(Object.keys(state.resources)).toEqual(['a.x', 'b.x']);
   });

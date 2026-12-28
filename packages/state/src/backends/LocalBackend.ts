@@ -225,7 +225,7 @@ export class LocalBackend implements NamedWorkspace {
 
   private async readJournal(): Promise<Journal | undefined> {
     try {
-      return { content: utf8Text(await fs.readFile(this.journalPath), this.journalPath), source: this.journalPath };
+      return { content: await fs.readFile(this.journalPath), source: this.journalPath };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
 

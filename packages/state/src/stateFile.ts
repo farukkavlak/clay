@@ -64,7 +64,7 @@ function readState(content: string): unknown {
 
 /** What the last run recorded after the state was written whole. */
 export interface Journal {
-  content: string;
+  content: Buffer;
   source: string;
 }
 

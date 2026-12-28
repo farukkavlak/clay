@@ -1,5 +1,8 @@
 import { ExactNumber, isRecord, NestingError, NumberError } from '@clay/provider';
-import { ExpectedError, isAddress, readDeposed, readResources, State } from '@clay/core';
+import { ExpectedError, isAddress, NotUtf8, readDeposed, readResources, State } from '@clay/core';
+import { isUtf8 } from 'node:buffer';
+
+const NEWLINE = 0x0a;
 
 /** What one address holds after an action, which changes no other, and the serial the state has once it is read with the line. */
 export function journalLine(state: State, key: string, serial: number): string {
@@ -50,13 +53,36 @@ function apply(state: Record<string, unknown>, resources: Record<string, unknown
   else delete state.deposed;
 }
 
-/** A line the run was cut off writing has no newline after it. */
-function readLine(line: string, at: number, last: boolean, say: Say): Entry | undefined {
+interface Line {
+  bytes: Buffer;
+  at: number;
+  /** A line the run was cut off writing has no newline after it. */
+  ended: boolean;
+}
+
+/** One at a time, as the lines together can be longer than one text can be. */
+function* linesOf(journal: Buffer): Generator<Line> {
+  let start = 0;
+  for (let at = 1; start < journal.length; at++) {
+    const found = journal.indexOf(NEWLINE, start);
+    const end = found === -1 ? journal.length : found;
+    yield { bytes: journal.subarray(start, end), at, ended: found !== -1 };
+    start = end + 1;
+  }
+}
+
+function readLine({ bytes, at, ended }: Line, source: string, say: Say): Entry | undefined {
+  if (!isUtf8(bytes)) {
+    if (!ended) return undefined;
+
+    throw new NotUtf8(source, at);
+  }
+
   try {
-    return parseLine(line, at, say);
+    return parseLine(bytes.toString('utf8'), at, say);
   } catch (error) {
     if (!(error instanceof SyntaxError)) throw error;
-    if (last) return undefined;
+    if (!ended) return undefined;
 
     return say(`line ${at} is not JSON`);
   }
@@ -88,21 +114,17 @@ function tryReading<T>(read: () => T, say: Say): T {
  * Goes over the state as read, before it is checked, each line taking the serial one further. A line at or below the state's serial came
  * before a whole write that holds it, since a whole write removes the journal once it is in place.
  */
-export function replay(state: unknown, journal: string, source: string): void {
+export function replay(state: unknown, journal: Buffer, source: string): void {
   if (!isRecord(state) || !isRecord(state.resources)) return;
 
   const say: Say = (problem) => {
     throw new ExpectedError(`${source} is not a valid journal: ${problem}`);
   };
-  const lines = journal.split('\n');
   const { resources } = state;
 
-  for (const [index, line] of lines.entries()) {
-    const last = index === lines.length - 1;
-    if (last && line === '') break;
-
-    const at = index + 1;
-    const entry = tryReading(() => readLine(line, at, last, say), sayAt(say, at));
+  for (const line of linesOf(journal)) {
+    const { at } = line;
+    const entry = tryReading(() => readLine(line, source, say), sayAt(say, at));
     if (!entry || typeof state.serial !== 'number' || !follows(entry, state.serial, at, say)) continue;
 
     checkEntry(entry, sayAt(say, at));

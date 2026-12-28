@@ -1549,6 +1549,8 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       where it is written
 - [x] A plan whose state would hold more than 256 MB, where one text holds 512 MB at most, is
       refused before anything is made
+- [x] A journal cut inside a character by a killed run, or longer than Node can hold as one string,
+      cannot be read, so neither can the state
 - [ ] A state longer than Node can hold as one string is not saved, so an object just created is
       lost from it. Many objects can add up to it, though each is within its limit
 - [ ] `jsonText` runs out of memory on a text of tens of millions of characters it escapes itself,
