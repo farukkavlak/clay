@@ -93,6 +93,7 @@ On top of these:
 | `clay state list`                                               | Lists the resources in state, and `<addr> (deposed)` for an address that holds deposed objects                                                                                                                               |
 | `clay state show <addr>`                                        | Prints one resource as it is in state, and each deposed object under it                                                                                                                                                      |
 | `clay state pull`                                               | Prints the state as JSON, for a script or a backup; with no state, prints nothing and exits 0                                                                                                                                |
+| `clay state push <file>`                                        | Writes a state from a file, as `state pull` prints it, over the one here; refuses one older than the state here, or of another state unless this one holds no resource                                                       |
 | `clay state mv <a> <b>`                                         | Renames a resource in state, so the next plan does not recreate it                                                                                                                                                           |
 | `clay state rm <addr>`                                          | Forgets a resource, and its deposed objects, without destroying them                                                                                                                                                         |
 | `clay force-unlock <id>`                                        | Releases the lock of a run that died, by its id; a lock with another id stays                                                                                                                                                |
@@ -108,7 +109,7 @@ On top of these:
 apply would do nothing, 2 when an apply would do something, and 1 on an error. Without the
 flag, a plan that works exits 0.
 
-`init`, `plan`, `apply`, `destroy`, `state mv`, `state rm`, `workspace new` and
+`init`, `plan`, `apply`, `destroy`, `state mv`, `state rm`, `state push`, `workspace new` and
 `workspace delete` take the state lock, and stop at once when another run holds it.
 `--lock-timeout <seconds>` makes them wait: the command says who holds the lock and tries
 again, 1 second later, then twice as long each time up to 16, until the time is gone.
@@ -345,6 +346,7 @@ The main files in `state/src`:
 | `stateFile.ts`    | Parses, checks and serializes a state                                     |
 | `journal.ts`      | Writes journal lines and replays them over the state                      |
 | `entries.ts`      | Moves resources and cleans up dependencies, for `state mv` and `state rm` |
+| `pushedState.ts`  | Decides whether `state push` writes a file over the state                 |
 | `lockInfo.ts`     | Who holds a lock, and the lock errors                                     |
 | `lockWait.ts`     | The wait for a held lock: timeout and retry delays                        |
 | `backends`        | The backends, built from the `backend` block or from `.clay/backend.json` |

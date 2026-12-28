@@ -1,9 +1,10 @@
 import { Address, ExpectedError, inAddressOrder, Marks, Resource, State } from '@clay/core';
 import { ConfigFiles } from '@clay/orchestrator';
-import { forgetDependencies, moveResource, serializeState, StateBackend, StateManager } from '@clay/state';
-import { Command } from 'commander';
+import { forgetDependencies, isToWrite, moveResource, parseState, serializeState, StateBackend, StateManager } from '@clay/state';
+import { Argument, Command } from 'commander';
 import { styleText } from 'node:util';
 
+import { fileName, readNamed } from '../fileName';
 import { stoppedAtOnce } from '../interruptible';
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
 import { attributeName, printable } from '../printable';
@@ -133,6 +134,28 @@ export function createStateCommand(): Command {
 
         console.log(serializeState(await backend.read()));
         return 0;
+      })
+    );
+
+  command
+    .command('push')
+    .description('Write a state from a file over the one here')
+    .addArgument(new Argument('<file>', 'State file, as `state pull` prints it').argParser(fileName('file')))
+    .addOption(lockTimeoutOption())
+    .action((file: string, options: { lockTimeout?: number }) =>
+      runHere('Error pushing state:', async ({ cwd, files }) => {
+        const pushed = parseState(await readNamed(cwd, file), file);
+        const manager = await getStateManager(cwd, files, options.lockTimeout);
+        return underLock(manager, 'state push', async (held) => {
+          if (!isToWrite(pushed, held, file)) {
+            console.log(styleText('green', printable(`The state already holds what is in ${file}.`)));
+            return 0;
+          }
+
+          await manager.write(pushed);
+          console.log(styleText('green', printable(`Successfully pushed ${file}.`)));
+          return 0;
+        });
       })
     );
 

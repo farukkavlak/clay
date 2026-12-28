@@ -1,11 +1,11 @@
-import { ExpectedError, utf8Text } from '@clay/core';
+import { utf8Text } from '@clay/core';
 import { envInputs } from '@clay/orchestrator';
 import { NamedInput, VariableInput } from '@clay/planner';
 import { InvalidArgumentError, Option } from 'commander';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
-import { fileName } from './fileName';
+import { fileName, readNamed } from './fileName';
 
 /** Read from the root module's directory, when there is one, before any value from the command line. */
 const AUTO_FILE = 'clay.clayvars';
@@ -27,13 +27,7 @@ interface NamedFile {
 type Given = NamedInput | NamedFile;
 
 async function readVarFile(cwd: string, { file }: NamedFile): Promise<VariableInput> {
-  try {
-    return { from: 'file', file, text: utf8Text(await fs.readFile(path.resolve(cwd, file)), file) };
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-
-    throw new ExpectedError(`${file} not found`, { cause: error });
-  }
+  return { from: 'file', file, text: await readNamed(cwd, file) };
 }
 
 /** Both flags fill one list, so a later value wins whichever flag gave it. */

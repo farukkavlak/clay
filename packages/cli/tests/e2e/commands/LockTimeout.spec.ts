@@ -52,6 +52,9 @@ describe('a command that waits for the lock', () => {
 
   const DEV = path.join('clay.workspaces', 'dev');
 
+  /** A copy of the state here, for `state push`, which reads it before it takes the lock. */
+  const pushed = () => fs.copyFile(file('clay.state.json'), file('pushed.json'));
+
   /** Each command that takes a lock, what it needs first, and where its lock is. */
   const locking: [string, string[], () => Promise<unknown>, string?][] = [
     ['plan', ['plan'], noSetup],
@@ -62,6 +65,7 @@ describe('a command that waits for the lock', () => {
     ['destroy', ['destroy', '--yes'], noSetup],
     ['state mv', ['state', 'mv', 'a.b', 'a.c'], noSetup],
     ['state rm', ['state', 'rm', 'a.b'], noSetup],
+    ['state push', ['state', 'push', 'pushed.json'], pushed],
     ['workspace new', ['workspace', 'new', 'dev'], () => fs.mkdir(file(DEV), { recursive: true }), path.join(DEV, 'clay.state.json.lock')],
     [
       'workspace delete',

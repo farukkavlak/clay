@@ -1,16 +1,15 @@
-import { Address, ExpectedError, isExpected, Output, reasonOf, utf8Text } from '@clay/core';
+import { Address, ExpectedError, isExpected, Output, reasonOf } from '@clay/core';
 import { ConfigFiles, DiskFiles, PlannedFiles, RecordingFiles, RunEvent } from '@clay/orchestrator';
 import { changedOutside, parsePlanFile, Plan, PlanAction, PlanFile, VariableInput } from '@clay/planner';
 import { ConfigError } from '@clay/parser';
 import { currentWorkspace, StateManager } from '@clay/state';
 import { Argument, Command } from 'commander';
-import fs from 'node:fs/promises';
 import { styleText } from 'node:util';
 
 import { confirm } from '../confirm';
 import { newOrchestrator } from '../engine';
 import { describeError } from '../describeError';
-import { fileName } from '../fileName';
+import { fileName, readNamed } from '../fileName';
 import { interruptible, stoppedAtOnce } from '../interruptible';
 import { actionLine, changesNothing, destroyedLine, displayPlan, outputValue, readLine, shownType } from '../showPlan';
 import { lockTimeoutOption, lockWait } from '../lockTimeoutOption';
@@ -183,16 +182,8 @@ export async function applyFromDisk(cwd: string, recording: RecordingFiles, opti
 }
 
 /** Errors name the user's file and say what to do. */
-async function readPlanFile(planFileArg: string, files: ConfigFiles): Promise<PlanFile> {
-  let content: string;
-
-  try {
-    content = utf8Text(await fs.readFile(planFileArg), planFileArg);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
-
-    throw new ExpectedError(`${planFileArg} not found`, { cause: error });
-  }
+async function readPlanFile(cwd: string, planFileArg: string, files: ConfigFiles): Promise<PlanFile> {
+  const content = await readNamed(cwd, planFileArg);
 
   try {
     return parsePlanFile(content, planFileArg);
@@ -258,7 +249,7 @@ export function createApplyCommand() {
         if (options.refresh !== undefined) throw new ExpectedError('--refresh is for a plan: a saved plan is applied as it was made');
         const varFlag = varFlagOf(options);
         if (varFlag) throw new ExpectedError(`${varFlag} is for a plan: a saved plan is applied with the values it was made with`);
-        const planData = await readPlanFile(planFileArg, files);
+        const planData = await readPlanFile(cwd, planFileArg, files);
 
         const planFiles = new RecordingFiles(new PlannedFiles(planData.files, new DiskFiles(cwd)));
         showWith(givenFiles(planFiles, planData.variables));
