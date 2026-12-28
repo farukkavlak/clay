@@ -1558,6 +1558,11 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [x] `state rm` takes one address, so a state still longer than Node can hold as one string
       without that object cannot be made smaller by it, and the backup is of the state before
       the last object removed
+- [x] A character past U+FFFF that shows nothing, as in the flag of Scotland, is written to the state
+      as another one, so every plan replaces the resource that holds it
+- [ ] An address whose key holds a character past U+FFFF that shows nothing is printed with the
+      two `\u` halves JSON writes it in, which a string in a configuration refuses, so it cannot be
+      pasted into a `moved` or an `import` block
 - [ ] `jsonText` runs out of memory on a text of tens of millions of characters it escapes itself,
       as DEL or a zero-width space, and Node ends with the state not written
 - [ ] Reading each item of a list works out the paths of all its sensitive parts again, so a list

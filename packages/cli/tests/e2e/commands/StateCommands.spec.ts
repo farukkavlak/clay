@@ -93,6 +93,17 @@ describe('state and output against a real state file', () => {
     expect(output).toContain(`No state found at ${path.join(dir, 'clay.state.json')}`);
   });
 
+  it('holds a character past U+FFFF that shows nothing as it was written, in a value and in a key', async () => {
+    const scotland = '\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}';
+    await fs.writeFile(path.join(dir, 'main.clay'), `resource "null_resource" "r" {\n  for_each = { "${scotland}" = "${scotland}" }\n  triggers = { v = each.value }\n}\n`, 'utf8');
+
+    await clayOutput(dir, 'apply', '--yes');
+
+    await clayOutput(dir, 'plan', '--detailed-exitcode');
+    const { resources } = await stored();
+    expect(Object.values(resources)).toMatchObject([{ key: scotland, attributes: { triggers: { v: scotland } } }]);
+  });
+
   it('exits 1 and unlocks when rm names a resource the state does not hold', async () => {
     await applyConfig();
     const before = await fs.readFile(path.join(dir, 'clay.state.json'), 'utf8');

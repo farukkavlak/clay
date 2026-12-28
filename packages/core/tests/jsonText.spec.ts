@@ -29,6 +29,16 @@ describe('jsonText', () => {
     expect(jsonText(`x${raw}`)).toBe(`"x${escaped}"`);
   });
 
+  it('escapes one past U+FFFF as the two halves JSON writes it in', () => {
+    expect(jsonText('x\u{E0067}')).toBe(String.raw`"x\udb40\udc67"`);
+  });
+
+  it('reads back as the same value, whatever character it holds', () => {
+    const every = Array.from({ length: 0x11_00_00 }, (_, code) => (code >= 0xd8_00 && code <= 0xdf_ff ? '' : String.fromCodePoint(code))).join('');
+
+    expect(JSON.parse(jsonText(every)) === every).toBe(true);
+  });
+
   it('leaves the characters that are not controls as they are', () => {
     expect(jsonText('a\u00A0ü\u202Fb ş \u{1F44D}')).toBe('"a\u00A0ü\u202Fb ş \u{1F44D}"');
   });
