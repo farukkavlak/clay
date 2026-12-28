@@ -1,9 +1,10 @@
 import { askOutsideNow, isExpected, OutsideError, reasonOf } from '@clay/core';
-import { isRecord, StateStore, StoreSetting } from '@clay/provider';
+import { isRecord, OpenRequest, StateStore, StoreSetting } from '@clay/provider';
 
-import { CheckedStore, Guard, isObject } from './CheckedStore';
+import { CheckedStore, Guard } from './CheckedStore';
 import { checkObjectKey } from './objectKey';
 import { checkNames, checkNoSecrets, Environment, requiredText, Settings, urlOf } from './settings';
+import { isObject } from './storeAnswer';
 import { StoreBackend } from './StoreBackend';
 
 /** The stores a package gives, as it gave them. */
@@ -32,6 +33,18 @@ function isSetting(setting: unknown): setting is StoreSetting {
 
 const areSecrets = (secrets: unknown) => secrets === undefined || (isRecord(secrets) && Object.values(secrets).every((holder) => typeof holder === 'string'));
 
+/** A copy of the record, or what is there in place of one. */
+const copyOf = (value: unknown): unknown => (isRecord(value) ? { ...value } : value);
+
+/** What a store declares, each part read once into an object of Clay's own, as reading it runs the package's code. */
+function declaredIn(store: unknown): unknown {
+  if (!isObject(store)) return undefined;
+
+  const { settings, secrets, open } = store;
+  const each = isRecord(settings) ? Object.fromEntries(Object.entries(settings).map(([name, setting]) => [name, copyOf(setting)])) : settings;
+  return { settings: each, secrets: copyOf(secrets), open: typeof open === 'function' ? (request: OpenRequest): unknown => Reflect.apply(open, store, [request]) : undefined };
+}
+
 function problemOf(store: unknown): string | undefined {
   if (!isObject(store)) return 'is no object';
   if (typeof store.open !== 'function') return 'has no function "open"';
@@ -44,18 +57,33 @@ function problemOf(store: unknown): string | undefined {
   return areSecrets(store.secrets) ? undefined : 'has "secrets" that do not map names to texts';
 }
 
-function storeNamed(settings: Settings, { package: pkg, stores }: PackageStores): StateStore {
-  if (!isRecord(stores)) return settings.cannotUse(`package "${pkg}" gives no object of state stores`);
+/** What `read` takes from what the package gives; `what` names it where reading it throws. */
+function readIn<T>(settings: Settings, what: string, read: () => T): T {
+  try {
+    return askOutsideNow(read);
+  } catch (error) {
+    if (!(error instanceof OutsideError)) throw error;
+    return settings.cannotUse(`${what} cannot be read`, undefined, error);
+  }
+}
 
+function storeNamed(settings: Settings, { package: pkg, stores }: PackageStores): StateStore {
   const { type } = settings;
-  const store = Object.hasOwn(stores, type) ? stores[type] : undefined;
+  const given = readIn(settings, `package "${pkg}" gives state stores that`, () =>
+    isRecord(stores) ? { names: Object.keys(stores), store: Object.hasOwn(stores, type) ? stores[type] : undefined } : undefined
+  );
+  if (given === undefined) return settings.cannotUse(`package "${pkg}" gives no object of state stores`);
+
+  const { names, store } = given;
   if (store === undefined) {
-    const has = Object.keys(stores).map((name) => `"${name}"`);
+    const has = names.map((name) => `"${name}"`);
     return settings.cannotUse(`package "${pkg}" has no state store "${type}"${has.length > 0 ? `; it has ${has.join(', ')}` : ''}`);
   }
 
-  const problem = problemOf(store);
-  return problem === undefined ? (store as unknown as StateStore) : settings.cannotUse(`state store "${type}" of package "${pkg}" ${problem}`);
+  const named = `state store "${type}" of package "${pkg}"`;
+  const declared = readIn(settings, named, () => declaredIn(store));
+  const problem = problemOf(declared);
+  return problem === undefined ? (declared as StateStore) : settings.cannotUse(`${named} ${problem}`);
 }
 
 function valueOf(settings: Settings, name: string, setting: StoreSetting): string | boolean | undefined {

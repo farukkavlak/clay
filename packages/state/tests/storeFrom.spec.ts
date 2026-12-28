@@ -31,6 +31,9 @@ const broken = (): TextStore => {
   throw new TypeError('x is undefined');
 };
 
+/** Holds the parts given, and one whose reading throws. */
+const throwing = (name: string, parts: object = {}) => Object.defineProperty({ ...parts }, name, { enumerable: true, get: broken });
+
 const full = ({ refuse }: OpenRequest) => refuse('bucket', 'is "b", and it is full');
 
 const adding = ({ values, env }: OpenRequest) => {
@@ -167,6 +170,37 @@ describe('a backend on a store of a package', () => {
     expect(error.position).toMatchObject(LABEL);
   });
 
+  const unread = 'state store "bucket" of package "clay-cloud" cannot be read';
+
+  it.each([
+    ['its stores', throwing('bucket'), 'package "clay-cloud" gives state stores that cannot be read'],
+    ['how to open one', { bucket: throwing('open', store) }, unread],
+    ['its settings', { bucket: throwing('settings', store) }, unread],
+    ['a setting', { bucket: { ...store, settings: throwing('n') } }, unread],
+    ['the type of a setting', { bucket: { ...store, settings: { n: throwing('type') } } }, unread],
+    ['the names of its credentials', { bucket: throwing('secrets', store) }, unread],
+    ['a credential', { bucket: { ...store, secrets: throwing('token') } }, unread],
+  ])('is refused at its label where reading %s throws', (_title, stores, message) => {
+    const error = errorOf(storeBlock(PLACE), packageStores(stores));
+
+    expect(error.message).toBe(message);
+    expect(error.position).toMatchObject(LABEL);
+    expect(error.cause).toHaveProperty('thrown', expect.any(TypeError));
+  });
+
+  it('opens a store that is an instance of a class as its own', () => {
+    class Bucket {
+      readonly settings = {};
+      private readonly texts: MemoryTexts = new Map();
+
+      open(): TextStore {
+        return new MemoryStore(this.texts, 'own');
+      }
+    }
+
+    expect(built(storeBlock('key = "k"'), packageStores({ bucket: new Bucket() })).location).toBe('memory://own/k');
+  });
+
   it('records nothing the store adds to what it is handed', () => {
     const { choice } = built(storeBlock(PLACE), packageStores({ bucket: memoryStore(adding) }), { CLOUD_TOKEN: 'secret' });
 
@@ -262,8 +296,27 @@ describe('a store that breaks its contract', () => {
     ['no version', { bytes: Buffer.from('{}') }],
     ['an empty version', { bytes: Buffer.from('{}'), version: '' }],
     ['a text in place of its bytes', { text: '{}', version: 'v' }],
+    ['bytes whose reading throws', throwing('bytes', { version: 'v' })],
+    ['bytes that cannot be copied', { bytes: new Proxy(new Uint8Array(1), {}), version: 'v' }],
   ])('is refused where get answers %s', async (_title, answer) => {
     await expect(answering({ get: async () => answer }).read()).rejects.toThrow(bug('get'));
+  });
+
+  it('is refused with what the reading threw as the cause', async () => {
+    const answer = throwing('version', { bytes: Buffer.from('{}') });
+
+    await expect(answering({ get: async () => answer }).read()).rejects.toMatchObject({ message: bug('get'), cause: { thrown: expect.any(TypeError) } });
+  });
+
+  it('has a state read as it was checked, though the store changes its bytes after', async () => {
+    const bytes = Buffer.from('not json');
+    const { guard } = packageStores({});
+    const store = new CheckedStore(Object.assign(new MemoryStore(new Map(), 'b'), { get: async () => ({ bytes, version: 'v' }) }), guard);
+
+    const stored = await store.get('k');
+    bytes.fill(0);
+
+    expect(stored).toEqual({ bytes: Buffer.from('not json'), version: 'v' });
   });
 
   it('never has a lock deleted whose version it does not give', async () => {
@@ -276,10 +329,28 @@ describe('a store that breaks its contract', () => {
     expect(texts.has('b/env/s.json.lock')).toBe(true);
   });
 
-  it('is said to maybe hold the lock where its answer to taking it is none', async () => {
+  it('has a lock deleted by the version that was checked, though the answer gives another when read again', async () => {
+    const info = newLockInfo('apply');
+    const versions = ['v1', ''];
+    const get = async () => Object.defineProperty({ bytes: Buffer.from(JSON.stringify(info)) }, 'version', { get: () => versions.shift() });
+    const deleted: unknown[] = [];
+    const deleteVersion = async (_key: string, version: unknown) => {
+      deleted.push(version);
+      return 'deleted';
+    };
+
+    await answering({ get, deleteVersion }).unlock(info.id);
+
+    expect(deleted).toEqual(['v1']);
+  });
+
+  it.each([
+    ['none', true],
+    ['one whose reading throws', throwing('raced')],
+  ])('is said to maybe hold the lock where its answer to taking it is %s', async (_title, answer) => {
     const info = newLockInfo('apply');
 
-    await expect(answering({ putIfAbsent: async () => true }).lock(info)).rejects.toThrow(
+    await expect(answering({ putIfAbsent: async () => answer }).lock(info)).rejects.toThrow(
       `${bug('putIfAbsent', 'env/s.json.lock')}. Memory may hold lock ${info.id} all the same; if it does, run clay force-unlock ${info.id}`
     );
   });
@@ -287,6 +358,7 @@ describe('a store that breaks its contract', () => {
   it.each([
     ['nothing', undefined],
     ['a race that is no error', { raced: 'x' }],
+    ['a race whose reading throws', throwing('raced')],
   ])('is refused where deleteVersion answers %s', async (_title, answer) => {
     const info = newLockInfo('apply');
     const texts: MemoryTexts = new Map([['b/env/s.json.lock', JSON.stringify(info)]]);
@@ -299,6 +371,9 @@ describe('a store that breaks its contract', () => {
     ['a key that is no text', [{ key: 1 }]],
     ['a key of another prefix', [{ key: 'another/clay.workspaces/dev/s.json', size: 1 }]],
     ['a size that is no number', [{ key: 'env/clay.workspaces/dev/s.json', size: '1' }]],
+    ['a key whose reading throws', [throwing('key')]],
+    ['a page with a hole', Object.assign([], { length: 1 })],
+    ['a page whose reading throws', Object.defineProperty([], Symbol.iterator, { get: broken })],
   ])('is refused where list gives %s', async (_title, page) => {
     const backend = answering({
       async *list() {
@@ -319,8 +394,21 @@ describe('a store that breaks its contract', () => {
     expect(() => answering(calls)).toThrow(expect.objectContaining({ message, position: expect.objectContaining(LABEL) }));
   });
 
-  it('is refused where list ends with no answer', async () => {
-    const backend = answering({ list: () => ({ [Symbol.asyncIterator]: () => ({ next: async () => null }) }) });
+  it.each([
+    ['reading its name', 'name'],
+    ['reading one of its calls', 'get'],
+  ])('is refused at its label where %s throws', (_title, part) => {
+    const open = () => Object.defineProperty(new MemoryStore(new Map(), 'b'), part, { get: broken });
+    const error = errorOf(storeBlock(PLACE), packageStores({ bucket: memoryStore(open) }));
+
+    expect(error).toMatchObject({ message: 'the state store cannot be read', position: LABEL });
+  });
+
+  it.each([
+    ['no answer', null],
+    ['an answer whose reading throws', throwing('done')],
+  ])('is refused where list ends with %s', async (_title, answer) => {
+    const backend = answering({ list: () => ({ [Symbol.asyncIterator]: () => ({ next: async () => answer }) }) });
 
     await expect(backend.listWorkspaces()).rejects.toThrow(bug('list', 'env/clay.workspaces/'));
   });
