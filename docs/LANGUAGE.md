@@ -828,9 +828,16 @@ empty or end in `.clay`. With no block, or no `path`, the state is `clay.state.j
 the configuration. The lock, the backup and the journal sit beside the file it names.
 
 A state cannot sit where Clay keeps part of another one. `path` cannot end in `.lock`,
-`.bak`, `.journal` or `.tmp`, or be `clay.workspaces/<workspace>/<file>`, in any case. The
-same holds for the default state of a directory inside such a folder. The `key` of a
+`.bak`, `.journal`, `.tmp` or `.unsaved`, or be `clay.workspaces/<workspace>/<file>`, in any
+case. The same holds for the default state of a directory inside such a folder. The `key` of a
 provider's store cannot end in `.lock` or be `clay.workspaces/<workspace>/<file>`.
+
+Where an `apply` or a `destroy` changes an object and can record that neither in the state nor
+in a journal, the whole state goes to `clay.state.json.unsaved` in the root, or
+`clay.state.json.<workspace>.unsaved` for a named workspace. It may hold secrets, so only its
+owner can read it, except on Windows, where the folder decides. The command names what the
+state misses. `clay state push <file>` puts it back once the state can be written again. A
+later write in the same run that works removes the file.
 
 `http` keeps the state on a server, in the protocol Terraform's `http` backend uses:
 

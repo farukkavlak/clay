@@ -96,7 +96,7 @@ describe('backendFrom', () => {
     });
   });
 
-  it.each(['.bak', '.journal', '.tmp'])('refuses a local path ending in %s, which sits beside a state', (suffix) => {
+  it.each(['.bak', '.journal', '.tmp', '.unsaved'])('refuses a local path ending in %s, which sits beside a state', (suffix) => {
     const error = errorOf(blockOf(`path = "s.json${suffix}"`));
 
     expect(error.message).toBe(`path of backend "local" is "s.json${suffix}", and a name ending in ${suffix} is what Clay keeps beside a state`);

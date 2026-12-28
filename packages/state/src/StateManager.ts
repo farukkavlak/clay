@@ -5,6 +5,7 @@ import { journalLine } from './journal';
 import { FailedWithLocksLeft, LockInfo, LockNotReleased, newLockInfo, StateLocked } from './lockInfo';
 import { FIRST_PAUSE, LockWait, nextPause, NO_WAIT, REAL_TIME, Timer } from './lockWait';
 import { StateBackend } from './StateBackend';
+import { Unsaved, UnsavedChanges, UnsavedPlace } from './Unsaved';
 
 const isAbort = (error: unknown) => error instanceof Error && error.name === 'AbortError';
 
@@ -21,6 +22,7 @@ export class StateManager {
   private journalBroken = false;
   /** Open to more records until its turn comes or a whole write is asked for. */
   private gathering: Gathering | undefined;
+  private readonly unsavedChanges: Unsaved;
   private lockId: string | undefined;
   private taking: Promise<void> = Promise.resolve();
   /** Set by `stop`, after which no lock is taken. */
@@ -31,8 +33,11 @@ export class StateManager {
   constructor(
     private readonly backend: StateBackend,
     private readonly wait: LockWait = NO_WAIT,
+    unsavedPlace?: UnsavedPlace,
     private readonly timer: Timer = REAL_TIME
-  ) {}
+  ) {
+    this.unsavedChanges = new Unsaved(unsavedPlace);
+  }
 
   async read(): Promise<State> {
     return this.backend.read();
@@ -51,7 +56,7 @@ export class StateManager {
    */
   record(state: State, key: string): Promise<void> {
     const append = this.backend.append?.bind(this.backend);
-    if (!append) return this.write(state);
+    if (!append) return this.inTurn(() => this.save(state, [key]));
 
     const open = this.gathering;
     if (open?.state === state) {
@@ -71,7 +76,7 @@ export class StateManager {
     if (this.gathering?.keys === keys) this.gathering = undefined;
     this.requireLock('A write');
     if (this.journalBroken) {
-      await this.save(state);
+      await this.save(state, keys);
       return;
     }
 
@@ -80,6 +85,7 @@ export class StateManager {
       await append(lines.join(''));
     } catch (error) {
       this.journalBroken = true;
+      await this.unsavedChanges.failed(state, state.serial + keys.length, keys);
       throw error;
     }
     state.serial += keys.length;
@@ -98,16 +104,33 @@ export class StateManager {
    * Bumps the serial on the given state once the write is in place, so the caller keeps writing from the serial on disk.
    * Writes this Clay's version, since the state may now hold what an older one cannot read.
    * Gives a state written for the first time its lineage, which the given state keeps for the writes after.
+   * `keys` are the addresses the write is for, whose change is lost with it.
    */
-  private async save(state: State): Promise<void> {
+  private async save(state: State, keys: readonly string[] = []): Promise<void> {
     this.requireLock('A write');
     const serial = state.serial + 1;
     state.version = STATE_VERSION;
     state.lineage ??= randomUUID();
-    await this.backend.write({ version: state.version, serial, lineage: state.lineage, outputs: state.outputs, resources: state.resources, deposed: state.deposed });
+    try {
+      await this.backend.write({ version: state.version, serial, lineage: state.lineage, outputs: state.outputs, resources: state.resources, deposed: state.deposed });
+    } catch (error) {
+      await this.unsavedChanges.failed(state, serial, keys);
+      throw error;
+    }
     // eslint-disable-next-line require-atomic-updates -- the queue runs one turn at a time, and the serial moves only once the write is in place
     state.serial = serial;
     this.journalBroken = false;
+    await this.unsavedChanges.saved();
+  }
+
+  /** What this run changed that no write has saved; undefined where there is nothing. */
+  get unsaved(): UnsavedChanges | undefined {
+    return this.unsavedChanges.changes;
+  }
+
+  /** The file that held the unsaved state, where it was saved after all and the file could not be removed. */
+  get unsavedLeft(): Unsaved['left'] {
+    return this.unsavedChanges.left;
   }
 
   /** Under the lock, so a backend that cannot check and write in one step has no run write in between. */

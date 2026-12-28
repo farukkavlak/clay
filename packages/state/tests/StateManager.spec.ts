@@ -63,6 +63,8 @@ function gated(calls: string[]) {
   return { backend, take: () => take?.() };
 }
 
+const place = () => ({ name: 'kept', write: () => Promise.resolve(), remove: () => Promise.resolve() });
+
 const holding = (name: string): State => ({ version: STATE_VERSION, serial: 0, resources: { [`rt.${name}`]: { resourceType: 'rt', name, attributes: {} } } });
 
 describe('StateManager', () => {
@@ -440,6 +442,101 @@ describe('StateManager', () => {
       await run({ version: STATE_VERSION, serial: 0, resources: {} });
 
       expect(await fs.readdir(tmpDir)).toEqual(['test.state.json']);
+    });
+  });
+
+  describe('what a run changed that its state does not hold', () => {
+    it('is each address whose record failed, also after the journal broke', async () => {
+      const broken: StateBackend = { ...slow([], [1, 2]), append: () => Promise.reject(new Error('append failed')) };
+      const manager = new StateManager(broken, undefined, place());
+      await manager.lock('apply');
+      const state = holding('a');
+
+      await expect(manager.record(state, 'rt.a')).rejects.toThrow('append failed');
+      await expect(manager.record(state, 'rt.b')).rejects.toThrow('write 1 failed');
+
+      expect(manager.unsaved).toEqual({ addresses: ['rt.a', 'rt.b'], file: 'kept' });
+    });
+
+    it('is kept at the highest serial a write was tried with, as the backend may have taken it', async () => {
+      const serials: number[] = [];
+      const broken: StateBackend = { ...slow([], [1]), append: () => Promise.reject(new Error('append failed')) };
+      const manager = new StateManager(broken, undefined, { ...place(), write: async ({ serial }) => void serials.push(serial) });
+      await manager.lock('apply');
+      const state = { ...holding('a'), serial: 5 };
+
+      const together = [manager.record(state, 'rt.a'), manager.record(state, 'rt.b')];
+      for (const recorded of together) await expect(recorded).rejects.toThrow('append failed');
+      await expect(manager.write(state)).rejects.toThrow('write 1 failed');
+
+      expect(serials).toEqual([7, 7]);
+      expect(state.serial).toBe(5);
+    });
+
+    it('names the file left where it cannot be removed, and the write that works still does', async () => {
+      const error = new Error('remove failed');
+      const manager = new StateManager(slow([], [1]), undefined, { ...place(), remove: () => Promise.reject(error) });
+      await manager.lock('apply');
+      const state = holding('a');
+      await expect(manager.record(state, 'rt.a')).rejects.toThrow('write 1 failed');
+
+      await manager.write(state);
+
+      expect(manager.unsaved).toBeUndefined();
+      expect(manager.unsavedLeft).toEqual({ file: 'kept', error });
+    });
+
+    it('removes no file it did not write', async () => {
+      const removed: string[] = [];
+      const unwritable = { ...place(), write: () => Promise.reject(new Error('disk full')), remove: async () => void removed.push('kept') };
+      const manager = new StateManager(slow([], [1]), undefined, unwritable);
+      await manager.lock('apply');
+      const state = holding('a');
+      await expect(manager.record(state, 'rt.a')).rejects.toThrow('write 1 failed');
+      expect(manager.unsaved).toMatchObject({ failure: { error: { message: 'disk full' }, before: false } });
+
+      await manager.write(state);
+
+      expect(removed).toEqual([]);
+    });
+
+    it('says the file holds an earlier state where a later one could not be kept', async () => {
+      let writes = 0;
+      const full = { ...place(), write: () => (++writes === 1 ? Promise.resolve() : Promise.reject(new Error('disk full'))) };
+      const manager = new StateManager(slow([], [1, 2]), undefined, full);
+      await manager.lock('apply');
+      const state = holding('a');
+      await expect(manager.record(state, 'rt.a')).rejects.toThrow('write 1 failed');
+      await expect(manager.record(state, 'rt.b')).rejects.toThrow('write 2 failed');
+
+      expect(manager.unsaved).toMatchObject({ addresses: ['rt.a', 'rt.b'], failure: { error: { message: 'disk full' }, before: true } });
+    });
+
+    it.each([
+      ['no failure once a later write to the file works', [1, 2], 1, false, undefined],
+      ['no earlier state in a file removed since', [1, 3], 2, true, { error: new Error('disk full'), before: false }],
+    ])('says %s', async (_, refused, full, saveBetween, failure) => {
+      let writes = 0;
+      const manager = new StateManager(slow([], refused), undefined, { ...place(), write: () => (++writes === full ? Promise.reject(new Error('disk full')) : Promise.resolve()) });
+      await manager.lock('apply');
+      const state = holding('a');
+      await expect(manager.record(state, 'rt.a')).rejects.toThrow('write 1 failed');
+      if (saveBetween) await manager.write(state);
+      await expect(manager.record(state, 'rt.b')).rejects.toThrow(/write \d failed/);
+
+      expect(manager.unsaved?.failure).toEqual(failure);
+    });
+
+    it('leaves out what a later write saved', async () => {
+      const manager = new StateManager(slow([], [1, 3]), undefined, place());
+      await manager.lock('apply');
+      const state = holding('a');
+
+      await expect(manager.record(state, 'rt.a')).rejects.toThrow('write 1 failed');
+      await manager.write(state);
+      await expect(manager.record(state, 'rt.b')).rejects.toThrow('write 3 failed');
+
+      expect(manager.unsaved).toEqual({ addresses: ['rt.b'], file: 'kept' });
     });
   });
 });

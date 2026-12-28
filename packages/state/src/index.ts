@@ -3,6 +3,8 @@ export * from './StateBackend';
 export * from './lockInfo';
 export type { LockWait, Timer } from './lockWait';
 export * from './stateFile';
+export type { UnsavedChanges, UnsavedPlace } from './Unsaved';
+export { UnsavedFile } from './backends/UnsavedFile';
 export { isToWrite } from './pushedState';
 export * from './backends/LocalBackend';
 export * from './backends/HttpBackend';

@@ -8,7 +8,7 @@ import { checkNames, Environment, Settings } from './settings';
 import { PackageStores, storeFrom } from './storeFrom';
 import { checkNotBeside, checkNotWorkspaceState, LOCK_BESIDE, workspaceAt } from './workspaces';
 
-const BESIDE_A_FILE = [...LOCK_BESIDE, '.bak', '.journal', '.tmp'];
+const BESIDE_A_FILE = [...LOCK_BESIDE, '.bak', '.journal', '.tmp', '.unsaved'];
 
 /** The state next to the configuration, which a directory inside another's folder of workspaces would share. */
 export function defaultLocal(workingDir: string): LocalBackend {

@@ -49,7 +49,7 @@ function triesOnGo(backend: LocalBackend, lockWait: LockWait) {
     await go.promise;
     return lock(info);
   };
-  return { manager: new StateManager(backend, lockWait, new FakeTime()), started: started.promise, letGo: go.open };
+  return { manager: new StateManager(backend, lockWait, undefined, new FakeTime()), started: started.promise, letGo: go.open };
 }
 
 describe('a run that waits for the lock', () => {
@@ -60,7 +60,7 @@ describe('a run that waits for the lock', () => {
   const held = async () => JSON.parse(await fs.readFile(lockPath(), 'utf8')) as LockInfo;
   const holder: LockInfo = { ...newLockInfo('state rm'), created: '2026-11-07T10:00:00.000Z' };
   const wait = (seconds: number): LockWait => ({ seconds, told: (locked) => told.push(locked) });
-  const managerOn = (seconds: number, time: Timer, at = dir) => new StateManager(new LocalBackend(at), wait(seconds), time);
+  const managerOn = (seconds: number, time: Timer, at = dir) => new StateManager(new LocalBackend(at), wait(seconds), undefined, time);
 
   beforeEach(async () => {
     dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-lock-wait-'));
@@ -127,7 +127,7 @@ describe('a run that waits for the lock', () => {
       return lock(info);
     };
 
-    await expect(new StateManager(backend, wait(10), time).lock('apply')).rejects.toThrow(/^Waited 10s for the lock/);
+    await expect(new StateManager(backend, wait(10), undefined, time).lock('apply')).rejects.toThrow(/^Waited 10s for the lock/);
     expect(time.pauses).toEqual([1000]);
   });
 
