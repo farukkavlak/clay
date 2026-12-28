@@ -1,15 +1,14 @@
 import { AttributeValue, ConfigError, Position } from '@clay/parser';
 
-import { itemTypes } from '../values/itemTypes';
 import { MAX_SIZE, megabytes, sizeOf, STATE_SIZE } from '../values/size';
-import { sensitiveOf, Value } from '../values/Value';
+import { hasText, sensitiveOf, Value } from '../values/Value';
 
 /** What makes a value of others, which may hold one of them many times over. Any other node reads a value there is, as every instance of a block. */
 const MAKERS = new Set<AttributeValue['type']>(['List', 'Map', 'For', 'Call', 'Template']);
 
 const tooLarge = (most: number, position: Position) => new ConfigError(`This gives a value larger than ${megabytes(most)} MB`, position);
 
-const typeSize = ({ type }: Value) => (itemTypes(type).length > 0 ? sizeOf(type) : 0);
+const typeSize = ({ type }: Value) => (hasText(type) || type.kind === 'dynamic' ? 0 : sizeOf(type));
 
 /** The type is measured too, since it is as large where the value is not known yet. */
 export function withinSize(node: AttributeValue, value: Value): Value {
