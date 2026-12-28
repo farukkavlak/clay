@@ -58,7 +58,8 @@ describe('a file that is not UTF-8 text', () => {
 
   it('is refused where it is the journal of a stopped run, read beside the state', async () => {
     await runIn(dir, ['apply', '--yes']);
-    await spoil('clay.state.json.journal');
+    const entry = JSON.stringify({ serial: 0, key: 'null_resource.r', resource: null, deposed: null });
+    await fs.writeFile(path.join(dir, 'clay.state.json.journal'), Buffer.concat([Buffer.from(`${entry}\n"`), Buffer.from([0xfe]), Buffer.from('"\n')]));
 
     const { code, stderr } = await runIn(dir, ['plan']);
 
