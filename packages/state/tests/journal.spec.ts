@@ -231,6 +231,33 @@ describe('the journal', () => {
       expect(backup).toEqual(stopped);
     });
 
+    it('is backed up beside the state where the two are longer together than one text can be', async () => {
+      const content = 'x'.repeat(60 * 1024 * 1024);
+      const keys = Array.from({ length: 9 }, (_, at) => `rt.r${at}`);
+      for (const key of keys) state.resources[key] = resource(key.slice(3), content);
+      await Promise.all(keys.map((key) => manager.record(state, key)));
+      await manager.unlock();
+      await manager.lock('state rm');
+
+      await manager.write({ ...emptyState(), lineage: state.lineage, serial: state.serial });
+
+      expect(await heldKeys()).toEqual([]);
+      await fs.rename(`${statePath()}.bak`, statePath());
+      await fs.rename(`${statePath()}.bak.journal`, journalPath());
+      expect(await heldKeys()).toEqual(['rt.a', ...keys]);
+    }, 60_000);
+
+    it('leaves no journal of an older backup beside the one that holds it', async () => {
+      await fs.writeFile(`${statePath()}.bak.journal`, 'older');
+      await manager.record(state, 'rt.a');
+      await manager.unlock();
+      await manager.lock('apply');
+
+      await manager.write(state);
+
+      expect(await fs.readdir(tmpDir)).toEqual(['clay.state.json', 'clay.state.json.bak', 'clay.state.json.lock']);
+    });
+
     it('is read without its last line where that line was cut short', async () => {
       state.resources['rt.b'] = resource('b');
       await manager.record(state, 'rt.b');

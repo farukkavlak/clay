@@ -276,11 +276,13 @@ past that point says what was no longer sent; where a server needs it, name its 
    again with what is known by then. A value the plan showed that comes out different,
    or a replace where the plan showed an update, stops the run before it changes. What
    the provider returns is held to that plan. The state is written to a temporary file
-   and renamed, `clay.state.json.bak` keeps the state from before the run, and a lock
-   file stops two runs at once. The first Ctrl-C starts nothing new, waits for what
-   runs, saves it and unlocks; a second exits at once. SIGTERM and SIGHUP act as the first
-   Ctrl-C does. A terminal sends Ctrl-C, and SIGHUP when it closes, to a `command_exec`
-   command too, which then fails.
+   and renamed, and `clay.state.json.bak` keeps the state from before the run. Where that
+   state and its journal are too large to join, about 512 MB, the journal is kept beside
+   it as `clay.state.json.bak.journal`: to go back, copy both, to `clay.state.json` and
+   `clay.state.json.journal`. A lock file stops two runs at once. The first Ctrl-C starts
+   nothing new, waits for what runs, saves it and unlocks; a second exits at once. SIGTERM
+   and SIGHUP act as the first Ctrl-C does. A terminal sends Ctrl-C, and SIGHUP when it
+   closes, to a `command_exec` command too, which then fails.
 
 An error says where it was written:
 

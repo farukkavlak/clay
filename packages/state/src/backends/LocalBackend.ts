@@ -122,6 +122,10 @@ export class LocalBackend implements NamedWorkspace {
     if (this.filePath !== this.defaultPath) this.making = true;
   }
 
+  private get backupJournalPath(): string {
+    return `${this.filePath}.bak.journal`;
+  }
+
   /** The folder of a named workspace is Clay's own, unlike the one a `path` setting names. */
   private async makeFolder(): Promise<void> {
     const folder = path.dirname(this.filePath);
@@ -137,7 +141,7 @@ export class LocalBackend implements NamedWorkspace {
   async remove(): Promise<void> {
     if (this.filePath === this.defaultPath) throw new ExpectedError('The state of the default workspace is not removed');
 
-    for (const file of [this.journalPath, `${this.filePath}.bak`, this.filePath]) await fs.rm(file, { force: true });
+    for (const file of [this.journalPath, this.backupJournalPath, `${this.filePath}.bak`, this.filePath]) await fs.rm(file, { force: true });
     await syncDir(path.dirname(this.filePath));
   }
 
@@ -206,12 +210,28 @@ export class LocalBackend implements NamedWorkspace {
     this.journalNamed = false;
   }
 
-  /** As it is read, so what a stopped run left in the journal is in the backup too. */
+  /** With what a stopped run left in the journal. */
   private async copyBefore(): Promise<void> {
     const journal = await this.readJournal();
     const content = await fs.readFile(this.filePath);
-    // Its name is flushed with the directory once the state is renamed.
-    await writeSynced(`${this.filePath}.bak`, journal ? serializeState(parseState(utf8Text(content, this.filePath), this.filePath, journal)) : content);
+    const joined = journal && this.joined(content, journal);
+    // The journal of an older backup does not follow this one.
+    await fs.rm(this.backupJournalPath, { force: true });
+    if (journal && joined === undefined) await writeSynced(this.backupJournalPath, journal.content);
+    // The names are flushed with the directory once the state is renamed.
+    await writeSynced(`${this.filePath}.bak`, joined ?? content);
+  }
+
+  /** Undefined where the two are longer together than one text can be; they are then backed up apart. */
+  private joined(content: Uint8Array, journal: Journal): string | undefined {
+    const state = parseState(utf8Text(content, this.filePath), this.filePath, journal);
+    try {
+      return serializeState(state);
+    } catch (error) {
+      if (error instanceof RangeError && error.message === 'Invalid string length') return undefined;
+
+      throw error;
+    }
   }
 
   async append(lines: readonly string[]): Promise<void> {

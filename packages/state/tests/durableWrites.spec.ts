@@ -78,7 +78,14 @@ describe('a local write a power loss cannot undo', () => {
 
     await new LocalBackend(dir).write(holding(3));
 
-    expect(seen.steps).toEqual(['sync clay.state.json.bak', 'sync clay.state.json.tmp', 'rename clay.state.json.tmp clay.state.json', 'sync dir', 'rm clay.state.json.journal']);
+    expect(seen.steps).toEqual([
+      'rm clay.state.json.bak.journal',
+      'sync clay.state.json.bak',
+      'sync clay.state.json.tmp',
+      'rename clay.state.json.tmp clay.state.json',
+      'sync dir',
+      'rm clay.state.json.journal',
+    ]);
   });
 
   it.each([

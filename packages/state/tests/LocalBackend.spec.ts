@@ -33,6 +33,7 @@ describe('LocalBackend', () => {
     await backend.write({ ...emptyState(), lineage: 'dev' });
     await backend.append(['line\n']);
     await fs.writeFile(`${backend.location}.bak`, 'before', 'utf8');
+    await fs.writeFile(`${backend.location}.bak.journal`, 'line\n', 'utf8');
     await fs.writeFile(`${backend.location}.lock`, JSON.stringify(lockInfo), 'utf8');
     return backend;
   };
@@ -267,7 +268,13 @@ describe('LocalBackend', () => {
   describe('a named workspace removed', () => {
     it('loses its state, backup and journal, and keeps the lock it is removed under', async () => {
       const backend = await writtenDev();
-      await expect(fs.readdir(devFolder())).resolves.toEqual(['clay.state.json', 'clay.state.json.bak', 'clay.state.json.journal', 'clay.state.json.lock']);
+      await expect(fs.readdir(devFolder())).resolves.toEqual([
+        'clay.state.json',
+        'clay.state.json.bak',
+        'clay.state.json.bak.journal',
+        'clay.state.json.journal',
+        'clay.state.json.lock',
+      ]);
 
       await backend.remove();
 
