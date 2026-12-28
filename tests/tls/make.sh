@@ -34,5 +34,5 @@ openssl x509 -req -days 36500 -in "$work/chained.csr" -CA intermediate.pem -CAke
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 36500 \
   -subj /CN=localhost -addext subjectAltName=DNS:localhost,IP:127.0.0.1 -keyout self.key -out self.pem
 
-# A key OpenSSL holds too weak to use.
-openssl req -x509 -newkey rsa:1024 -nodes -days 36500 -subj /CN=weak -keyout weak.key -out weak.pem
+# A key too weak for the OpenSSL of every supported Node; that of Node 22.15 takes 1024 bits.
+openssl req -x509 -newkey rsa:512 -nodes -days 36500 -subj /CN=weak -keyout weak.key -out weak.pem
