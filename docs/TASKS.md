@@ -1538,7 +1538,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       store returns is reported as a bug in Clay
 - [x] A small value a provider gives can stand for one too large to walk, as a map that holds
       one map under two keys, 40 times over, and Clay never ends on it. It needs a limit of size
-- [ ] The same in the configuration, as `locals` that each hold the last one under two keys
+- [x] The same in the configuration, as `locals` that each hold the last one under two keys
 - [x] An object is lost where a provider's `create` returns, or says it made, an instance of a
       class: the answer is refused as no object, though its fields could be kept
 - [ ] A string longer than Node can hold is reported as a bug in Clay, and not as a mistake
@@ -1547,6 +1547,8 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       lost from it. Many objects can add up to it, though each is within its limit
 - [ ] `jsonText` runs out of memory on a text of tens of millions of characters it escapes itself,
       as DEL or a zero-width space, and Node ends with the state not written
+- [ ] Reading each item of a list works out the paths of all its sensitive parts again, so a list
+      of 30,000 sensitive items takes seconds, and one near the size limit minutes
 - [ ] An error met while a lock is released is only named in the message about the lock, so
       a bug in Clay there shows no stack
 - [x] `tryAt`, `withPlace`, `hidingReason` and the refresh's `readBack` catch every error, so

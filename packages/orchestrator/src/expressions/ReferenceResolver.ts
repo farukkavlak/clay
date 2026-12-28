@@ -42,6 +42,7 @@ import { unknownOf, UnresolvedReferenceError } from './UnresolvedReferenceError'
 import { readPath } from './readPath';
 import { ResourceResolver } from './ResourceResolver';
 import { VariableResolver } from './VariableResolver';
+import { gathered, withinSize } from './withinSize';
 import { Source, WrittenTypes } from './references/WrittenTypes';
 import { Evaluator, Reading, READING } from './Evaluator';
 import { ForResolver } from './ForResolver';
@@ -309,16 +310,20 @@ export class ReferenceResolver {
     return withinNesting(node, this.resolveItem(node, emptyState(), unkeyed(context), { ...READING, asWritten: true }));
   }
 
-  /** A literal list is a tuple and a literal map an object. */
   private resolveIn(node: AttributeValue, state: State, context: Context | undefined, reading: Reading): Value {
+    return withinSize(node, this.resolveNode(node, state, context, reading));
+  }
+
+  /** A literal list is a tuple and a literal map an object. */
+  private resolveNode(node: AttributeValue, state: State, context: Context | undefined, reading: Reading): Value {
     if (node.type === 'Reference') return this.resolve(node, state, context, reading);
     if (node.type === 'Bound') return this.resolveBound(node, state, context, reading);
     if (node.type === 'Call') return this.resolveCall(node, state, context, reading);
     if (node.type === 'Index') return this.resolveIndex(node, state, context, reading);
     if (node.type === 'For') return this.fors.resolveFor(node, state, context, reading);
     if (node.type === 'Template') return this.templates.resolveTemplate(node.value, state, context, reading);
-    if (node.type === 'List') return this.resolveList(node.value, state, context, reading);
-    if (node.type === 'Map') return this.resolveMap(node.value, state, context, reading);
+    if (node.type === 'List') return this.resolveList(node, state, context, reading);
+    if (node.type === 'Map') return this.resolveMap(node, state, context, reading);
     if (isOperation(node)) return this.operations.resolveOperation(node, state, context, reading);
 
     return literal(node);
@@ -335,12 +340,14 @@ export class ReferenceResolver {
     return this.resolveItem(node, emptyState(), context, { given, asWritten: true, byType: true });
   }
 
-  private resolveList(items: AttributeValue[], state: State, context: Context | undefined, reading: Reading): Value {
-    return tupleOf(items.map((item) => this.resolveItem(item, state, context, reading)));
+  private resolveList(node: Extract<AttributeValue, { type: 'List' }>, state: State, context: Context | undefined, reading: Reading): Value {
+    return tupleOf(gathered(node, node.value, (item) => this.resolveItem(item, state, context, reading)));
   }
 
-  private resolveMap(entries: Record<string, AttributeValue>, state: State, context: Context | undefined, reading: Reading): Value {
-    return objectOf(Object.entries(entries).map(([key, item]) => [key, this.resolveItem(item, state, context, reading)]));
+  private resolveMap(node: Extract<AttributeValue, { type: 'Map' }>, state: State, context: Context | undefined, reading: Reading): Value {
+    const values = gathered(node, Object.values(node.value), (item) => this.resolveItem(item, state, context, reading));
+
+    return objectOf(Object.keys(node.value).map((key, index) => [key, values[index]]));
   }
 
   /** At plan time an item only the apply knows becomes UNKNOWN by itself, so the rest of its list or map stays known. */

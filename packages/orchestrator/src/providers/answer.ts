@@ -2,6 +2,7 @@ import { ExactNumber, isRecord, MAX_NESTING, Schema } from '@clay/provider';
 import { askOutsideNow, ExpectedError, OutsideError } from '@clay/core';
 
 import { spelled } from '../spelled';
+import { AROUND, INDENT, LARGER, lengthOf, MAX_SIZE } from '../values/size';
 
 /** What a provider answered, copied, so nothing after it reads the provider's own object, which may hold itself or run code when read. */
 export interface Answer {
@@ -10,20 +11,15 @@ export interface Answer {
   readonly unheld: ReadonlyMap<string, string>;
 }
 
-const MEGABYTES = 64;
-
-/** What an answer or a schema may still take: about the characters it is in a state file, before any is escaped. A state is one text, which Node holds up to about 512 MB. */
+/** What an answer or a schema may still take. */
 export class Room {
-  left = MEGABYTES * 1024 * 1024;
+  left = MAX_SIZE;
 }
 
 /** Why a value is not copied, to follow its name. */
 class NotCopied extends ExpectedError {}
 
-const tooLarge = () => new NotCopied(`is larger than ${MEGABYTES} MB`);
-
-/** The quotes, the comma and the end of the line. */
-const AROUND = 4;
+const tooLarge = () => new NotCopied(`is ${LARGER}`);
 
 /** The parts of a list or a record, each read once; undefined where the value is neither. A list is not read where it has more items than `most`. */
 function partsOf(value: unknown, most: number): unknown[] | Record<string, unknown> | 'too many' | undefined {
@@ -31,11 +27,6 @@ function partsOf(value: unknown, most: number): unknown[] | Record<string, unkno
     if (!Array.isArray(value)) return isRecord(value) ? { ...value } : undefined;
     return value.length > most ? 'too many' : [...(value as unknown[])];
   });
-}
-
-function lengthOf(value: unknown): number {
-  if (typeof value === 'string') return value.length;
-  return askOutsideNow(() => (value instanceof ExactNumber ? value.toString().length : 0));
 }
 
 /** Copies at most `levels` deep, and no more than there is room for: a small value stands for a huge one where it holds a part many times. */
@@ -47,11 +38,11 @@ class Copier {
 
   /** A value of any other kind than a list or a record is kept as it is, for its type to refuse. */
   copyOf(value: unknown, depth = 0): unknown {
-    this.take(2 * depth + AROUND);
+    this.take(INDENT * depth + AROUND);
     const parts = partsOf(value, this.room.left / AROUND);
     if (parts === 'too many') throw tooLarge();
     if (parts === undefined) {
-      this.take(lengthOf(value));
+      this.take(askOutsideNow(() => lengthOf(value)));
       return value;
     }
     if (depth === this.levels) throw new NotCopied(`is nested more than ${MAX_NESTING} levels deep`);

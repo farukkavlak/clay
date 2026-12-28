@@ -8,6 +8,7 @@ import { shown } from '../shown';
 import { items, spelled } from '../spelled';
 import { article, child, described, nullSource, plainOf, sensitiveOf, unordered, Value, valueOf, withSensitive } from './Value';
 import { isSensitive, mayBeAllSensitive } from './sensitive';
+import { LARGER, MAX_SIZE, sizeOf } from './size';
 import { withLeftOut } from './withLeftOut';
 
 /** Carries the attribute, so the caller can report its position; undefined for a missing attribute. `atName` where the name itself is wrong. */
@@ -296,6 +297,7 @@ function checkNames(resource: string, schema: Schema, config: Record<string, Val
  */
 export function conformed(resource: string, schema: Schema, config: Record<string, Value>): Record<string, Value> {
   checkNames(resource, schema, config);
+  if (sizeOf(plainOf(config)) > MAX_SIZE) throw new SchemaMismatch(`${resource} is given values ${LARGER} together`);
 
   const given = Object.entries(config).filter(([, value]) => value.data !== null);
   return Object.fromEntries(given.map(([name, value]) => [name, converted(resource, value, schema[name].type, [name])]));

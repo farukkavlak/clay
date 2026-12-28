@@ -1,0 +1,128 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { clayOutput, failureIn } from '../helpers';
+
+const MEGABYTE = 1024 * 1024;
+
+/** Each local holds the one before it twice, so the value doubles with each. */
+const doubling = (first: string, each: (last: string) => string, times = 40) => {
+  const locals = Array.from({ length: times }, (_, step) => `  l${step + 1} = ${each(`local.l${step}`)}`);
+  return `variable "v" {\n  type    = string\n  default = "s"\n}\nlocals {\n  l0 = ${first}\n${locals.join('\n')}\n}\n`;
+};
+
+describe('a value too large to walk or to keep', () => {
+  let dir: string;
+
+  const written = async (config: string) => fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-size-'));
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it.each([['validate'], ['plan'], ['apply', '--yes']])('is refused by %s at the local that makes it, before anything is written', async (...command) => {
+    await written(doubling('"s"', (last) => `{ a = ${last}, b = ${last} }`));
+
+    const refused = await failureIn(dir, ...command);
+
+    expect(refused.code).toBe(1);
+    expect(refused.stderr).toMatch(/This gives a value larger than 64 MB\n\n {2}on main\.clay line \d+, in local "l\d+":\n\n.* = \{ a = local\.l\d+, b = local\.l\d+ \}\n +\^/);
+    await expect(fs.readdir(dir)).resolves.toEqual(['main.clay']);
+  });
+
+  it.each([
+    ['a value not known yet, whose type alone doubles', 'var.v', (last: string) => `var.v == "x" ? [${last}, ${last}] : [${last}, ${last}]`],
+    ['a list, whose type stays small', `"${'s'.repeat(MEGABYTE)}"`, (last: string) => `tolist([${last}, ${last}])`],
+    ['a text', `"${'s'.repeat(MEGABYTE)}"`, (last: string) => `"\${${last}}\${${last}}"`],
+  ])('is refused for %s', async (_, first, each) => {
+    await written(doubling(first, each));
+
+    const refused = await failureIn(dir, 'plan');
+
+    expect(refused.stderr).toContain('This gives a value larger than 64 MB\n\n  on main.clay line ');
+  });
+
+  it.each([
+    ['a list', (last: string) => `[${Array.from({ length: 200 }, () => last).join(', ')}]`],
+    ['a map', (last: string) => `{ ${Array.from({ length: 200 }, (_, at) => `k${at} = ${last}`).join(', ')} }`],
+    ['a for', (last: string) => `[for i in local.l1 : ${last}]`],
+    ['a for with keys', (last: string) => `{ for i, x in local.l1 : "k\${i}" => ${last} }`],
+  ])('is refused for %s of sensitive values before their marks fill the memory', async (_, each) => {
+    const first = `[${Array.from({ length: 200 }, () => 'local.l0').join(', ')}]`;
+    const more = Array.from({ length: 2 }, (__, step) => `  l${step + 2} = ${each(`local.l${step + 1}`)}`);
+    await written(`locals {\n  l0 = sensitive("s")\n  l1 = ${first}\n${more.join('\n')}\n}\n`);
+
+    const refused = await failureIn(dir, 'plan');
+
+    expect(refused.stderr).toContain('This gives a value larger than 64 MB\n\n  on main.clay line ');
+  });
+
+  it('is read where many objects or modules make it together, as each is within the limit', async () => {
+    await fs.writeFile(path.join(dir, 'long.txt'), 'x'.repeat(40 * MEGABYTE), 'utf8');
+    await written(
+      `resource "local_file" "f" {\n  count   = 2\n  path    = "${dir}/out\${count.index}.txt"\n  content = sensitive(file("long.txt"))\n}\noutput "paths" {\n  value = [for f in local_file.f : f.path]\n}\n`
+    );
+
+    expect(await clayOutput(dir, 'plan')).toContain('Plan: 2 to add');
+  });
+
+  it('is refused where it is read and no state could hold it', async () => {
+    await fs.mkdir(path.join(dir, 'm'));
+    await fs.writeFile(path.join(dir, 'long.txt'), 'x'.repeat(40 * MEGABYTE), 'utf8');
+    await fs.writeFile(path.join(dir, 'm', 'main.clay'), 'output "t" {\n  value = file("long.txt")\n}\n', 'utf8');
+    await written('module "m" {\n  source = "./m"\n  count  = 14\n}\noutput "n" {\n  value = length(module.m)\n}\n');
+
+    const refused = await failureIn(dir, 'plan');
+
+    expect(refused.stderr).toContain('This gives a value larger than 512 MB\n\n  on main.clay line 6, in output "n":');
+  });
+
+  it('is refused where it is read and only its type is that large', async () => {
+    const outputs = Array.from({ length: 60 }, (_, at) => `output "o${at}" {\n  value = local.l16\n}`);
+    await fs.mkdir(path.join(dir, 'm'));
+    await fs.writeFile(
+      path.join(dir, 'm', 'main.clay'),
+      `${doubling('var.v', (last) => `var.v == "x" ? [${last}, ${last}] : [${last}, ${last}]`, 16)}${outputs.join('\n')}\n`,
+      'utf8'
+    );
+    await written('module "m" {\n  source = "./m"\n}\noutput "n" {\n  value = module.m\n}\n');
+
+    const refused = await failureIn(dir, 'validate');
+
+    expect(refused.stderr).toContain('This gives a value larger than 512 MB\n\n  on main.clay line 5, in output "n":');
+  });
+
+  it('is refused where a long text is held many times over', async () => {
+    await fs.writeFile(path.join(dir, 'long.txt'), 'x'.repeat(10 * MEGABYTE), 'utf8');
+    await written('output "o" {\n  value = [for i in [1, 2, 3, 4, 5, 6, 7] : file("long.txt")]\n}\n');
+
+    const refused = await failureIn(dir, 'apply', '--yes');
+
+    expect(refused.stderr).toContain('This gives a value larger than 64 MB\n\n  on main.clay line 2, in output "o":');
+  });
+
+  it('is refused at the block whose values are that large together, and nothing is made', async () => {
+    await fs.writeFile(path.join(dir, 'long.txt'), 'x'.repeat(40 * MEGABYTE), 'utf8');
+    await written('resource "local_file" "f" {\n  path    = file("long.txt")\n  content = file("long.txt")\n}\n');
+
+    const refused = await failureIn(dir, 'apply', '--yes');
+
+    expect(refused.stderr).toContain('local_file is given values larger than 64 MB together\n\n  on main.clay line 1, in resource "local_file" "f":');
+    await expect(fs.access(path.join(dir, 'clay.state.json'))).rejects.toThrow('ENOENT');
+  });
+
+  it('is kept where it is large and within the limit', async () => {
+    await fs.writeFile(path.join(dir, 'long.txt'), 'x'.repeat(40 * MEGABYTE), 'utf8');
+    await written('output "o" {\n  sensitive = true\n  value     = file("long.txt")\n}\n');
+
+    await clayOutput(dir, 'apply', '--yes');
+
+    const { size } = await fs.stat(path.join(dir, 'clay.state.json'));
+    expect(size).toBeGreaterThan(40 * MEGABYTE);
+  });
+});

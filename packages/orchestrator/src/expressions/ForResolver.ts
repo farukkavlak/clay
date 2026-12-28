@@ -27,6 +27,7 @@ import { isAllSensitive, mayBeSensitive, sensitiveOf, sensitiveSomewhere, tupleO
 import { anyItemMarks, fewest, isSensitive, marksOfWhole, maybeMarks, mayBeAllSensitive, Whole, wholeWhere } from '../values/sensitive';
 import { unknownOf, UnresolvedReferenceError } from './UnresolvedReferenceError';
 import { Evaluator, Reading } from './Evaluator';
+import { gathered } from './withinSize';
 
 function withNames(reading: Reading, node: ForNode, [key, value]: ForItem): Reading {
   const names = new Map(reading.given).set(node.valueName, value);
@@ -129,9 +130,7 @@ export class ForResolver {
     const whole = { sensitive: isAllSensitive(collection) || picked.whole.sensitive, maybe: picked.whole.maybe };
     if (picked.later) throw this.laterPicked(node, picked, whole, state, context);
 
-    const made = node.key
-      ? this.resolveForObject(node, node.key, picked.items, whole, state, context)
-      : tupleOf(picked.items.map((itemNames) => this.evaluate.resolveItem(node.body, state, context, itemNames)));
+    const made = node.key ? this.resolveForObject(node, node.key, picked.items, whole, state, context) : tupleOf(this.bodiesOf(node, picked.items, state, context));
 
     return wholeWhere(made, whole.sensitive, whole.maybe);
   }
@@ -153,6 +152,10 @@ export class ForResolver {
     };
   }
 
+  private bodiesOf(node: ForNode, items: Reading[], state: State, context: Context | undefined): Value[] {
+    return gathered(node, items, (itemNames) => this.evaluate.resolveItem(node.body, state, context, itemNames));
+  }
+
   private readItemByType(node: ForNode, itemNames: Reading, context: Context | undefined): void {
     if (node.key) checkKey(this.evaluate.byType(node.key, context, itemNames), node.key.position);
     this.evaluate.byType(node.body, context, itemNames);
@@ -166,7 +169,7 @@ export class ForResolver {
   private laterPicked(node: ForNode, { items, kept }: Picked, whole: Whole, state: State, context: Context | undefined): UnresolvedReferenceError {
     const { key } = node;
     const keys = key ? items.map((itemNames) => this.checkedKey(key, state, context, itemNames)) : [];
-    const bodies = items.map((itemNames) => this.evaluate.resolveItem(node.body, state, context, itemNames));
+    const bodies = this.bodiesOf(node, items, state, context);
     if (key && !node.grouped)
       refuseDuplicateKeys(
         keys.filter((_, index) => kept[index]),
@@ -198,9 +201,18 @@ export class ForResolver {
 
   /** Resolves every key and value first, so an error in any item is found even when another key is unknown. */
   private resolveForObject(node: ForNode, key: AttributeValue, items: Reading[], whole: Whole, state: State, context: Context | undefined): Value {
-    const entries = items.map((itemNames): ForItem => [this.evaluate.resolveItem(key, state, context, itemNames), this.evaluate.resolveItem(node.body, state, context, itemNames)]);
+    const keys: Value[] = [];
+    const bodies = gathered(node, items, (itemNames) => {
+      keys.push(this.evaluate.resolveItem(key, state, context, itemNames));
+      return this.evaluate.resolveItem(node.body, state, context, itemNames);
+    });
 
-    return forObject(entries, node.grouped === true, whole, key.position);
+    return forObject(
+      keys.map((found, index): ForItem => [found, bodies[index]]),
+      node.grouped === true,
+      whole,
+      key.position
+    );
   }
 
   /**
