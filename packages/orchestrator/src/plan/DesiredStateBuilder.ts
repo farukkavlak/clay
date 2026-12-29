@@ -236,7 +236,7 @@ export class DesiredStateBuilder {
   private async planInstance(address: Address, block: ResourceBlock, alias: string | undefined, dependencies: string[], state: State): Promise<ConfiguredResource> {
     tryAt(block.position, spell(block), address, () => this.moveIn(address, state));
     // Before the import, which is given these; they cannot read this instance, as that is a cycle.
-    const attributes = this.resolveForPlan(block, state, address);
+    const attributes = this.reads.inputsOf(this.walk, block.attributes, spell(block), address, state);
     const current = await this.currentAt(address, block, alias, attributes, state);
     const ignoring = this.ignoringIn(block, alias, current);
     const change = await this.askProvider(address, block, alias, current, attributes, ignoring);
@@ -384,24 +384,12 @@ export class DesiredStateBuilder {
     const kept: DestroyProvisioner[] = [];
     for (const provisioner of block.provisioners ?? []) {
       if (!creates && provisioner.when !== 'destroy') continue;
-      const given = Object.fromEntries(
-        Object.entries(provisioner.attributes).map(([name, value]) => [name, tryAt(value.position, declaration, address, () => this.reads.resolveOrUnknown(value, state, address))])
-      );
+      const given = this.reads.inputsOf(this.walk, provisioner.attributes, declaration, address, state);
       const checked = await this.provisioning.check(provisioner, given, declaration, address);
       if (provisioner.when === 'destroy') kept.push(keptFor(provisioner, checked));
     }
 
     return kept.length > 0 ? { destroyProvisioners: kept } : {};
-  }
-
-  private resolveForPlan(block: ResourceBlock, state: State, context: Context): Record<string, Value> {
-    const resolved: Record<string, Value> = {};
-    const declaration = spell(block);
-
-    for (const [key, value] of Object.entries(block.attributes))
-      resolved[key] = tryAt(value.position, declaration, context, () => this.reads.resolveOrUnknown(value, state, context));
-
-    return resolved;
   }
 
   private resolveNode(node: ValueNode, value: AttributeValue, instance: ModuleAddress, state: State): Value {

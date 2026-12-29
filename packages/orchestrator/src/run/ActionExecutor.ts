@@ -6,7 +6,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 import { conformValues, writtenAt } from '../values/conformValues';
 import { deposedAt, objectAt } from '../held';
-import { tryAt, withPlace } from '../place';
+import { withPlace } from '../place';
 import { resourceBlockIn } from '../keys';
 import { keepPrior } from '../plan/ignoredChanges';
 import { ConfiguredProvider } from '../providers/ConfigHiding';
@@ -15,11 +15,11 @@ import { heldBy, hidingReason, inconsistent } from '../providers/providerResult'
 import { Limit } from '../providers/Limit';
 import { ProviderInstances } from '../providers/ProviderInstances';
 import { SameObjects } from '../checks/sameObject';
-import { ReferenceResolver } from '../expressions/ReferenceResolver';
 import { shown } from '../shown';
 import { TypeMismatch, typedValues } from '../values/typed';
 import { plainOf, sensitiveAmong, Value } from '../values/Value';
 import { Versions } from '../values/Versions';
+import { BlockReader } from '../walk/BlockReader';
 import { Ignoring, ResourcePlan, ResourcePlanner } from '../plan/ResourcePlanner';
 import { ProvisionerPrint, ProvisionerRunner } from './ProvisionerRunner';
 
@@ -116,7 +116,7 @@ export class ActionExecutor {
   constructor(
     private readonly providers: ProviderInstances,
     private readonly provisioners: ProvisionerRunner,
-    private readonly resolver: ReferenceResolver,
+    private readonly reads: BlockReader,
     private readonly planner: ResourcePlanner,
     private readonly sameObjects: SameObjects,
     private readonly versions: Versions,
@@ -176,7 +176,7 @@ export class ActionExecutor {
 
     const type = action.resourceType;
     const schema = await this.limit.run(() => this.providers.schema(type));
-    const inputs = this.inputsOf(block, currentState, Address.of(action));
+    const inputs = this.reads.inputsOf('apply', block.attributes, spell(block), Address.of(action), currentState);
     const ignoring = this.ignoringFor(action, currentState, destroyed);
     const conformed = placedIn(block, Address.of(action), () => conformValues(type, schema, inputs));
     const off = offPlan(schema, action.planned, ignoring ? keepPrior(conformed, [], ignoring.prior, ignoring.paths).config : conformed);
@@ -186,15 +186,6 @@ export class ActionExecutor {
     const final = await this.finalPlan(action, schema, action.after, inputs, currentState, hidden, ignoring);
     await this.sameObjects.claim(action, final.after, hidden, currentState);
     return { inputs: final.config, after: final.after, sensitive: final.sensitive, hidden, schema };
-  }
-
-  /** As the plan reads them, each placed where it is written. */
-  private inputsOf(block: ResourceBlock, state: State, address: Address): Record<string, Value> {
-    const declaration = spell(block);
-
-    return Object.fromEntries(
-      Object.entries(block.attributes).map(([name, value]) => [name, tryAt(value.position, declaration, address, () => this.resolver.resolveValue(value, state, address))])
-    );
   }
 
   /** The paths the plan left as the state has them. A replace is still held when this runs, unless it was destroyed first. */

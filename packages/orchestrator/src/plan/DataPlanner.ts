@@ -1,12 +1,11 @@
 import { Address, BlockAddress, DataAddress, dependenciesCovering, dependencyOn, ModuleAddress, State } from '@clay/core';
 import { Graph } from '@clay/graph';
-import { DataBlock, spell } from '@clay/parser';
+import { spell } from '@clay/parser';
 
 import { DataNode, GraphNode, resourceDependencies } from '../graph/nodes';
 import { Instances } from '../instances/Instances';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { NodeKey, resourceBlockIn } from '../keys';
-import { tryAt } from '../place';
 import { inOrder } from '../providers/Limit';
 import { Planned } from '../values/Planned';
 import { Value } from '../values/Value';
@@ -49,11 +48,11 @@ export class DataPlanner {
   }
 
   private async readIn(node: DataNode, instance: ModuleAddress, state: State, walk: PlanWalk, waits: boolean): Promise<DataRead[]> {
-    return inOrder(this.reads.dataInstances(walk, node.block, instance, state).map((at) => this.readData(node, at, state, waits)));
+    return inOrder(this.reads.dataInstances(walk, node.block, instance, state).map((at) => this.readData(node, at, state, walk, waits)));
   }
 
-  private async readData(node: DataNode, at: DataAddress, state: State, waits: boolean): Promise<DataRead> {
-    const inputs = this.resolveInputs(node.block, state, at);
+  private async readData(node: DataNode, at: DataAddress, state: State, walk: PlanWalk, waits: boolean): Promise<DataRead> {
+    const inputs = this.reads.inputsOf(walk, node.block.attributes, spell(node.block), at, state);
     if (!waits) return { at, read: await this.reader.read(node, inputs, at) };
 
     await this.reader.defer(node.block, inputs, at);
@@ -71,15 +70,6 @@ export class DataPlanner {
     const changed = [...made].filter(([key]) => this.planned.get(key)?.changes === true).map(([, instance]) => instance);
 
     return new Set([...changed, ...destroyed(blocks, made, state)].flatMap((object) => dependenciesCovering(object).map(String)));
-  }
-
-  /** One value at a time, so an error points at the value, not the block. */
-  private resolveInputs(block: DataBlock, state: State, at: DataAddress): Record<string, Value> {
-    const declaration = spell(block);
-
-    return Object.fromEntries(
-      Object.entries(block.attributes).map(([name, value]) => [name, tryAt(value.position, declaration, at, () => this.reads.resolveOrUnknown(value, state, at))])
-    );
   }
 
   private instancesOf({ module, resourceType, name }: BlockAddress): Address[] {

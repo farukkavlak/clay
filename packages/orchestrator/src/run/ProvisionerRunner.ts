@@ -1,10 +1,10 @@
 import { Address, DestroyProvisioner, Resource, State } from '@clay/core';
 import { ProvisionerBlock, ResourceBlock, spell } from '@clay/parser';
 
-import { ReferenceResolver } from '../expressions/ReferenceResolver';
 import { objectAt } from '../held';
-import { tryAt, withPlace } from '../place';
+import { withPlace } from '../place';
 import { keptFor, ProvisionerConfig, ProvisionerFailed, Provisioning } from '../providers/Provisioning';
+import { BlockReader } from '../walk/BlockReader';
 
 /** Where each line a provisioner prints goes, with the provisioner's type. */
 export type ProvisionerPrint = (provisioner: string, line: string) => void;
@@ -31,7 +31,7 @@ function goesOn(error: ProvisionerFailed): string {
 export class ProvisionerRunner {
   constructor(
     private readonly provisioning: Provisioning,
-    private readonly resolver: ReferenceResolver
+    private readonly reads: BlockReader
   ) {}
 
   /**
@@ -67,12 +67,7 @@ export class ProvisionerRunner {
 
   /** Resolved now, as the resource's own values are, and checked again now that every value is known. */
   private async checkProvisioner(provisioner: ProvisionerBlock, { address, declaration }: Provisioned, currentState: State): Promise<ProvisionerConfig> {
-    const given = Object.fromEntries(
-      Object.entries(provisioner.attributes).map(([name, value]) => [
-        name,
-        tryAt(value.position, declaration, address, () => this.resolver.resolveValue(value, currentState, address)),
-      ])
-    );
+    const given = this.reads.inputsOf('apply', provisioner.attributes, declaration, address, currentState);
     return this.provisioning.check(provisioner, given, declaration, address);
   }
 

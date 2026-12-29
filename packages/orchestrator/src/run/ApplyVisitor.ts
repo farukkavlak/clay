@@ -1,5 +1,5 @@
-import { Address, DataAddress, Module, ModuleAddress, Output, SENSITIVE, State } from '@clay/core';
-import { AttributeValue, DataBlock, ResourceBlock, spell } from '@clay/parser';
+import { Address, Module, ModuleAddress, Output, SENSITIVE, State } from '@clay/core';
+import { AttributeValue, ResourceBlock, spell } from '@clay/parser';
 import { offPlan, PlanAction } from '@clay/planner';
 
 import { append } from '../append';
@@ -116,17 +116,9 @@ export class ApplyVisitor {
       // `named` holds a read at apply for each instance with no value.
       if (!named.has(address)) throw new PlanMismatch(`The plan has no value for ${address}, which the configuration declares`, block.position, placeOf(spell(block), at));
 
-      await this.reader.read(node, this.resolveInputs(block, state, at), at);
+      await this.reader.read(node, this.reads.inputsOf('apply', block.attributes, spell(block), at, state), at);
       yield { type: 'read', address };
     }
-  }
-
-  private resolveInputs(block: DataBlock, state: State, at: DataAddress): Record<string, Value> {
-    const declaration = spell(block);
-
-    return Object.fromEntries(
-      Object.entries(block.attributes).map(([name, value]) => [name, tryAt(value.position, declaration, at, () => this.resolver.resolveValue(value, state, at))])
-    );
   }
 
   /** A saved plan may name a module instance the configuration no longer makes, which would otherwise be silently skipped. */

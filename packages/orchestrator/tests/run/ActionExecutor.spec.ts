@@ -1,6 +1,6 @@
 import { CreateRequest, ExactNumber, PlanRequest, Provider, Schema, types, UNKNOWN, UpdateRequest } from '@clay/provider';
 import { Address, emptyState, State, ModuleAddress } from '@clay/core';
-import { AttributeValue, spell } from '@clay/parser';
+import { AttributeValue, ResourceBlock, spell } from '@clay/parser';
 import { PlanAction } from '@clay/planner';
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
@@ -16,14 +16,16 @@ import { ProviderRegistry } from '../../src/providers/ProviderRegistry';
 import { ProvisionerRegistry } from '../../src/providers/ProvisionerRegistry';
 import { Provisioning } from '../../src/providers/Provisioning';
 import { Instances } from '../../src/instances/Instances';
+import { BlockReader } from '../../src/walk/BlockReader';
 import { InstanceKeys } from '../../src/expressions/references/InstanceKeys';
 import { ReferenceResolver } from '../../src/expressions/ReferenceResolver';
+import { UnresolvedReferenceError } from '../../src/expressions/UnresolvedReferenceError';
 import { SameObjects } from '../../src/checks/sameObject';
 import { ScopeManager } from '../../src/config/ScopeManager';
 import { InMemoryFiles } from '../../src/config/ConfigFiles';
 import { Limit } from '../../src/providers/Limit';
 import { DEFAULT_PARALLELISM } from '../../src/run/parallelism';
-import { map, resourceBlock, str } from '../ast';
+import { map, ref, resourceBlock, str } from '../ast';
 import { schemasOf, tableOf } from '../schemas';
 
 /** An action with what its block gives, which the run hands over beside it. */
@@ -140,11 +142,12 @@ describe('ActionExecutor', () => {
       new InMemoryFiles({}),
       'default'
     );
+    const reads = new BlockReader(resolver, instances, modules);
     limit = new Watched(DEFAULT_PARALLELISM);
     const configured = new ProviderInstances(providers, tableOf([], 'provider'), limit);
     await configured.configure(mockProvider.name);
-    provisioners = new ProvisionerRunner(new Provisioning(new ProvisionerRegistry(), limit), resolver);
-    executor = new ActionExecutor(configured, provisioners, resolver, new ResourcePlanner(configured, limit), new SameObjects(configured, limit), versions, limit);
+    provisioners = new ProvisionerRunner(new Provisioning(new ProvisionerRegistry(), limit), reads);
+    executor = new ActionExecutor(configured, provisioners, reads, new ResourcePlanner(configured, limit), new SameObjects(configured, limit), versions, limit);
   });
 
   afterEach(() => {
@@ -172,6 +175,35 @@ describe('ActionExecutor', () => {
       throw new Error('read failed');
     });
   }
+
+  // Every step runs after what it reads, so only a bug or a changed state brings such a value here.
+  describe('a value still not known at apply', () => {
+    const block: ResourceBlock = {
+      ...resourceBlock('test', 'main', { path: ref('test', 'gone', 'path') }),
+      provisioners: [
+        { provisionerType: { value: 'shell', position: str('').position }, attributes: { command: ref('test', 'gone', 'path') }, names: {}, position: str('').position },
+      ],
+    };
+    const refused = { message: 'test.gone is not made', block: 'resource "test" "main"' };
+
+    beforeEach(() => {
+      const resolving = vi.spyOn(ReferenceResolver.prototype, 'resolveValue').mockImplementation(() => {
+        throw new UnresolvedReferenceError('test.gone is not made');
+      });
+      onTestFinished(() => resolving.mockRestore());
+    });
+
+    it('is refused in a resource, and its provider is asked for nothing', async () => {
+      await expect(executor.execute(create({ path: UNKNOWN }), mockState, { resource: block })).rejects.toMatchObject(refused);
+      expect(mockProvider.create).not.toHaveBeenCalled();
+    });
+
+    it('is refused in a provisioner', async () => {
+      mockState.resources['test.main'] = { resourceType: 'test', name: 'main', attributes: {} };
+
+      await expect(provisioners.provision({ address: context, declaration: spell(block) }, block, mockState)).rejects.toMatchObject(refused);
+    });
+  });
 
   describe('execute', () => {
     it('throws if provider not found', async () => {

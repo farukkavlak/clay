@@ -79,6 +79,13 @@ export class BlockReader {
     this.modules.expandCall(module, block, (value, parse, caller) => this.readAt(walk, value, block, caller, state, parse));
   }
 
+  /** What a block or a provisioner is given, read one value at a time, so an error points at the value and not at the block. */
+  inputsOf(walk: Walk, attributes: Record<string, AttributeValue>, declaration: string, context: Context, state: State): Record<string, Value> {
+    const read = (value: AttributeValue) => tryAt(value.position, declaration, context, () => this.valueIn(walk, value, state, context));
+
+    return Object.fromEntries(Object.entries(attributes).map(([name, value]) => [name, read(value)]));
+  }
+
   private valueIn(walk: Walk, value: AttributeValue, state: State, context: Context): Value {
     return walk === 'apply' ? this.resolver.resolveValue(value, state, context) : this.resolveOrUnknown(value, state, context);
   }

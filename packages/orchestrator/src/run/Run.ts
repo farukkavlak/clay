@@ -89,7 +89,7 @@ export function newRun(stateManager: StateManager, { providers, provisioners }: 
     ),
     runner: new PlanRunner(
       stateManager,
-      new ActionExecutor(configured, new ProvisionerRunner(provisioning, resolver), resolver, resourcePlanner, new SameObjects(configured, limit), versions, limit),
+      new ActionExecutor(configured, new ProvisionerRunner(provisioning, blockReader), blockReader, resourcePlanner, new SameObjects(configured, limit), versions, limit),
       new ApplyVisitor(scopes, resolver, instances, modules, reader, configured, blockReader),
       instances
     ),

@@ -1,10 +1,11 @@
 import { Module, State, STATE_VERSION } from '@clay/core';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
 import { ScopeManager } from '../../src/config/ScopeManager';
 import { InMemoryFiles } from '../../src/config/ConfigFiles';
 import { InstanceKeys } from '../../src/expressions/references/InstanceKeys';
 import { ReferenceResolver } from '../../src/expressions/ReferenceResolver';
+import { UnresolvedReferenceError } from '../../src/expressions/UnresolvedReferenceError';
 import { GraphNode } from '../../src/graph/nodes';
 import { Instances } from '../../src/instances/Instances';
 import { ModuleInstances } from '../../src/instances/ModuleInstances';
@@ -18,7 +19,7 @@ import { Planned } from '../../src/values/Planned';
 import { Value } from '../../src/values/Value';
 import { Versions } from '../../src/values/Versions';
 import { BlockReader } from '../../src/walk/BlockReader';
-import { str } from '../ast';
+import { dataBlock, ref, str } from '../ast';
 import { schemasOf, tableOf } from '../schemas';
 
 const position = { file: 'main.clay', line: 1, column: 1 };
@@ -70,6 +71,18 @@ const applying = (): Applying => ({
 });
 
 describe('ApplyVisitor', () => {
+  it('refuses a value still not known in a data source it reads now', async () => {
+    const resolving = vi.spyOn(ReferenceResolver.prototype, 'resolveValue').mockImplementation(() => {
+      throw new UnresolvedReferenceError('rec.gone is not made');
+    });
+    onTestFinished(() => resolving.mockRestore());
+    const data: GraphNode = { kind: 'data', module: Module.root, block: dataBlock('rec', 'd', { path: ref('rec', 'gone', 'path') }) };
+
+    const visit = visitor().visit('data:rec.d', data, { ...applying(), named: new Map([['data:rec.d', new Set(['data.rec.d'])]]) }, state);
+
+    await expect(visit.next()).rejects.toMatchObject({ message: 'rec.gone is not made', block: 'data "rec" "d"' });
+  });
+
   it('says it is a bug where a root output has nothing in the plan to check it against', async () => {
     const visit = visitor().visit('output.o', output, applying(), state);
 
