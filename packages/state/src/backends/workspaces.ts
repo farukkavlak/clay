@@ -2,7 +2,7 @@ import { ExpectedError, isWorkspaceName, reasonOf, utf8Text } from '@clay/core';
 import * as fs from 'node:fs';
 import path from 'node:path';
 
-import { LockNotReleased } from '../lockInfo';
+import { LockMayBeLeft, LockNotReleased } from '../lockInfo';
 import { replaceSynced } from './durable';
 import { Environment, Settings, variable } from './settings';
 import { DEFAULT_WORKSPACE, NamedWorkspace, StateBackend, WORKSPACES_FOLDER } from '../StateBackend';
@@ -118,7 +118,7 @@ export async function refuseIfGone(workspace: Pick<StateBackend, 'exists' | 'unl
   } catch (unlockError) {
     const left = new LockNotReleased(unlockError, { id: lockId, workspace: name });
     const said = `${reasonOf(failure)}. The lock could not be released: ${left.message}`;
-    throw new ExpectedError(said, { cause: new AggregateError([failure, unlockError], 'the lock was refused, and its release failed') });
+    throw new LockMayBeLeft(said, [failure, unlockError]);
   }
   throw failure;
 }

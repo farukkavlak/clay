@@ -1,10 +1,10 @@
-import { ExpectedError, reasonOf } from '@clay/core';
+import { reasonOf } from '@clay/core';
 
-import { forceUnlockWith, LockInfo } from '../lockInfo';
+import { forceUnlockWith, LockInfo, LockMayBeLeft } from '../lockInfo';
 
-/** For a lock this run may have taken all the same, which no run would release. `place` is what may hold it. */
-export function mayHold(failure: unknown, place: string, id: string, workspace: string, cause: unknown = failure): Error {
-  return new ExpectedError(`${reasonOf(failure)}. ${place} may hold lock ${id} all the same; if it does, ${forceUnlockWith(id, workspace)}`, { cause });
+/** For a lock this run may have taken all the same, which no run would release. `place` is what may hold it, and `after` what failed since. */
+export function mayHold(failure: unknown, place: string, id: string, workspace: string, after: readonly unknown[] = []): Error {
+  return new LockMayBeLeft(`${reasonOf(failure)}. ${place} may hold lock ${id} all the same; if it does, ${forceUnlockWith(id, workspace)}`, [failure, ...after]);
 }
 
 /** Releases the lock with the id it is made for, and throws what `other` gives where another is held. */
@@ -16,7 +16,7 @@ export async function releasedLock(failure: unknown, release: Release, place: st
   try {
     await release(() => notOurs);
   } catch (error) {
-    if (error !== notOurs) return mayHold(failure, place, id, workspace, new AggregateError([failure, error], 'the lock failed, and so did its release'));
+    if (error !== notOurs) return mayHold(failure, place, id, workspace, [error]);
   }
 
   return failure;

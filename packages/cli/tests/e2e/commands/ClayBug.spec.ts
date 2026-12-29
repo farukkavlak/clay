@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { clayOutput, installPackage, runIn } from '../helpers';
 
-/** Breaks the function upper calls, and the one a plan file is read with, for one text each, as a bug in Clay would. */
+/** Breaks the function upper calls, and the one a plan file is read with, for one text each, and the release of the lock where asked, as a bug in Clay would. */
 const PLANTED = `
 const upper = String.prototype.toUpperCase;
 String.prototype.toUpperCase = function () {
@@ -16,6 +16,11 @@ const parse = JSON.parse;
 JSON.parse = (text, ...rest) => {
   if (String(text).startsWith('["planted"')) throw new TypeError('x is undefined');
   return parse(text, ...rest);
+};
+const { unlink } = require('node:fs/promises');
+require('node:fs/promises').unlink = async (file) => {
+  if (process.env.PLANTED_UNLOCK && String(file).endsWith('.lock')) throw new TypeError('x is undefined');
+  return unlink(file);
 };`;
 
 const file = (name: string, content: string) => `resource "local_file" "${name}" {\n  path    = "${name}.txt"\n  content = ${content}\n}\n`;
@@ -34,7 +39,8 @@ describe('a bug in Clay', () => {
   });
 
   const write = (config: string) => fs.writeFile(path.join(dir, 'main.clay'), config, 'utf8');
-  const broken = (...args: string[]) => runIn(dir, args, { ...process.env, NODE_OPTIONS: `--require "${path.join(dir, 'planted.cjs')}"` });
+  const planted = () => ({ ...process.env, NODE_OPTIONS: `--require "${path.join(dir, 'planted.cjs')}"` });
+  const broken = (...args: string[]) => runIn(dir, args, planted());
 
   it('is said to be one at plan, with what Clay was working on and where in its code it came up', async () => {
     await write(file('a', 'upper("planted")'));
@@ -59,6 +65,21 @@ describe('a bug in Clay', () => {
     expect(names.filter((name) => name.endsWith('.txt'))).toEqual([]);
     expect(await clayOutput(dir, 'state', 'list')).toBe('command_exec.e\n');
     expect(names.filter((name) => name.includes('.lock'))).toEqual([]);
+  });
+
+  it.each([
+    ['after a plan that worked', '"x"', ''],
+    ['beside why the plan failed', 'var.none', 'Planning failed: '],
+  ])('is said to be one where it leaves the lock, %s', async (_, content, first) => {
+    await write(file('a', content));
+
+    const { code, stderr } = await runIn(dir, ['plan'], { ...planted(), PLANTED_UNLOCK: '1' });
+
+    expect(code).toBe(1);
+    expect(stderr.startsWith(first)).toBe(true);
+    expect(stderr).toMatch(
+      /The lock could not be released: x is undefined\. If it is still held, run clay force-unlock \S+ with CLAY_WORKSPACE=default\n\nThe cause is a bug in Clay, not in your configuration:\n\nTypeError: x is undefined\n {4}at .*planted\.cjs.*\n {4}at .*LocalBackend\.js/
+    );
   });
 
   it('is not taken for a plan file that cannot be read, to be made again', async () => {

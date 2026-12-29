@@ -1,3 +1,4 @@
+import { ExpectedError } from '@clay/core';
 import { LockNotReleased, StateManager } from '@clay/state';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,7 +19,7 @@ describe('releasedAfter', () => {
   });
 
   it('keeps the exit code of work that stopped, where the lock is left after it', async () => {
-    const manager = failingRelease(new LockNotReleased(new Error('the server is gone'), { id: 'abc' }));
+    const manager = failingRelease(new LockNotReleased(new ExpectedError('the server is gone'), { id: 'abc' }));
 
     expect(await releasedAfter(manager, async () => 130)).toBe(130);
     expect(printed).toHaveBeenCalledWith(expect.stringContaining('The lock could not be released:'), 'the server is gone. If it is still held, run clay force-unlock abc');

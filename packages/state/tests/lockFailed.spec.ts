@@ -49,9 +49,10 @@ describe('a local lock that fails once it is in place', () => {
     failures = 2;
     const info = newLockInfo('apply');
 
-    await expect(new LocalBackend(dir).lock(info)).rejects.toThrow(
-      `EIO: i/o error. ${path.join(dir, 'clay.state.json.lock')} may hold lock ${info.id} all the same; if it does, run clay force-unlock ${info.id} with CLAY_WORKSPACE=default`
-    );
+    await expect(new LocalBackend(dir).lock(info)).rejects.toMatchObject({
+      message: `EIO: i/o error. ${path.join(dir, 'clay.state.json.lock')} may hold lock ${info.id} all the same; if it does, run clay force-unlock ${info.id} with CLAY_WORKSPACE=default`,
+      failures: [{ code: 'EIO' }, { code: 'EIO' }],
+    });
   });
 
   it('names only what failed where no lock could be put in place', async () => {

@@ -5,7 +5,16 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { LocalBackend } from '../src/backends/LocalBackend';
-import { checkWorkspaceName, currentWorkspace, givenWorkspace, namedWorkspace, selectedWorkspace, selectWorkspace, workspaceBackend } from '../src/backends/workspaces';
+import {
+  checkWorkspaceName,
+  currentWorkspace,
+  givenWorkspace,
+  namedWorkspace,
+  refuseIfGone,
+  selectedWorkspace,
+  selectWorkspace,
+  workspaceBackend,
+} from '../src/backends/workspaces';
 import { backendAt } from './backendAt';
 
 describe('a workspace name', () => {
@@ -160,5 +169,17 @@ describe('the backend of a workspace', () => {
 
   it('is refused for a new workspace where the backend keeps one state', () => {
     expect(() => namedWorkspace(backendAt('http://127.0.0.1:1'), 'dev')).toThrow('Backend "http" keeps one state, so workspace "dev" cannot be used');
+  });
+});
+
+describe('a workspace gone while its lock was waited for', () => {
+  it('keeps both what refused it and what left its lock', async () => {
+    const [gone, stuck] = [new Error('it is gone'), new TypeError('x is undefined')];
+    const workspace = { exists: () => Promise.resolve(false), unlock: () => Promise.reject(stuck) };
+
+    await expect(refuseIfGone(workspace, 'abc', 'dev', () => gone)).rejects.toMatchObject({
+      message: 'it is gone. The lock could not be released: x is undefined. If it is still held, run clay force-unlock abc with CLAY_WORKSPACE=dev',
+      failures: [gone, stuck],
+    });
   });
 });

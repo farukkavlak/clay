@@ -1,7 +1,7 @@
 import { isExpected } from '@clay/core';
 import { ConfigFiles } from '@clay/orchestrator';
 import { ConfigError, PlacedBug, Position } from '@clay/parser';
-import { FailedWithLocksLeft } from '@clay/state';
+import { FailedWithLocksLeft, LockMayBeLeft } from '@clay/state';
 
 import { messageOf, printable, stackOf } from './printable';
 
@@ -99,9 +99,23 @@ function describeBug(error: unknown, files: ConfigFiles): string {
   return paragraphs(['this is a bug in Clay, not in your configuration.', ...place, stackOf(placed ? error.bug : error)]);
 }
 
+const bugsIn = (error: unknown): unknown[] => {
+  if (error instanceof LockMayBeLeft) return error.failures.flatMap((failure) => bugsIn(failure));
+
+  return isExpected(error) ? [] : [error];
+};
+
+/** What to do about a lock that may be left, then each bug in Clay that left it, with where it was thrown. */
+export function describeLockLeft(error: unknown): string {
+  const bugs = bugsIn(error).map((bug) => paragraphs(['The cause is a bug in Clay, not in your configuration:', stackOf(bug)]));
+
+  return [messageOf(error), ...bugs].join('\n\n');
+}
+
 /** Printable, since the message, the line and the path come from outside Clay. */
 export function describeError(error: unknown, files: ConfigFiles): string {
-  if (error instanceof FailedWithLocksLeft) return [describeError(error.failure, files), ...error.locksLeft.map((left) => `${LOCK_LEFT} ${messageOf(left)}`)].join('\n\n');
+  if (error instanceof FailedWithLocksLeft) return [describeError(error.failure, files), ...error.locksLeft.map((left) => `${LOCK_LEFT} ${describeLockLeft(left)}`)].join('\n\n');
+  if (error instanceof LockMayBeLeft) return describeLockLeft(error);
   if (error instanceof ConfigError) return paragraphs([error.message, ...placeOf(error, 'on', files)]);
 
   return isExpected(error) ? messageOf(error) : describeBug(error, files);

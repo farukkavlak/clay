@@ -394,6 +394,7 @@ describe('a state kept on an HTTP server', () => {
       expect((thrown as Error).message).toBe(
         `No lock was held at ${server.url}/lock, and the one taken to ask could not be released (UNLOCK ${server.url}/lock answered 500); if it is still held, run clay force-unlock ${asked.id}`
       );
+      expect(thrown).toMatchObject({ failures: [{ message: `UNLOCK ${server.url}/lock answered 500` }] });
     });
 
     it('names what the server answered to a release it refused', async () => {

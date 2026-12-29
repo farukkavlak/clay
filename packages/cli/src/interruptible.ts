@@ -2,9 +2,9 @@ import { StateManager } from '@clay/state';
 import os from 'node:os';
 import { styleText } from 'node:util';
 
-import { LOCK_LEFT } from './describeError';
+import { describeLockLeft, LOCK_LEFT } from './describeError';
 import { exit } from './exit';
-import { messageOf, printable, stackOf } from './printable';
+import { printable, stackOf } from './printable';
 
 type Signal = NodeJS.Signals;
 
@@ -134,7 +134,7 @@ export async function interruptible<T>(work: (signal: AbortSignal) => Promise<T>
 const tellReleasing = (cause: Cause) => tell(cause, 'Making sure no lock is left.', 'the lock may be left.');
 
 export function reportLockLeft(error: unknown): void {
-  console.error(styleText('red', LOCK_LEFT), messageOf(error));
+  console.error(styleText('red', LOCK_LEFT), describeLockLeft(error));
 }
 
 /** The process exits before it settles. */

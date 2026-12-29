@@ -4,7 +4,7 @@ import { NoAnswer } from '@clay/provider';
 import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { forceUnlockWith, LockInfo, lockInfoIn, newLockInfo, noLockAt, otherLockAt, StateLocked } from '../lockInfo';
+import { forceUnlockWith, LockInfo, lockInfoIn, LockMayBeLeft, newLockInfo, noLockAt, otherLockAt, StateLocked } from '../lockInfo';
 import { BackendChoice, StateBackend } from '../StateBackend';
 import { parseState, serializeState } from '../stateFile';
 import { PASSWORD, USERNAME } from './httpCredentials';
@@ -224,7 +224,7 @@ export class HttpBackend implements StateBackend {
       // Whatever stopped the release, the lock taken to ask may still be held.
       const why = reasonOf(error);
       const left = `the one taken to ask could not be released (${why}); if it is still held, ${forceUnlockWith(id)}`;
-      throw new ExpectedError(`No lock was held at ${this.settings.lockAddress.href}, and ${left}`, { cause: error });
+      throw new LockMayBeLeft(`No lock was held at ${this.settings.lockAddress.href}, and ${left}`, [error]);
     }
   }
 

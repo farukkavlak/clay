@@ -129,13 +129,24 @@ function leftMessage(cause: unknown, { id, workspace, movedFrom }: LeftLock): st
   return `${reasonOf(cause)}. If it is still held, ${forceUnlockWith(id, workspace)}${once}`;
 }
 
+/** Says how to free a lock that may be left. What left it is in `failures`, as any of them may be a bug in Clay. */
+export class LockMayBeLeft extends ExpectedError {
+  constructor(
+    message: string,
+    readonly failures: readonly unknown[]
+  ) {
+    super(message, { cause: failures[0] });
+    this.name = 'LockMayBeLeft';
+  }
+}
+
 /** A release that failed, so the lock may still be held; the backend's error is its cause. */
-export class LockNotReleased extends ExpectedError {
+export class LockNotReleased extends LockMayBeLeft {
   constructor(
     cause: unknown,
     readonly lock: LeftLock
   ) {
-    super(leftMessage(cause, lock), { cause });
+    super(leftMessage(cause, lock), [cause]);
     this.name = 'LockNotReleased';
   }
 }

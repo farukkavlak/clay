@@ -1578,7 +1578,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       are trimmed with a regular expression whose time grows with the square of their count
 - [ ] A string of a hundred parts that each make a text of tens of MB, as `"${upper(local.t)}..."`,
       runs Node out of memory: the parts are measured only once all of them are made
-- [ ] An error met while a lock is released is only named in the message about the lock, so
+- [x] An error met while a lock is released is only named in the message about the lock, so
       a bug in Clay there shows no stack
 - [x] `tryAt`, `withPlace`, `hidingReason` and the refresh's `readBack` catch every error, so
       a `TypeError` in the engine is reported as a mistake in the configuration, or hidden

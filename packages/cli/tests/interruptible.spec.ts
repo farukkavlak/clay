@@ -120,7 +120,9 @@ describe('work a signal stops', () => {
   });
 
   it('releases every lock it is given, and reports each one left', async () => {
-    const left = { stop: vi.fn().mockRejectedValue(new Error('UNLOCK got 500')) } as Partial<StateManager> as StateManager;
+    // The class of the modules loaded again for this test.
+    const { ExpectedError } = await import('@clay/core');
+    const left = { stop: vi.fn().mockRejectedValue(new ExpectedError('UNLOCK got 500')) } as Partial<StateManager> as StateManager;
     const released = { stop: vi.fn().mockResolvedValue(undefined) } as Partial<StateManager> as StateManager;
     void stoppedAtOnce([left, released], () => controlled().work);
 

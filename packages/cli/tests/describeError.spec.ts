@@ -1,7 +1,7 @@
 import { ExpectedError } from '@clay/core';
 import { ConfigFiles, InMemoryFiles } from '@clay/orchestrator';
 import { ConfigError, PlacedBug } from '@clay/parser';
-import { FailedWithLocksLeft } from '@clay/state';
+import { FailedWithLocksLeft, LockMayBeLeft } from '@clay/state';
 import { describe, expect, it } from 'vitest';
 
 import { describeError } from '../src/describeError';
@@ -15,13 +15,22 @@ const failingWith = (thrown: Error): ConfigFiles => ({
   },
 });
 
+const bug = (message: string) => Object.assign(new TypeError(message), { stack: `TypeError: ${message}\n    at upper (functions.js:1:1)` });
+
 describe('describeError', () => {
   it('describes why a run failed in its own way, then each lock it left', () => {
-    const both = new FailedWithLocksLeft(error, [new Error('UNLOCK got 500'), new Error('DELETE got 403')]);
+    const both = new FailedWithLocksLeft(error, [new ExpectedError('UNLOCK got 500'), new ExpectedError('DELETE got 403')]);
 
     expect(describeError(both, failingWith(Object.assign(new Error('ENOENT: gone'), { code: 'ENOENT' })))).toBe(
       'Invalid name "a.b"\n\n  on main.clay line 1:\n\nThe lock could not be released: UNLOCK got 500\n\nThe lock could not be released: DELETE got 403'
     );
+  });
+
+  it('adds each bug in Clay among what left a lock, with its stack, and no failure that is none', () => {
+    const left = new LockMayBeLeft('The lock may be left', [new ExpectedError('403'), bug('x'), new LockMayBeLeft('inner', [bug('y')])]);
+    const cause = 'The cause is a bug in Clay, not in your configuration:';
+
+    expect(describeError(left, new InMemoryFiles({}))).toBe(`The lock may be left\n\n${cause}\n\n${bug('x').stack}\n\n${cause}\n\n${bug('y').stack}`);
   });
 
   // The file may be gone or broken by the time the error is shown.

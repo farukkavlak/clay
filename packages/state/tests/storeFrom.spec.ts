@@ -480,7 +480,7 @@ describe('a lock that fails to be taken', () => {
 
     await expect(answering(calls, texts).lock(info)).rejects.toMatchObject({
       message: `odd answer. Memory may hold lock ${info.id} all the same; if it does, run clay force-unlock ${info.id} with CLAY_WORKSPACE=default`,
-      cause: { errors: [odd, refused] },
+      failures: [odd, refused],
     });
   });
 });

@@ -381,12 +381,13 @@ describe('a state kept in a store of a package', () => {
     expect(await errorOf('init')).toBe(`Failed to initialize Clay in this directory: ${told}\n`);
   });
 
-  it('that throws an error with no message as a lock is released has its name printed', async () => {
+  // The package threw it, so it is no bug in Clay, and is not said to be one.
+  it('that throws an error with no message as a lock is released has its name alone printed', async () => {
     await installWith();
     await codeOf('init');
     await installWith('deleteVersion: async () => { throw new RangeError(); },');
 
-    expect(await errorOf('plan')).toContain('The lock could not be released: RangeError. If it is still held, run clay force-unlock');
+    expect(await errorOf('plan')).toMatch(/^The lock could not be released: RangeError\. If it is still held, run clay force-unlock \S+ with CLAY_WORKSPACE=default\n$/);
   });
 
   it('that throws an error with no message as a lock is taken has its name printed', async () => {
