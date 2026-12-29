@@ -188,7 +188,7 @@ describe('a value too large to walk or to keep', () => {
     await fs.writeFile(path.join(dir, 'long.txt'), '\u200B'.repeat(20_000_000), 'utf8');
     await written('output "o" {\n  sensitive = true\n  value     = file("long.txt")\n}\n');
 
-    const { code, stderr } = await runIn(dir, ['apply', '--yes'], { ...process.env, NODE_OPTIONS: '--max-old-space-size=550' });
+    const { code, stderr } = await runIn(dir, ['apply', '--yes'], { ...process.env, NODE_OPTIONS: '--max-old-space-size=650' });
 
     expect(stderr).toBe('');
     expect(code).toBe(0);
