@@ -4,6 +4,7 @@ import { ModuleOutputReference, Position, spellReference, spellSteps, Step, step
 
 import { Repetition } from '../../instances/Instances';
 import { placed } from '../../place';
+import { objectOf, unknownValue, Value } from '../../values/Value';
 
 /** With no attribute, the whole instance is read; with `every`, every instance its count or for_each makes. */
 export interface InstanceRead {
@@ -86,6 +87,13 @@ export function readSelf(path: Step[], position?: Position): InstanceRead {
 
 export function instanceType(schema: Schema): Type {
   return types.object(Object.fromEntries(Object.entries(schema).map(([name, attribute]) => [name, attribute.type])));
+}
+
+/** A whole instance that is not there yet is an object whose names are known; one attribute of it has no type, as the check of what is written reads its type. */
+export function laterInstance(schema: Schema, attribute: string | undefined): Value {
+  if (attribute !== undefined) return unknownValue();
+
+  return objectOf(Object.entries(schema).map(([name, { type }]) => [name, unknownValue(type)]));
 }
 
 /** A list in index order under count, a map by key under for_each. */

@@ -10,7 +10,7 @@ import { Versions } from '../values/Versions';
 import { TypeMismatch, typedValues } from '../values/typed';
 import { markedAsKept } from '../values/sensitive';
 import { unknownValue, objectOf, sensitiveOf, Value, valueOf, withSensitive } from '../values/Value';
-import { everyType, noAttribute, readInstance, readSelf, SELF_OUTSIDE } from './references/instance';
+import { everyType, laterInstance, noAttribute, readInstance, readSelf, SELF_OUTSIDE } from './references/instance';
 import { SchemaTable } from '../providers/Schemas';
 
 /** A name only the apply sets is unknown; any other unplanned name is null. Names outside the schema were refused earlier. */
@@ -64,7 +64,7 @@ export class ResourceResolver {
 
     const address = new Address(resource.module, reference.type, reference.name, key);
     const held = this.heldAt(address, reference.type, schema, state, position);
-    if (!held) return { value: unknownValue(), path };
+    if (!held) return { value: laterInstance(schema, attribute), path };
 
     const values = this.typedRead(reference, attribute === undefined ? Object.keys(schema) : [attribute], held, schema, position);
     return { value: attribute === undefined ? objectOf(Object.entries(values)) : values[attribute], path };
@@ -78,7 +78,7 @@ export class ResourceResolver {
     const schema = this.schemas.get(context.resourceType);
     const { attribute, path } = readSelf(reference.path, position);
     const held = this.heldAt(context, context.resourceType, schema, state, position);
-    if (!held) return { value: unknownValue(), path };
+    if (!held) return { value: laterInstance(schema, attribute), path };
 
     const read: ResourceReference = { kind: 'resource', type: context.resourceType, name: context.name, path: reference.path };
     const values = this.typedRead(read, attribute === undefined ? Object.keys(schema) : [attribute], held, schema, position);

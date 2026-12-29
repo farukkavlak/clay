@@ -74,6 +74,14 @@ describe('ResourceResolver', () => {
     expect(resolver.resolve(ref('resource.missing.id'), context, mockState).value).toEqual(valueOf(types.dynamic, UNKNOWN));
   });
 
+  it('reads a whole resource, or self, in neither the plan nor state as an object, with the type each attribute will have', () => {
+    const named = new ResourceResolver(new Instances(), new Planned(versions), tableOf([['resource', { id: { type: types.string }, size: { type: types.number } }]]), versions);
+    const later = { value: valueOf(types.object({ id: types.string, size: types.number }), { id: UNKNOWN, size: UNKNOWN }), path: [] };
+
+    expect(named.resolve(ref('resource.missing'), context, mockState)).toEqual(later);
+    expect(named.resolveSelf({ kind: 'self', path: [] }, new Address(ModuleAddress.root, 'resource', 'missing'), mockState)).toEqual(later);
+  });
+
   // State holds every attribute, so an unknown name is refused at plan, where it is written.
   it.each(['missing', 'toString', 'constructor', 'hasOwnProperty'])('refuses %s, which state does not hold', (name) => {
     const position = { file: 'main.clay', line: 3, column: 7 };

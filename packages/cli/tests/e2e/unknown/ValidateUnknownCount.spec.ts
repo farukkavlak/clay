@@ -106,6 +106,31 @@ describe('validate with a count or for_each only an apply knows', () => {
     expect(await refusalIn(dir, 'validate')).toContain(message);
   });
 
+  // An instance is an object, and its names are known before it is made.
+  describe.each([
+    ['a resource', 'random_string.r[0]', 4, `resource "random_string" "r" {\n  count  = ${LATER}\n  length = 4\n}`],
+    ['a data source', 'data.local_file.d[0]', 3, `data "local_file" "d" {\n  count = ${LATER}\n  path  = "d.txt"\n}`],
+    ['a module with for_each', 'module.m["a"]', 2, `module "m" {\n  source   = "./m"\n  for_each = toset([data.local_file.read.content])\n}`],
+    ['a module', 'module.m[0]', 2, `module "m" {\n  source = "./m"\n  count  = ${LATER}\n}`],
+  ])('with such a count or for_each on %s, read as a whole', (_, instance, size, block) => {
+    beforeEach(async () => {
+      await fs.mkdir(path.join(dir, 'm'));
+      await fs.writeFile(path.join(dir, 'm', 'main.clay'), 'output "a" { value = "x" }\noutput "b" { value = "y" }', 'utf8');
+    });
+
+    it('refuses an index past the end that its size makes', async () => {
+      await write(`${waits}${block}\noutput "o" { value = ["x"][length(${instance})] }`);
+
+      expect(await refusalIn(dir, 'validate')).toContain(`has no item [${size}]: it holds 1`);
+    });
+
+    it('knows it is not null, so the result never picked is not read', async () => {
+      await write(`${waits}${block}\nvariable "l" { default = ["x"] }\noutput "o" { value = ${instance} == null ? var.l[5] : "ok" }`);
+
+      expect(await clayOutput(dir, 'validate')).toContain('Configuration is valid');
+    });
+  });
+
   it('still checks the block that makes no instance, as it is written', async () => {
     const config = `${waits}resource "local_file" "out" {\n  count   = ${LATER}\n  path    = ["x"]\n  content = "x"\n}`;
     await write(config);

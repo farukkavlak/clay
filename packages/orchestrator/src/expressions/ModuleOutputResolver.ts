@@ -40,15 +40,9 @@ export class ModuleOutputResolver {
   }
 
   private whole(instance: ModuleAddress): Value {
-    const outputs: [string, Value][] = [];
-    for (const name of this.scopeManager.outputsOf(instance.module()).keys()) {
-      const value = this.scopeManager.getOutput(instance, name);
-      if (value === undefined) return unknownValue();
+    const outputs = [...this.scopeManager.outputsOf(instance.module())];
 
-      outputs.push([name, value]);
-    }
-
-    return objectOf(outputs);
+    return objectOf(outputs.map(([name, type]) => [name, this.scopeManager.getOutput(instance, name) ?? unknownValue(type)]));
   }
 
   private every(reference: ModuleOutputReference, caller: ModuleAddress, repetition: Repetition, position?: Position): Value {

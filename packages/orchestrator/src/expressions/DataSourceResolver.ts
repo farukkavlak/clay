@@ -6,7 +6,7 @@ import { Instances, Repetition } from '../instances/Instances';
 import { BlockInKey, Context, dataBlockIn, dataBlockKey, moduleOf } from '../keys';
 import { unknownValue, objectOf, sensitiveOf, Value, valueOf, withSensitive } from '../values/Value';
 import { Versions } from '../values/Versions';
-import { everyType, readInstance } from './references/instance';
+import { everyType, laterInstance, readInstance } from './references/instance';
 import { SchemaTable } from '../providers/Schemas';
 
 /** Every instance of a block, as built from its keys, until one of its instances is read again. */
@@ -37,7 +37,7 @@ export class DataSourceResolver {
     const { every, key, attribute, path } = readInstance(spelled, reference.path, repetition, position);
     if (every) return { value: this.every(reference, module, every, spelled), path };
 
-    if (repetition && this.keysOf(reference, module) === undefined) return { value: unknownValue(), path };
+    if (repetition && this.keysOf(reference, module) === undefined) return { value: laterInstance(this.dataSchemas.get(reference.type), attribute), path };
 
     const dataAttributes = this.read(reference, module, key, spelled);
     if (attribute === undefined) return { value: objectOf(Object.entries(dataAttributes)), path };

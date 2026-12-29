@@ -1,4 +1,4 @@
-import { ExactNumber, types, UNKNOWN } from '@clay/provider';
+import { ExactNumber, Type, types, UNKNOWN } from '@clay/provider';
 import { Address, ModuleAddress } from '@clay/core';
 import { ModuleOutputReference, parseReference, Step } from '@clay/parser';
 import { describe, expect, it } from 'vitest';
@@ -99,19 +99,19 @@ describe('ModuleOutputResolver', () => {
     expect(resolver.resolve(ref('module', 'app', 'val'), context).value).toEqual(valueOf(types.dynamic, UNKNOWN));
   });
 
-  it('reads a whole module as not known while one of its outputs is not worked out yet', () => {
+  it('reads a whole module as an object while one of its outputs is not worked out yet, with the type that output names', () => {
     const { scopes, resolver } = fresh();
     scopes.declareOutputs(
       root.child('app').module(),
-      new Map([
+      new Map<string, Type>([
         ['url', types.string],
-        ['val', types.string],
+        ['val', types.number],
       ]),
       new Map()
     );
     scopes.setOutput(root.child('app'), 'url', valueOf(types.string, 'app-url'));
 
-    expect(resolver.resolve(ref('module', 'app'), context).value).toEqual(valueOf(types.dynamic, UNKNOWN));
+    expect(resolver.resolve(ref('module', 'app'), context).value).toEqual(valueOf(types.object({ url: types.string, val: types.number }), { url: 'app-url', val: UNKNOWN }));
   });
 
   // Its type is known, so what reads it is still checked.
