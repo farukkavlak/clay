@@ -1506,9 +1506,15 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [x] `ActionExecutor.executeUpdate` says "the plan resolved these against an older
       state", but `action.attributes` is the parsed block and was never resolved;
       `executeCreate` does the same resolve with no comment
-- [ ] Ordering an apply takes time that grows with the square of a block's instances where
-      each instance of another block reads its own, as `rec.a[count.index]`: every dependency
-      is held against every instance. 2000 replaces of each of two blocks take about 2.5 seconds
+- [x] Ordering an apply takes time that grows with the square of a module's instances where
+      each instance has an object going away that another of its own reads: every dependency
+      is held against every instance. Ordering 8000 instances takes about 6 seconds
+- [ ] Planning a data source in a module with a count takes time that grows with the square of
+      the module's instances: each reads every instance's address and every key in state to
+      find its own. A plan of 4000 instances where nothing changes takes about 8 seconds
+- [ ] Ordering an apply takes time that grows with the square of a block's instances where a
+      data source read at apply reads the block, the block is replaced and so is what reads
+      it: what comes before each old object is found again. 4000 instances take 1.4 seconds
 - [x] `LoadedResource.uniqueId` is `address.toString()` under a second name
 - [x] A block's key for all its module instances (the graph node) and its key in one module
       instance are both plain strings, built by hand in many places. The two are the same in

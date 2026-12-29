@@ -48,7 +48,35 @@ function replaced(size: number): number {
   return performance.now() - started;
 }
 
+/** How long ordering takes where each of `size` instances of a module replaces its own `a`, which its own `b` reads and is planned as `reader`. */
+function inModules(size: number, reader: 'REPLACE' | 'NO_OP'): number {
+  const config = new Graph<GraphNode, NodeKey>();
+  const [a, b] = ['a', 'b'].map((name) => blockKey(Address.parse(`module.m[0].rec.${name}`).block()));
+  config.addNode(a, { kind: 'resource', module: Module.root, block: resourceBlock('rec', 'a') });
+  config.addNode(b, { kind: 'resource', module: Module.root, block: resourceBlock('rec', 'b') });
+  config.addEdge(a, b);
+
+  const actions = Array.from({ length: size }, (_, index) => `module.m[${index}].rec`).flatMap((rec) => [
+    { type: 'REPLACE' as const, ...Address.parse(`${rec}.a`).fields(), dependencies: [] },
+    { type: reader, ...Address.parse(`${rec}.b`).fields(), dependencies: [`${rec}.a`] },
+  ]);
+  const resources = Object.fromEntries(
+    actions.map((action) => [Address.of(action).toString(), { ...Address.of(action).fields(), attributes: {}, dependencies: action.dependencies }])
+  );
+
+  const started = performance.now();
+  applyGraph(config, actions, { version: STATE_VERSION, serial: 0, resources }, []);
+  return performance.now() - started;
+}
+
 describe('applyGraph', () => {
+  it.each([
+    ['is replaced too', 'REPLACE' as const],
+    ['stays', 'NO_OP' as const],
+  ])('orders replaces in the instances of a module, where what reads each %s, in time that grows with them', async (_, reader) => {
+    expect(await growth(1000, (size) => inModules(size, reader))).toBeLessThan(LINEAR);
+  });
+
   it('orders replaces in time that grows with them', async () => {
     expect(await growth(8000, replaced)).toBeLessThan(LINEAR);
   });

@@ -207,6 +207,21 @@ describe('applyGraph', () => {
     expect(layers(graph)).toEqual([['rec.b'], ['destroy:rec.a']]);
   });
 
+  it('destroys a delete after everything that stays and read it is updated', () => {
+    const graph = applyGraph(config(['b', 'c']), [act('DELETE', 'a'), act('UPDATE', 'b'), act('UPDATE', 'c')], stateOf([held('a'), held('b', 'a'), held('c', 'a')]), []);
+
+    expect(graph.dependenciesOf('destroy:rec.a').sort()).toEqual(['rec.b', 'rec.c']);
+  });
+
+  it('destroys an object in a module instance after what stays outside and read it in every instance is updated', () => {
+    const at = 'module.p[0].module.q["k"].rec.a';
+    const reader = act('UPDATE', 'b', { dependencies: ['module.p.module.q.rec.a'] });
+
+    const graph = applyGraph(config(['b']), [going(at), reader], holding(object(at), object('rec.b', 'module.p.module.q.rec.a')), []);
+
+    expect(layers(graph)).toEqual([['rec.b'], [`destroy:${at}`]]);
+  });
+
   it('destroys a delete that reads a replace before it, after what stays and read the delete is updated', () => {
     const graph = applyGraph(config(['a', 'k']), [act('REPLACE', 'a'), act('DELETE', 'd'), act('UPDATE', 'k')], stateOf([held('a'), held('d', 'a'), held('k', 'd')]), []);
 

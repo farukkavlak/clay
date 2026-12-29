@@ -1,4 +1,4 @@
-import { Address, covers, DataAddress, DeposedObject, ExpectedError, State } from '@clay/core';
+import { Address, DataAddress, dependenciesCovering, DeposedObject, ExpectedError, State } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { ResourceBlock, spell } from '@clay/parser';
 import { PlanAction } from '@clay/planner';
@@ -92,7 +92,7 @@ function reaches(stepsFrom: (at: string) => string[], from: string, to: string):
   return false;
 }
 
-/** The keys of the objects going away, by their block, so a dependency is held against its own block's objects only. */
+/** The keys of the objects going away, by their block. */
 function goingByBlock(going: Map<string, Going>): Map<NodeKey, string[]> {
   const byBlock = new Map<NodeKey, string[]>();
   for (const [key, { action }] of going) {
@@ -101,6 +101,14 @@ function goingByBlock(going: Map<string, Going>): Map<NodeKey, string[]> {
   }
 
   return byBlock;
+}
+
+/** The keys of the objects going away that a dependency covers, each kept under every dependency that does. */
+function goingCovered(going: Map<string, Going>): (dependency: string) => string[] {
+  const byDependency = new Map<string, string[]>();
+  for (const [key, { action }] of going) for (const dependency of dependenciesCovering(Address.of(action))) append(byDependency, dependency.toString(), key);
+
+  return (dependency) => byDependency.get(dependency) ?? [];
 }
 
 /** Whether objects of the block `reader` and of the block it read can read each other, by the blocks the objects going away read. */
@@ -125,20 +133,17 @@ function readEach(next: Map<string, string[]>, key: string, reads: string[]): vo
  * Between blocks that cannot read each other no read closes one, so readers go through the dependency's wait node.
  */
 function readsAmong(going: Map<string, Going>): Map<string, string[]> {
-  const byBlock = goingByBlock(going);
-  const loops = loopsAmong(going, byBlock);
+  const loops = loopsAmong(going, goingByBlock(going));
+  const coveredBy = goingCovered(going);
   const next = new Map<string, string[]>();
-  const coveredBy = (dependency: Address) => (byBlock.get(blockKey(dependency.block())) ?? []).filter((read) => covers(dependency, Address.of(going.get(read)!.action)));
 
   for (const [key, { action, reads }] of going)
-    for (const dependency of reads) {
-      const address = Address.parse(dependency);
-      if (loops(blockKey(Address.of(action).block()), blockKey(address.block()))) readEach(next, key, coveredBy(address));
+    for (const dependency of reads)
+      if (loops(blockKey(Address.of(action).block()), blockKey(Address.parse(dependency).block()))) readEach(next, key, coveredBy(dependency));
       else {
-        if (!next.has(waitKey(dependency))) next.set(waitKey(dependency), coveredBy(address));
+        if (!next.has(waitKey(dependency))) next.set(waitKey(dependency), coveredBy(dependency));
         append(next, key, waitKey(dependency));
       }
-    }
 
   return next;
 }
@@ -161,8 +166,8 @@ function beforeReplaces(going: Map<string, Going>, next: Map<string, string[]>):
   return found;
 }
 
-/** By the block a dependency names, then by the dependency, the blocks of what reads through it. */
-type Readers = Map<NodeKey, Map<string, Set<NodeKey>>>;
+/** By the dependency, the blocks of what reads through it. */
+type Readers = Map<string, Set<NodeKey>>;
 
 /**
  * The blocks of what stays and reads, by the plan or by state.
@@ -175,11 +180,8 @@ function readersOfBlocks(actions: PlanAction[], state: State): Readers {
     if (action.type !== 'UPDATE' && action.type !== 'NO_OP') continue;
 
     const address = Address.of(action);
-    for (const read of [...(action.dependencies ?? []), ...readsOf([objectAt(address, state)])]) {
-      const block = blockKey(Address.parse(read).block());
-      const byDependency = readers.get(block) ?? new Map<string, Set<NodeKey>>();
-      readers.set(block, byDependency.set(read, (byDependency.get(read) ?? new Set()).add(blockKey(address.block()))));
-    }
+    for (const dependency of [...(action.dependencies ?? []), ...readsOf([objectAt(address, state)])])
+      readers.set(dependency, (readers.get(dependency) ?? new Set()).add(blockKey(address.block())));
   }
 
   return readers;
@@ -187,10 +189,7 @@ function readersOfBlocks(actions: PlanAction[], state: State): Readers {
 
 /** The blocks of what stays and reads the object at `address`. */
 function readersOf(readers: Readers, address: Address): NodeKey[] {
-  const found = new Set<NodeKey>();
-  for (const [dependency, blocks] of readers.get(blockKey(address.block())) ?? []) if (covers(Address.parse(dependency), address)) for (const block of blocks) found.add(block);
-
-  return [...found];
+  return [...new Set(dependenciesCovering(address).flatMap((dependency) => [...(readers.get(dependency.toString()) ?? [])]))];
 }
 
 function blockOf(graph: Graph<ApplyNode>, action: PlanAction): ResourceBlock | undefined {
