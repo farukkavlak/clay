@@ -40,6 +40,14 @@ function rounded(quotient: bigint, rest: bigint, divisor: bigint): bigint {
   return up ? quotient + 1n : quotient;
 }
 
+/** Counted back from the end, since a regex would try each run of zeros inside the number again from every zero in it. */
+function withoutLastZeros(digits: string): string {
+  let end = digits.length;
+  while (digits[end - 1] === '0') end--;
+
+  return digits.slice(0, end);
+}
+
 /** Shortens a long number in an error message. */
 function shown(text: string, quote = ''): string {
   return text.length <= 40 ? `${quote}${text}${quote}` : `${quote}${text.slice(0, 20)}…${quote} (${text.length} characters)`;
@@ -85,7 +93,7 @@ export class ExactNumber {
     const significant = digits.replace(/^0+/, '');
     if (significant === '') return new ExactNumber(false, '0', 0);
 
-    const trimmed = significant.replace(/0+$/, '');
+    const trimmed = withoutLastZeros(significant);
 
     return new ExactNumber(negative, trimmed, exponent + significant.length - trimmed.length);
   }
