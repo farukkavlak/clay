@@ -143,6 +143,28 @@ describe('a value too large to walk or to keep', () => {
     expect(refused.stderr).toContain('This gives a value larger than 64 MB\n\n  on main.clay line 2, in output "o":');
   });
 
+  // Fourteen of them are longer than any text Node holds.
+  it.each([
+    ['a string', `"${'${file("long.txt")}'.repeat(14)}"`],
+    ['format', `format("${'%s'.repeat(14)}"${', file("long.txt")'.repeat(14)})`],
+    ['join, by its separator', `join(file("long.txt"), [for i in [${'0, '.repeat(15)}] : ""])`],
+  ])('is refused where %s puts long texts together', async (_, value) => {
+    await fs.writeFile(path.join(dir, 'long.txt'), 'x'.repeat(40 * MEGABYTE), 'utf8');
+    await written(`output "o" {\n  value = length(\n    ${value}\n  )\n}\n`);
+
+    const refused = await failureIn(dir, 'plan');
+
+    expect(refused.stderr).toContain(`This gives a value larger than 64 MB\n\n  on main.clay line 3, in output "o":\n\n  3:     `);
+    expect(refused.stderr).toMatch(/^ {9}\^$/m);
+  });
+
+  it('is joined where the separator would make it that large and stands between no items', async () => {
+    await fs.writeFile(path.join(dir, 'long.txt'), 'x'.repeat(40 * MEGABYTE), 'utf8');
+    await written('output "o" {\n  value = [length(join(file("long.txt"), [file("long.txt")])), join(file("long.txt"), [])]\n}\n');
+
+    expect(await clayOutput(dir, 'plan')).toContain(`+ o = [${40 * MEGABYTE},""]`);
+  });
+
   it('is refused at the block whose values are that large together, and nothing is made', async () => {
     await fs.writeFile(path.join(dir, 'long.txt'), 'x'.repeat(40 * MEGABYTE), 'utf8');
     await written('resource "local_file" "f" {\n  path    = file("long.txt")\n  content = file("long.txt")\n}\n');

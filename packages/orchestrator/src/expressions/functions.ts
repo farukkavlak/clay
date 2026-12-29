@@ -8,7 +8,8 @@ import { countCharacters } from './characters';
 import { ConfigFiles } from '../config/ConfigFiles';
 import { fileOf } from './fileFunction';
 import { sensitiveAs } from '../values/conformValues';
-import { formatted, FormatError } from './format';
+import { At, formatted, FormatError } from './format';
+import { joinedWithin } from './withinSize';
 import { itemTypes } from '../values/itemTypes';
 import { convertedLater, elementLater, isSequence, joinedLater, laterOf, unifiedLater, unjoined, Unjoinable } from '../values/unify';
 import {
@@ -31,8 +32,8 @@ import {
 } from '../values/Value';
 import { everyItemMarks, fewest, isSensitive, itemsOf, mayBeAllSensitive, maybeMarks, sharedMarks, wholeAs, wholeOf, wholeWhere } from '../values/sensitive';
 
-/** Refuses at the argument `at`, the first where it is left out. */
-type Refuse = (message: string, at?: number) => never;
+/** Refuses at `at`, the first argument where it is left out. */
+type Refuse = (message: string, at?: At) => never;
 
 /**
  * `takes` arguments, or with `more`, at least that many. Each may be wholly or partly unknown. `fewer` says what to write instead of too few.
@@ -137,7 +138,8 @@ function join([separator, ...lists]: Value[], refuse: Refuse): Value {
   if (between === UNKNOWN || lists.some((list) => containsUnknown(list.data))) return withSensitive(valueOf(types.string, UNKNOWN), sensitive);
 
   const items = lists.flatMap((list) => list.data as unknown[]);
-  return withSensitive(valueOf(types.string, items.map(String).join(between)), sensitive);
+  const text = joinedWithin(items.map(String), between, (message) => refuse(message, 'call'));
+  return withSensitive(valueOf(types.string, text), sensitive);
 }
 
 /** A string is a boolean where it is "true" or "false", as a boolean attribute takes it. */
@@ -389,7 +391,7 @@ export function functionCalled(call: CallNode): (args: Value[], files: ConfigFil
     found.call(
       args,
       (message, at = 0) => {
-        throw new ConfigError(message, call.args[at].position);
+        throw new ConfigError(message, at === 'call' ? call.position : call.args[at].position);
       },
       files
     );

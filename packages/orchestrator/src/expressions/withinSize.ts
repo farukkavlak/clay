@@ -6,7 +6,17 @@ import { hasText, sensitiveOf, Value } from '../values/Value';
 /** What makes a value of others, which may hold one of them many times over. Any other node reads a value there is, as every instance of a block. */
 const MAKERS = new Set<AttributeValue['type']>(['List', 'Map', 'For', 'Call', 'Template']);
 
-const tooLarge = (most: number, position: Position) => new ConfigError(`This gives a value larger than ${megabytes(most)} MB`, position);
+const givesLarger = (most: number) => `This gives a value larger than ${megabytes(most)} MB`;
+
+const tooLarge = (most: number, position: Position) => new ConfigError(givesLarger(most), position);
+
+/** Joins `texts`, or calls `refuse` where they are too large together: measured first, since Node throws on a text longer than it holds. */
+export function joinedWithin(texts: readonly string[], between: string, refuse: (message: string) => never): string {
+  const size = texts.reduce((sum, text) => sum + text.length, between.length * (texts.length - 1));
+  if (size > MAX_SIZE) refuse(givesLarger(MAX_SIZE));
+
+  return texts.join(between);
+}
 
 const typeSize = ({ type }: Value) => (hasText(type) || type.kind === 'dynamic' ? 0 : sizeOf(type));
 

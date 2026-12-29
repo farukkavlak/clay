@@ -1545,7 +1545,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [x] The same in the configuration, as `locals` that each hold the last one under two keys
 - [x] An object is lost where a provider's `create` returns, or says it made, an instance of a
       class: the answer is refused as no object, though its fields could be kept
-- [ ] A string longer than Node can hold is reported as a bug in Clay, and not as a mistake
+- [x] A string longer than Node can hold is reported as a bug in Clay, and not as a mistake
       where it is written
 - [x] A plan whose state would hold more than 256 MB, where one text holds 512 MB at most, is
       refused before anything is made
@@ -1576,8 +1576,8 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       made into a regular expression
 - [x] A number of 100,000 digits, most of them zeros, takes 7 seconds to be refused, as its zeros
       are trimmed with a regular expression whose time grows with the square of their count
-- [ ] Reading each item of a list works out the paths of all its sensitive parts again, so a list
-      of 30,000 sensitive items takes seconds, and one near the size limit minutes
+- [ ] A string of a hundred parts that each make a text of tens of MB, as `"${upper(local.t)}..."`,
+      runs Node out of memory: the parts are measured only once all of them are made
 - [ ] An error met while a lock is released is only named in the message about the lock, so
       a bug in Clay there shows no stack
 - [x] `tryAt`, `withPlace`, `hidingReason` and the refresh's `readBack` catch every error, so

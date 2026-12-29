@@ -321,7 +321,7 @@ export class ReferenceResolver {
     if (node.type === 'Call') return this.resolveCall(node, state, context, reading);
     if (node.type === 'Index') return this.resolveIndex(node, state, context, reading);
     if (node.type === 'For') return this.fors.resolveFor(node, state, context, reading);
-    if (node.type === 'Template') return this.templates.resolveTemplate(node.value, state, context, reading);
+    if (node.type === 'Template') return this.templates.resolveTemplate(node, state, context, reading);
     if (node.type === 'List') return this.resolveList(node, state, context, reading);
     if (node.type === 'Map') return this.resolveMap(node, state, context, reading);
     if (isOperation(node)) return this.operations.resolveOperation(node, state, context, reading);

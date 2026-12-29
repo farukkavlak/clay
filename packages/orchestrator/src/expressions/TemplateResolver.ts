@@ -1,12 +1,15 @@
 import { isUnknown, types } from '@clay/provider';
 import { State } from '@clay/core';
-import { AttributeValue, ConfigError, nameOf, TemplatePart } from '@clay/parser';
+import { AttributeValue, ConfigError, nameOf } from '@clay/parser';
 
 import { Context } from '../keys';
 import { article, described, hasText, Value, valueOf, withSensitive } from '../values/Value';
 import { wholeOf } from '../values/sensitive';
 import { unknownOf, UnresolvedReferenceError } from './UnresolvedReferenceError';
 import { Evaluator, Reading } from './Evaluator';
+import { joinedWithin } from './withinSize';
+
+type TemplateNode = Extract<AttributeValue, { type: 'Template' }>;
 
 /** A value with no name is found by where it is written. */
 function spelledPart(part: AttributeValue): string {
@@ -18,7 +21,7 @@ export class TemplateResolver {
   constructor(private readonly evaluate: Evaluator) {}
 
   /** A lone interpolation keeps its value and type; with any text it becomes a string, unknown if any part is, and sensitive if any part is. */
-  resolveTemplate(parts: TemplatePart[], state: State, context: Context | undefined, reading: Reading): Value {
+  resolveTemplate({ value: parts, position }: TemplateNode, state: State, context: Context | undefined, reading: Reading): Value {
     const [first] = parts;
     if (parts.length === 1 && typeof first !== 'string') return this.evaluate.resolveIn(first, state, context, reading);
 
@@ -28,7 +31,14 @@ export class TemplateResolver {
     const sensitive = wholeOf(...texts);
     if (unresolved.length > 0) throw new UnresolvedReferenceError(unresolved[0].message, types.string, sensitive);
 
-    return withSensitive(valueOf(types.string, texts.map((text) => String(text.data)).join('')), sensitive);
+    const text = joinedWithin(
+      texts.map(({ data }) => String(data)),
+      '',
+      (message) => {
+        throw new ConfigError(message, position);
+      }
+    );
+    return withSensitive(valueOf(types.string, text), sensitive);
   }
 
   /** Collects an unknown part into `unresolved`. */

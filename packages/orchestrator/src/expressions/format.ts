@@ -5,14 +5,18 @@ import { countCharacters, firstCharacters } from './characters';
 import { shown } from '../shown';
 import { article, inferred, nullSource, Value } from '../values/Value';
 import { isSensitive } from '../values/sensitive';
+import { joinedWithin } from './withinSize';
 
-/** A problem with the string, at 0, or with the argument `at` after it. */
+/** Where in a call a problem is: at an argument, counted from 0, or in all of it. */
+export type At = number | 'call';
+
+/** A problem with the string, at 0, with the argument `at` after it, or with the whole call. */
 export class FormatError extends ExpectedError {
   override name = 'FormatError';
 
   constructor(
     message: string,
-    readonly at: number
+    readonly at: At
   ) {
     super(message);
   }
@@ -303,5 +307,9 @@ export function formatted(text: string, values: Value[], hidden: boolean): strin
   checkUsed(pieces, values.length);
 
   const parts = pieces.map((piece) => (typeof piece === 'string' ? piece : written(piece, values[piece.arg], hidden)));
-  return parts.includes(UNKNOWN) ? UNKNOWN : (parts as string[]).join('');
+  if (parts.includes(UNKNOWN)) return UNKNOWN;
+
+  return joinedWithin(parts as string[], '', (message) => {
+    throw new FormatError(message, 'call');
+  });
 }
