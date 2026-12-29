@@ -22,6 +22,9 @@ const KNOWN = '\\n, \\r, \\t, \\", \\\\, \\uNNNN, \\UNNNNNNNN and $${';
 const HALVES = /^\\u[Dd][89ABab][\dA-Fa-f]{2}\\u[Dd][C-Fc-f][\dA-Fa-f]{2}$/;
 const HALVES_LENGTH = 12;
 
+/** Plain text, or a `$` and the plain text after it, read in one step, since a text may be long. */
+const PLAIN = /\$?[^$\\]*/y;
+
 /** Undefined for a lone surrogate. */
 function character(hex: string, digits: number): string | undefined {
   if (hex.length !== digits || !/^[\dA-Fa-f]+$/.test(hex)) return undefined;
@@ -62,23 +65,25 @@ function stepAt(raw: string, cursor: number, position: Position): Step {
   if (raw.startsWith('$${', cursor)) return { text: '${', raw: '$${' };
   if (raw[cursor] === '\\') return escapeAt(raw, cursor, position);
 
-  const char = String.fromCodePoint(raw.codePointAt(cursor) as number);
-  return { text: char, raw: char };
+  // Never empty: a backslash was handled above.
+  PLAIN.lastIndex = cursor;
+  const [plain] = PLAIN.exec(raw) as RegExpExecArray;
+  return { text: plain, raw: plain };
 }
 
 /** `start` places the error for a bad escape. */
 export function readEscapes(raw: string, start: Position): string {
-  let text = '';
+  const texts: string[] = [];
   let cursor = 0;
   let position = start;
 
   while (cursor < raw.length) {
     const step = stepAt(raw, cursor, position);
 
-    text += step.text;
+    texts.push(step.text);
     position = advanced(position, step.raw);
     cursor += step.raw.length;
   }
 
-  return text;
+  return texts.join('');
 }

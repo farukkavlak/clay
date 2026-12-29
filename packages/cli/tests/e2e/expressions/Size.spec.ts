@@ -163,6 +163,15 @@ describe('a value too large to walk or to keep', () => {
     expect(stdout).toContain('+ o = "5000000 \u3042\u3042\u3042 true"');
   });
 
+  it('is read from the configuration in little memory', async () => {
+    await written(`output "o" {\n  value = length("${'x'.repeat(8_000_000)}")\n}\n`);
+
+    const { code, stdout, stderr } = await runIn(dir, ['plan'], { ...process.env, NODE_OPTIONS: '--max-old-space-size=150' });
+
+    expect({ code, stderr }).toEqual({ code: 0, stderr: '' });
+    expect(stdout).toContain('+ o = 8000000');
+  });
+
   it('is kept in little memory where each of its characters is escaped', async () => {
     await fs.writeFile(path.join(dir, 'long.txt'), '\u200B'.repeat(20_000_000), 'utf8');
     await written('output "o" {\n  sensitive = true\n  value     = file("long.txt")\n}\n');

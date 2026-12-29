@@ -1568,6 +1568,8 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       a file of 20 MB takes 7 seconds, and Node runs out of memory on one of 40 MB
 - [x] An error on a line of tens of MB runs Node out of memory, as the line is split into its
       characters to place the mark under it
+- [x] A string written in a configuration is put together one character at a time as its escapes
+      are read, so Node runs out of memory on one of tens of MB
 - [ ] A string of 8 MB written in a configuration is reported as a bug in Clay: the lexer reads it
       with one regular expression, which runs out of stack
 - [ ] Reading each item of a list works out the paths of all its sensitive parts again, so a list

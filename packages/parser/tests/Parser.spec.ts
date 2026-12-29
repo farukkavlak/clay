@@ -444,6 +444,7 @@ describe('Clay Parser', () => {
       ['a character by eight hex digits', String.raw`"\U0001F600"`, '😀'],
       ['an interpolation written as text', '"$${var.x}"', '${var.x}'],
       ['two dollars before no brace', '"$$x"', '$$x'],
+      ['a dollar and escapes amid plain text', '"a$b\\tc$$${d\\\\e$"', 'a$b\tc$${d\\e$'],
     ])('reads %s', (_, written, value) => {
       expect(valueOf(written)).toEqual({ type: 'String', value, position: at(1, 24) });
     });
@@ -518,6 +519,7 @@ describe('Clay Parser', () => {
       ['a first half before a second one not escaped with a u', String.raw`"\uDB40xuDC67"`, String.raw`"\uDB40" is not a character`, at(1, 25)],
       ['an escape after a character written in two', String.raw`"\uDB40\uDC67\q"`, String.raw`Unknown escape "\q"`, at(1, 37)],
       ['a character past the last one Unicode has', String.raw`"\U00110000"`, String.raw`"\U00110000" is not a character`, at(1, 25)],
+      ['an escape after plain text and a dollar', String.raw`"ab😀$c\q"`, String.raw`Unknown escape "\q"`, at(1, 30)],
       ['an escape after an interpolation', '"${var.x}\\q"', String.raw`Unknown escape "\q"`, at(1, 33)],
       ['an escape in a quoted map key', String.raw`{ "a\q" = 1 }`, String.raw`Unknown escape "\q"`, at(1, 28)],
     ])('refuses %s where it is written', (_, written, message, position) => {
