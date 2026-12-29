@@ -14,10 +14,9 @@ interface Heredoc {
   kind: 'heredoc';
   opened: Position;
   name: string;
-  closing: RegExp;
 }
 
-/** Every regex is sticky, matching only at the cursor, so what is left of the input is never copied to match it. */
+/** Every regex that reads the input is sticky, matching only where it is told to, so what is left of the input is never copied to match it. */
 export class Lexer {
   private cursor: number = 0;
   private line: number = 1;
@@ -32,6 +31,10 @@ export class Lexer {
   private readonly literalPiece = /[^"\\$\n]+|\\[^\n]|\$\$\{|\$(?!\{)/y;
 
   private readonly heredocPiece = /[^\n$]+|\$\$\{|\$(?!\{)/y;
+
+  private readonly blank = /[ \t]*/y;
+
+  private readonly blankToLineEnd = /[ \t]*(?=\n|$)/y;
 
   private readonly heredoc = /<<(-?)([A-Z_a-z][\w-]*)\n/y;
 
@@ -172,14 +175,14 @@ export class Lexer {
 
     const [opener, flush, name] = match;
     this.advance(opener);
-    this.modes.push({ kind: 'heredoc', opened: position, name, closing: new RegExp(String.raw`[ \t]*${name}[ \t]*(?=\n|$)`, 'y') });
+    this.modes.push({ kind: 'heredoc', opened: position, name });
     return { type: TokenType.OHeredoc, value: `<<${flush}${name}`, position };
   }
 
   private heredocToken(mode: Heredoc): Token {
     const position = this.here();
 
-    const closing = this.input[this.cursor - 1] === '\n' ? this.matchHere(mode.closing) : undefined;
+    const closing = this.input[this.cursor - 1] === '\n' ? this.closingHere(mode.name) : undefined;
     if (closing !== undefined) {
       this.advance(closing);
       this.modes.pop();
@@ -194,6 +197,16 @@ export class Lexer {
     const text = this.input[this.cursor + pieces.length] === '\n' ? `${pieces}\n` : pieces;
     this.advance(text);
     return { type: TokenType.StringLit, value: text, position };
+  }
+
+  /** The closing name with its indent, if the line here holds nothing else. The name may be too long to make a regex of. */
+  private closingHere(name: string): string | undefined {
+    const indent = this.matchHere(this.blank) as string;
+    const start = this.cursor + indent.length;
+    if (!this.input.startsWith(name, start)) return undefined;
+
+    const isWhole = this.matchAt(this.blankToLineEnd, start + name.length) !== undefined;
+    return isWhole ? indent + name : undefined;
   }
 
   private checkClosed(): void {
@@ -233,7 +246,11 @@ export class Lexer {
   }
 
   private matchHere(regex: RegExp): string | undefined {
-    regex.lastIndex = this.cursor;
+    return this.matchAt(regex, this.cursor);
+  }
+
+  private matchAt(regex: RegExp, index: number): string | undefined {
+    regex.lastIndex = index;
     return regex.exec(this.input)?.[0];
   }
 

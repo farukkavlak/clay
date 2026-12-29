@@ -679,6 +679,12 @@ describe('Clay Parser', () => {
       expect(valueOf(`<<-EOT\n${lines}  EOT\n`)).toEqual(string('a\n'.repeat(200_000)));
     });
 
+    it('reads one with a name of any length', () => {
+      const name = 'E'.repeat(40_000);
+
+      expect(valueOf(`<<${name}\na${name}\n${name}\n`)).toEqual(string(`a${name}\n`));
+    });
+
     it('reads one as an item of a list and a value in a map', () => {
       const attributes = attributesOf('resource "t" "n" {\n  l = [<<EOT\na\nEOT\n, "b"]\n  m = { k = <<-EOT\n    c\n    EOT\n  }\n}');
 

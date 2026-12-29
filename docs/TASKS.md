@@ -1572,7 +1572,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       are read, so Node runs out of memory on one of tens of MB
 - [x] A string of 8 MB written in a configuration is reported as a bug in Clay: the lexer reads it
       with one regular expression, which runs out of stack. So is a heredoc with a line that long
-- [ ] A heredoc whose name is 40,000 characters long is reported as a bug in Clay, as the name is
+- [x] A heredoc whose name is 40,000 characters long is reported as a bug in Clay, as the name is
       made into a regular expression
 - [ ] A number of 100,000 digits, most of them zeros, takes 7 seconds to be refused, as its zeros
       are trimmed with a regular expression whose time grows with the square of their count
