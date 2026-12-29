@@ -1,3 +1,4 @@
+import { types, UNKNOWN } from '@clay/provider';
 import { Module, State, STATE_VERSION } from '@clay/core';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 
@@ -5,7 +6,6 @@ import { ScopeManager } from '../../src/config/ScopeManager';
 import { InMemoryFiles } from '../../src/config/ConfigFiles';
 import { InstanceKeys } from '../../src/expressions/references/InstanceKeys';
 import { ReferenceResolver } from '../../src/expressions/ReferenceResolver';
-import { UnresolvedReferenceError } from '../../src/expressions/UnresolvedReferenceError';
 import { GraphNode } from '../../src/graph/nodes';
 import { Instances } from '../../src/instances/Instances';
 import { ModuleInstances } from '../../src/instances/ModuleInstances';
@@ -16,7 +16,7 @@ import { ProviderRegistry } from '../../src/providers/ProviderRegistry';
 import { Applying, ApplyVisitor } from '../../src/run/ApplyVisitor';
 import { DEFAULT_PARALLELISM } from '../../src/run/parallelism';
 import { Planned } from '../../src/values/Planned';
-import { Value } from '../../src/values/Value';
+import { Value, valueOf } from '../../src/values/Value';
 import { Versions } from '../../src/values/Versions';
 import { BlockReader } from '../../src/walk/BlockReader';
 import { dataBlock, ref, str } from '../ast';
@@ -83,14 +83,12 @@ describe('ApplyVisitor', () => {
       ['output "x"', { kind: 'output', ...valued, declared: {}, declaration: 'output "x"' }],
       ['provider "mock"', { kind: 'provider', module: Module.root, name: 'mock', resources: [], block: provider }],
     ])('is refused in %s', async (block, node) => {
-      const resolving = vi.spyOn(ReferenceResolver.prototype, 'resolveValue').mockImplementation(() => {
-        throw new UnresolvedReferenceError('rec.gone is not made');
-      });
+      const resolving = vi.spyOn(ReferenceResolver.prototype, 'resolveValue').mockReturnValue(valueOf(types.string, UNKNOWN));
       onTestFinished(() => resolving.mockRestore());
 
       const visit = visitor().visit('it', node, { ...applying(), named: new Map([['it', new Set(['data.rec.d'])]]) }, state);
 
-      await expect(visit.next()).rejects.toMatchObject({ message: 'rec.gone is not made', block });
+      await expect(visit.next()).rejects.toMatchObject({ message: 'the value is still not known at the apply, which is a bug', block });
     });
   });
 

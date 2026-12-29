@@ -1,4 +1,4 @@
-import { types } from '@clay/provider';
+import { types, UNKNOWN } from '@clay/provider';
 import { Address, DataAddress, ModuleAddress } from '@clay/core';
 import { DataReference, parseReference } from '@clay/parser';
 import { describe, expect, it } from 'vitest';
@@ -77,6 +77,15 @@ describe('DataSourceResolver', () => {
       instances.setCount(dataBlockIn(new DataAddress(ModuleAddress.root, 'src', 's')), 1);
 
       expect(resolver.resolve(ref('data.src.s'), context).value.data).toEqual([{ v: 'zero' }]);
+    });
+
+    // Its type is known, so what reads it is still checked.
+    it('is not known yet while its count is not, and keeps its type', () => {
+      const instances = new Instances();
+      instances.declare(dataBlockKey(new DataAddress(ModuleAddress.root, 'src', 's').block()), 'count');
+      const resolver = new DataSourceResolver(new Map(), schemas, instances, new Versions());
+
+      expect(resolver.resolve(ref('data.src.s'), context).value).toEqual(valueOf(types.list(types.object({ v: types.string })), UNKNOWN));
     });
   });
 });

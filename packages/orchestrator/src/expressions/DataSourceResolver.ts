@@ -4,10 +4,9 @@ import { DataReference, Position, Step } from '@clay/parser';
 
 import { Instances, Repetition } from '../instances/Instances';
 import { BlockInKey, Context, dataBlockIn, dataBlockKey, moduleOf } from '../keys';
-import { objectOf, sensitiveOf, Value, valueOf, withSensitive } from '../values/Value';
+import { unknownValue, objectOf, sensitiveOf, Value, valueOf, withSensitive } from '../values/Value';
 import { Versions } from '../values/Versions';
 import { everyType, readInstance } from './references/instance';
-import { UnresolvedReferenceError } from './UnresolvedReferenceError';
 import { SchemaTable } from '../providers/Schemas';
 
 /** Every instance of a block, as built from its keys, until one of its instances is read again. */
@@ -38,7 +37,7 @@ export class DataSourceResolver {
     const { every, key, attribute, path } = readInstance(spelled, reference.path, repetition, position);
     if (every) return { value: this.every(reference, module, every, spelled), path };
 
-    if (repetition && this.keysOf(reference, module) === undefined) throw new UnresolvedReferenceError(`${spelled} is known only once its ${repetition} is read`);
+    if (repetition && this.keysOf(reference, module) === undefined) return { value: unknownValue(), path };
 
     const dataAttributes = this.read(reference, module, key, spelled);
     if (attribute === undefined) return { value: objectOf(Object.entries(dataAttributes)), path };
@@ -55,7 +54,7 @@ export class DataSourceResolver {
     const type = everyType(repetition, this.dataSchemas.get(reference.type));
     const at = dataBlockIn(new DataAddress(module, reference.type, reference.name));
     const keys = this.instances.keysOf(at);
-    if (keys === undefined) throw new UnresolvedReferenceError(`${spelled} is known only once its ${repetition} is read`, type);
+    if (keys === undefined) return unknownValue(type);
 
     const version = this.versions.of(at);
     const read = this.everyReads.get(at);

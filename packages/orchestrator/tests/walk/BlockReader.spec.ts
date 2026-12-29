@@ -4,7 +4,6 @@ import { describe, expect, it } from 'vitest';
 
 import { ScopeManager } from '../../src/config/ScopeManager';
 import { ReferenceResolver } from '../../src/expressions/ReferenceResolver';
-import { UnresolvedReferenceError } from '../../src/expressions/UnresolvedReferenceError';
 import { Instances } from '../../src/instances/Instances';
 import { ModuleInstances } from '../../src/instances/ModuleInstances';
 import { resourceBlockIn } from '../../src/keys';
@@ -25,9 +24,7 @@ const readerOf = (resolveValue: ReferenceResolver['resolveValue'], instances = n
 /** The keys a `walk` gives `rec.b`, whose count reads a value that is not there yet. */
 function keysIn(walk: Walk) {
   const instances = new Instances();
-  const reader = readerOf(() => {
-    throw new UnresolvedReferenceError('rec.a is not made');
-  }, instances);
+  const reader = readerOf(() => valueOf(types.number, UNKNOWN), instances);
   reader.setKeys(walk, resourceBlockIn(at), block, at, emptyState());
 
   return instances.keysOf(resourceBlockIn(at));
@@ -42,8 +39,10 @@ describe('a count that reads a value not known yet', () => {
     expect(() => keysIn('plan')).toThrow('count must be known when planning');
   });
 
-  it('is refused by an apply with what is missing, as nothing comes after it', () => {
-    expect(() => keysIn('apply')).toThrow(expect.objectContaining({ message: 'rec.a is not made', block: 'resource "rec" "b"', position: block.count.position }));
+  it('is refused by an apply as a bug, as nothing comes after it', () => {
+    expect(() => keysIn('apply')).toThrow(
+      expect.objectContaining({ message: 'the value is still not known at the apply, which is a bug', block: 'resource "rec" "b"', position: block.count.position })
+    );
   });
 });
 

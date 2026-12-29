@@ -38,7 +38,6 @@ import { DataSourceResolver } from './DataSourceResolver';
 import { COUNT_INDEX_OUTSIDE, eachOutside } from './references/instance';
 import { InstanceKeys } from './references/InstanceKeys';
 import { ModuleOutputResolver } from './ModuleOutputResolver';
-import { unknownOf, UnresolvedReferenceError } from './UnresolvedReferenceError';
 import { readPath } from './readPath';
 import { ResourceResolver } from './ResourceResolver';
 import { VariableResolver } from './VariableResolver';
@@ -128,7 +127,6 @@ export class ReferenceResolver {
     // Bound, not wrapped, so a nested read costs no extra stack frame.
     const evaluator: Evaluator = {
       resolveIn: this.resolveIn.bind(this),
-      resolveItem: this.resolveItem.bind(this),
       boolean: this.boolean.bind(this),
       byType: this.byType.bind(this),
     };
@@ -165,20 +163,18 @@ export class ReferenceResolver {
   /** Looks up the function first, so an unknown name is refused whatever the arguments are. */
   private resolveCall(node: CallNode, state: State, context: Context | undefined, reading: Reading): Value {
     const called = functionCalled(node);
-    const result = typeOnly(
+    return typeOnly(
       called(
-        node.args.map((arg) => this.resolveItem(arg, state, context, reading)),
+        node.args.map((arg) => this.resolveIn(arg, state, context, reading)),
         this.files
       ),
       reading
     );
-
-    return readPath(result, spellNamed(node), [], node.position);
   }
 
   /** A value not known yet is read into by its type, so a step it cannot have is refused at plan. */
   private resolveIndex(node: IndexNode, state: State, context: Context | undefined, reading: Reading): Value {
-    const value = this.indexes.indexOf(node.value, { node, state, context, reading });
+    const value = this.resolveIn(node.value, state, context, reading);
     const read: Reader = (steps) => readPath(value, spellIndex(node.value), steps, node.position);
 
     return this.indexes.readWith({ node, state, context, reading }, node.path, read);
@@ -305,7 +301,7 @@ export class ReferenceResolver {
   /** A reference reads as unknown of the type it will have, and a local as its value read the same way, so one read covers every instance of the block. */
   readAsWritten(node: AttributeValue, context: WrittenContext): Value {
     // Nothing reads the state here.
-    return withinNesting(node, this.resolveItem(node, emptyState(), unkeyed(context), { ...READING, asWritten: true }));
+    return withinNesting(node, this.resolveIn(node, emptyState(), unkeyed(context), { ...READING, asWritten: true }));
   }
 
   private resolveIn(node: AttributeValue, state: State, context: Context | undefined, reading: Reading): Value {
@@ -328,33 +324,23 @@ export class ReferenceResolver {
   }
 
   private boolean(node: AttributeValue, who: string, state: State, context: Context | undefined, reading: Reading): Value {
-    return asBoolean(who, this.resolveItem(node, state, context, reading), node.position);
+    return asBoolean(who, this.resolveIn(node, state, context, reading), node.position);
   }
 
   /** Every name, local and call is unknown, so what fails only for the value it would be read with is not refused. */
   private byType(node: AttributeValue, context: Context | undefined, reading: Reading): Value {
     const given = new Map([...reading.given].map(([name, value]) => [name, unknownAs(value)]));
 
-    return this.resolveItem(node, emptyState(), context, { given, asWritten: true, byType: true });
+    return this.resolveIn(node, emptyState(), context, { given, asWritten: true, byType: true });
   }
 
   private resolveList(node: Extract<AttributeValue, { type: 'List' }>, state: State, context: Context | undefined, reading: Reading): Value {
-    return tupleOf(gathered(node, node.value, (item) => this.resolveItem(item, state, context, reading)));
+    return tupleOf(gathered(node, node.value, (item) => this.resolveIn(item, state, context, reading)));
   }
 
   private resolveMap(node: Extract<AttributeValue, { type: 'Map' }>, state: State, context: Context | undefined, reading: Reading): Value {
-    const values = gathered(node, Object.values(node.value), (item) => this.resolveItem(item, state, context, reading));
+    const values = gathered(node, Object.values(node.value), (item) => this.resolveIn(item, state, context, reading));
 
     return objectOf(Object.keys(node.value).map((key, index) => [key, values[index]]));
-  }
-
-  /** An item only the apply knows becomes UNKNOWN by itself, so the rest of its list or map stays known. */
-  private resolveItem(value: AttributeValue, state: State, context: Context | undefined, reading: Reading): Value {
-    try {
-      return this.resolveIn(value, state, context, reading);
-    } catch (error) {
-      if (!(error instanceof UnresolvedReferenceError)) throw error;
-      return unknownOf(error);
-    }
   }
 }

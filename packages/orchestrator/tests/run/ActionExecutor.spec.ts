@@ -9,6 +9,7 @@ import { ProvisionerRunner } from '../../src/run/ProvisionerRunner';
 import { ResourcePlanner } from '../../src/plan/ResourcePlanner';
 import { ModuleInstances } from '../../src/instances/ModuleInstances';
 import { Planned } from '../../src/values/Planned';
+import { valueOf } from '../../src/values/Value';
 import { Versions } from '../../src/values/Versions';
 import { resourceBlockIn } from '../../src/keys';
 import { ProviderInstances } from '../../src/providers/ProviderInstances';
@@ -19,7 +20,6 @@ import { Instances } from '../../src/instances/Instances';
 import { BlockReader } from '../../src/walk/BlockReader';
 import { InstanceKeys } from '../../src/expressions/references/InstanceKeys';
 import { ReferenceResolver } from '../../src/expressions/ReferenceResolver';
-import { UnresolvedReferenceError } from '../../src/expressions/UnresolvedReferenceError';
 import { SameObjects } from '../../src/checks/sameObject';
 import { ScopeManager } from '../../src/config/ScopeManager';
 import { InMemoryFiles } from '../../src/config/ConfigFiles';
@@ -185,12 +185,10 @@ describe('ActionExecutor', () => {
         { provisionerType: { value: 'shell', position: str('').position }, attributes: { command: ref('test', 'gone', 'path') }, names: {}, position: str('').position },
       ],
     };
-    const refused = { message: 'test.gone is not made', block: 'resource "test" "main"' };
+    const refused = { message: 'the value is still not known at the apply, which is a bug', block: 'resource "test" "main"' };
 
     beforeEach(() => {
-      const resolving = vi.spyOn(ReferenceResolver.prototype, 'resolveValue').mockImplementation(() => {
-        throw new UnresolvedReferenceError('test.gone is not made');
-      });
+      const resolving = vi.spyOn(ReferenceResolver.prototype, 'resolveValue').mockReturnValue(valueOf(types.string, UNKNOWN));
       onTestFinished(() => resolving.mockRestore());
     });
 

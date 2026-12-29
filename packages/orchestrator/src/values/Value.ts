@@ -53,6 +53,11 @@ export function sensitiveOf(value: Value): readonly AttributePath[] {
   return value.marks?.paths() ?? [];
 }
 
+/** A value only the apply knows; `type` is the type it will have, where known, and `sensitive` its sensitive parts. */
+export function unknownValue(type: Type = types.dynamic, sensitive: readonly AttributePath[] = []): Value {
+  return withSensitive(valueOf(type, UNKNOWN), sensitive);
+}
+
 export function allSensitive(value: Value): Value {
   return withSensitive(value, [[]]);
 }

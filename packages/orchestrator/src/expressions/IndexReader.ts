@@ -1,13 +1,12 @@
 import { AttributePath, isUnknown, types } from '@clay/provider';
 import { EVERY_ITEM, sensitiveUnder, State } from '@clay/core';
-import { AttributeValue, BoundNode, ConfigError, IndexNode, Position, ReferenceNode, spellIndex, Step, stepKey } from '@clay/parser';
+import { BoundNode, ConfigError, IndexNode, Position, ReferenceNode, spellIndex, Step, stepKey } from '@clay/parser';
 
 import { Context } from '../keys';
 import { isSensitive, itemsOf, marksOfWhole, sharedMarks, Whole, wholeWhere } from '../values/sensitive';
-import { mayBeSensitive, Value, wholeIf } from '../values/Value';
+import { unknownValue, mayBeSensitive, Value } from '../values/Value';
 import { Evaluator, Reading } from './Evaluator';
 import { checkUnknownIndex, keyOf } from './indexKey';
-import { unknownOf, UnresolvedReferenceError } from './UnresolvedReferenceError';
 
 type Named = ReferenceNode | IndexNode | BoundNode;
 
@@ -39,7 +38,6 @@ function hidingIf(sensitive: boolean, message: string, position: Position, read:
     return read();
   } catch (error) {
     if (error instanceof ConfigError) throw new ConfigError(message, position);
-    if (error instanceof UnresolvedReferenceError) throw new UnresolvedReferenceError(message, error.type, wholeIf(true));
     throw error;
   }
 }
@@ -76,15 +74,6 @@ export class IndexReader {
     );
   }
 
-  indexOf(node: AttributeValue, { state, context, reading }: Site): Value {
-    try {
-      return this.evaluate.resolveIn(node, state, context, reading);
-    } catch (error) {
-      if (!(error instanceof UnresolvedReferenceError)) throw error;
-      return unknownOf(error);
-    }
-  }
-
   /** The steps before the first index not known yet, with a key for each index read from a value, and the keys after it. */
   private keyed(steps: Step[], site: Site): Keyed {
     const keyed: Keyed = { steps: [], whole: { sensitive: false, maybe: false }, rest: [] };
@@ -104,7 +93,7 @@ export class IndexReader {
   private keyOfStep(step: Step, site: Site): { key?: Step; index?: Value } {
     if (!('index' in step)) return { key: step };
 
-    const index = this.indexOf(step.index, site);
+    const index = this.evaluate.resolveIn(step.index, site.state, site.context, site.reading);
     if (!isUnknown(index.data)) return { key: keyOf(index, step), index };
 
     checkUnknownIndex(index, step);
@@ -112,16 +101,9 @@ export class IndexReader {
   }
 
   /** The type the rest would find is not known without the index, so the unknown has none. Whichever item it reads, it has what every item has. */
-  private readLater(node: Named, { steps, whole, rest }: Keyed, read: Reader): never {
-    let items: Value[];
+  private readLater(node: Named, { steps, whole, rest }: Keyed, read: Reader): Value {
+    const items = itemsOf(hidingIf(whole.sensitive, atSensitiveIndex(node), node.position, () => read(steps)));
 
-    try {
-      items = itemsOf(hidingIf(whole.sensitive, atSensitiveIndex(node), node.position, () => read(steps)));
-    } catch (error) {
-      if (!(error instanceof UnresolvedReferenceError)) throw error;
-      items = itemsOf(unknownOf(error));
-    }
-
-    throw new UnresolvedReferenceError(`${spellIndex(node)} is known only after apply`, types.dynamic, marksOfWhole(whole, marksAlong(sharedMarks(items), rest)));
+    return unknownValue(types.dynamic, marksOfWhole(whole, marksAlong(sharedMarks(items), rest)));
   }
 }

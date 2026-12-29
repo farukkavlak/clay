@@ -7,7 +7,6 @@ import { Instances } from '../../src/instances/Instances';
 import { Planned } from '../../src/values/Planned';
 import { Versions } from '../../src/values/Versions';
 import { ResourceResolver } from '../../src/expressions/ResourceResolver';
-import { UnresolvedReferenceError } from '../../src/expressions/UnresolvedReferenceError';
 import { valueOf } from '../../src/values/Value';
 import { blockKey, resourceBlockIn } from '../../src/keys';
 import { steps } from '../ast';
@@ -71,8 +70,8 @@ describe('ResourceResolver', () => {
     expect(result.data).toBe('res-123');
   });
 
-  it('throws if resource not found', () => {
-    expect(() => resolver.resolve(ref('resource.missing.id'), context, mockState)).toThrow(/Resource "resource.missing" not found/);
+  it('reads a resource in neither the plan nor state as not known yet', () => {
+    expect(resolver.resolve(ref('resource.missing.id'), context, mockState).value).toEqual(valueOf(types.dynamic, UNKNOWN));
   });
 
   // State holds every attribute, so an unknown name is refused at plan, where it is written.
@@ -81,7 +80,6 @@ describe('ResourceResolver', () => {
     const read = () => resolver.resolve(ref(`resource.test.${name}`), context, mockState, position);
 
     expect(read).toThrow(expect.objectContaining({ message: `resource has no attribute "${name}"`, position }));
-    expect(read).not.toThrow(UnresolvedReferenceError);
   });
 
   // A schema attribute missing from state was left out.
@@ -292,7 +290,7 @@ describe('ResourceResolver', () => {
     ])('is not known yet where %s, and keeps its type', (_, instances) => {
       instances.declare(itemNode, 'count');
 
-      expect(() => read(instances)).toThrow(expect.objectContaining({ constructor: UnresolvedReferenceError, type: types.list(item) }));
+      expect(read(instances).value).toEqual(valueOf(types.list(item), UNKNOWN));
     });
   });
 });

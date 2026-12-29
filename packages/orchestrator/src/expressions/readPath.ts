@@ -2,9 +2,8 @@ import { isUnknown, Type, typeAt } from '@clay/provider';
 import { didYouMean, sensitiveUnder } from '@clay/core';
 import { ConfigError, Position, spellSteps, Step, stepKey } from '@clay/parser';
 
-import { article, child, mayBeSensitive, sensitiveOf, Value } from '../values/Value';
+import { article, child, unknownValue, mayBeSensitive, sensitiveOf, Value } from '../values/Value';
 import { mayBeAllSensitive } from '../values/sensitive';
-import { UnresolvedReferenceError } from './UnresolvedReferenceError';
 
 /** What no value of this kind answers to, whatever it holds. Undefined when the kind can take the step. */
 function wrongStep(kind: Type['kind'], step: string | number): string | undefined {
@@ -61,16 +60,14 @@ export function typeInto(type: Type, steps: Step[]): Type {
 }
 
 /** An unknown of the type the remaining steps find, so the reader can still check it, and as sensitive as the part they reach. */
-export function laterAt(value: Value, message: string, rest: Step[]): UnresolvedReferenceError {
+function laterAt(value: Value, rest: Step[]): Value {
   const sensitive = rest.reduce((paths, step) => sensitiveUnder(paths, stepKey(step)), [...sensitiveOf(value)]);
 
-  return new UnresolvedReferenceError(message, typeInto(value.type, rest), sensitive);
+  return unknownValue(typeInto(value.type, rest), sensitive);
 }
 
-/** Waits for the apply, but not before the type has refused every step it can: a string has no key, whatever it turns out to be. */
-function checkKnown(value: Value, read: string, rest: Step[], position: Position): void {
-  if (!isUnknown(value.data)) return;
-
+/** Refuses each step the type cannot take: a string has no key, whatever it turns out to be. */
+function checkLater(value: Value, read: string, rest: Step[], position: Position): void {
   let found = value.type;
   for (const [i, step] of rest.entries()) {
     const problem = missingIn(found, stepKey(step), mayBeSensitive(value));
@@ -78,8 +75,6 @@ function checkKnown(value: Value, read: string, rest: Step[], position: Position
 
     found = typeAt(found, stepKey(step));
   }
-
-  throw laterAt(value, `${read} is known only after apply`, rest);
 }
 
 /**
@@ -91,7 +86,10 @@ export function readPath(value: Value, target: string, path: Step[], position: P
 
   for (const [i, step] of path.entries()) {
     const read = `${target}${spellSteps(path.slice(0, i))}`;
-    checkKnown(current, read, path.slice(i), position);
+    if (isUnknown(current.data)) {
+      checkLater(current, read, path.slice(i), position);
+      return laterAt(current, path.slice(i));
+    }
 
     const problem = missing(current, stepKey(step));
     if (problem) throw new ConfigError(`${read} ${problem}`, position);
@@ -99,6 +97,5 @@ export function readPath(value: Value, target: string, path: Step[], position: P
     current = child(current, stepKey(step));
   }
 
-  checkKnown(current, `${target}${spellSteps(path)}`, [], position);
   return current;
 }

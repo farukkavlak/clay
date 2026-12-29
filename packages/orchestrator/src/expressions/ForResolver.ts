@@ -8,7 +8,6 @@ import {
   checkCollection,
   checkKey,
   forItems,
-  goer,
   ForItem,
   forObject,
   laterObjectMarks,
@@ -22,9 +21,8 @@ import {
   unknownItem,
 } from './forItems';
 import { Context } from '../keys';
-import { isAllSensitive, mayBeSensitive, sensitiveOf, sensitiveSomewhere, tupleOf, unordered, Value, valueOf, wholeIf, withSensitive } from '../values/Value';
+import { isAllSensitive, unknownValue, mayBeSensitive, sensitiveOf, sensitiveSomewhere, tupleOf, unordered, Value, valueOf, wholeIf, withSensitive } from '../values/Value';
 import { anyItemMarks, fewest, isSensitive, marksOfWhole, maybeMarks, mayBeAllSensitive, Whole, wholeWhere } from '../values/sensitive';
-import { unknownOf, UnresolvedReferenceError } from './UnresolvedReferenceError';
 import { Evaluator, Reading } from './Evaluator';
 import { gathered } from './withinSize';
 
@@ -120,11 +118,15 @@ export class ForResolver {
 
   /** Over a collection sensitive as a whole, or with a sensitive if, what it gives is too: how many items it keeps tells the if. */
   resolveFor(node: ForNode, state: State, context: Context | undefined, reading: Reading): Value {
-    const collection = this.collectionOf(node, state, context, reading);
+    const collection = this.evaluate.resolveIn(node.collection, state, context, reading);
+    // An unknown collection, or a set with an unknown member, has no known items or order. Its type is still checked now.
+    if (isUnknown(collection.data)) checkCollection(collection, node);
+    if (isUnknown(collection.data) || unordered(collection)) return this.laterFor(node, collection, state, context, reading);
+
     const names = forItems(collection, node).map((item) => withNames(reading, node, item));
     const picked = this.picked(node, names, state, context);
     const whole = { sensitive: isAllSensitive(collection) || picked.whole.sensitive, maybe: picked.whole.maybe };
-    if (picked.later) throw this.laterPicked(node, picked, whole, state, context);
+    if (picked.later) return this.laterPicked(node, picked, whole, state, context);
 
     const made = node.key ? this.resolveForObject(node, node.key, picked.items, whole, state, context) : tupleOf(this.bodiesOf(node, picked.items, state, context));
 
@@ -149,7 +151,7 @@ export class ForResolver {
   }
 
   private bodiesOf(node: ForNode, items: Reading[], state: State, context: Context | undefined): Value[] {
-    return gathered(node, items, (itemNames) => this.evaluate.resolveItem(node.body, state, context, itemNames));
+    return gathered(node, items, (itemNames) => this.evaluate.resolveIn(node.body, state, context, itemNames));
   }
 
   private readItemByType(node: ForNode, itemNames: Reading, context: Context | undefined): void {
@@ -162,7 +164,7 @@ export class ForResolver {
    * Every item it may keep is read now, so a mistake in any is found.
    * Only marks every outcome has are kept: a sensitive key of an item kept for certain makes it sensitive as a whole.
    */
-  private laterPicked(node: ForNode, { items, kept }: Picked, whole: Whole, state: State, context: Context | undefined): UnresolvedReferenceError {
+  private laterPicked(node: ForNode, { items, kept }: Picked, whole: Whole, state: State, context: Context | undefined): Value {
     const { key } = node;
     const keys = key ? items.map((itemNames) => this.checkedKey(key, state, context, itemNames)) : [];
     const bodies = this.bodiesOf(node, items, state, context);
@@ -172,12 +174,11 @@ export class ForResolver {
         key.position
       );
 
-    const message = 'The if of a for is known only after apply for an item, so what the for gives is not known yet';
     const keyed = {
       sensitive: whole.sensitive || keys.some((found, index) => kept[index] && isSensitive(found)),
       maybe: whole.maybe || keys.some((found) => mayBeSensitive(found)),
     };
-    if (keyed.sensitive) return new UnresolvedReferenceError(message, types.dynamic, wholeIf(true));
+    if (keyed.sensitive) return unknownValue(types.dynamic, wholeIf(true));
 
     const marks = key
       ? laterObjectMarks(
@@ -186,11 +187,11 @@ export class ForResolver {
           node.grouped === true
         )
       : pickedTupleMarks(bodies, kept);
-    return new UnresolvedReferenceError(message, types.dynamic, marksOfWhole(keyed, marks));
+    return unknownValue(types.dynamic, marksOfWhole(keyed, marks));
   }
 
   private checkedKey(key: AttributeValue, state: State, context: Context | undefined, itemNames: Reading): Value {
-    const found = this.evaluate.resolveItem(key, state, context, itemNames);
+    const found = this.evaluate.resolveIn(key, state, context, itemNames);
     checkKey(found, key.position);
     return found;
   }
@@ -199,8 +200,8 @@ export class ForResolver {
   private resolveForObject(node: ForNode, key: AttributeValue, items: Reading[], whole: Whole, state: State, context: Context | undefined): Value {
     const keys: Value[] = [];
     const bodies = gathered(node, items, (itemNames) => {
-      keys.push(this.evaluate.resolveItem(key, state, context, itemNames));
-      return this.evaluate.resolveItem(node.body, state, context, itemNames);
+      keys.push(this.evaluate.resolveIn(key, state, context, itemNames));
+      return this.evaluate.resolveIn(node.body, state, context, itemNames);
     });
 
     return forObject(
@@ -212,35 +213,10 @@ export class ForResolver {
   }
 
   /**
-   * An unknown collection, or a set with an unknown member, has no known items or order, so the for waits for apply.
-   * Its type is still checked now.
-   */
-  private collectionOf(node: ForNode, state: State, context: Context | undefined, reading: Reading): Value {
-    let collection: Value;
-    try {
-      collection = this.evaluate.resolveIn(node.collection, state, context, reading);
-    } catch (error) {
-      if (!(error instanceof UnresolvedReferenceError)) throw error;
-      const later = unknownOf(error);
-      checkCollection(later, node);
-      throw this.laterFor(node, later, error.message, state, context, reading);
-    }
-
-    // A condition or an operator gives a value not known yet where a reference would throw.
-    if (isUnknown(collection.data)) {
-      checkCollection(collection, node);
-      throw this.laterFor(node, collection, `What ${goer(node)} goes over is known only after apply`, state, context, reading);
-    }
-    if (unordered(collection))
-      throw this.laterFor(node, collection, `The set ${goer(node)} goes over has a member known only after apply, so it has no order yet`, state, context, reading);
-    return collection;
-  }
-
-  /**
    * Its size and keys are the collection's, the key's and the if's, so it is sensitive as a whole where any is, or where an item it keeps for certain
    * has a sensitive key. It has no type: a for makes a tuple or an object whatever it iterates.
    */
-  private laterFor(node: ForNode, collection: Value, message: string, state: State, context: Context | undefined, reading: Reading): UnresolvedReferenceError {
+  private laterFor(node: ForNode, collection: Value, state: State, context: Context | undefined, reading: Reading): Value {
     const read = this.readOnce(node, collection, state, context, reading);
     const { key, condition, certain, held } = read;
     const kept = certain.filter((item) => keptForCertain(item));
@@ -254,10 +230,10 @@ export class ForResolver {
       sensitive: [key, condition].some((part) => part !== undefined && isSensitive(part)) || isAllSensitive(collection) || decided,
       maybe: [key, condition].some((part) => part !== undefined && mayBeSensitive(part)) || mayBeAllSensitive(collection),
     };
-    if (whole.sensitive) return new UnresolvedReferenceError(message, types.dynamic, wholeIf(true));
+    if (whole.sensitive) return unknownValue(types.dynamic, wholeIf(true));
 
     const marks = laterForMarks(node, collection.type, read);
-    return new UnresolvedReferenceError(message, types.dynamic, marksOfWhole(whole, heldSensitive(held) ? fewest([...marks, [SOMEWHERE]]) : marks));
+    return unknownValue(types.dynamic, marksOfWhole(whole, heldSensitive(held) ? fewest([...marks, [SOMEWHERE]]) : marks));
   }
 
   /**
@@ -297,8 +273,8 @@ export class ForResolver {
 
   private readItem(node: ForNode, item: ForItem, state: State, context: Context | undefined, reading: Reading): ReadItem {
     const names = withNames(reading, node, item);
-    const key = node.key && this.evaluate.resolveItem(node.key, state, context, names);
-    const body = this.evaluate.resolveItem(node.body, state, context, names);
+    const key = node.key && this.evaluate.resolveIn(node.key, state, context, names);
+    const body = this.evaluate.resolveIn(node.body, state, context, names);
     if (key && node.key) checkKey(key, node.key.position);
     const condition = node.condition && this.evaluate.boolean(node.condition, FOR_IF, state, context, names);
 

@@ -3,11 +3,12 @@ import { ConfigError } from '@clay/parser';
 import { describe, expect, it } from 'vitest';
 
 import { readPath } from '../../src/expressions/readPath';
-import { UnresolvedReferenceError } from '../../src/expressions/UnresolvedReferenceError';
 import { inferred, Value, valueOf } from '../../src/values/Value';
 import { steps } from '../ast';
 
 const at = { file: 'main.clay', line: 2, column: 9 };
+
+const later = (type: Type) => valueOf(type, UNKNOWN);
 
 /** As the configuration writes it: a list is a tuple and a map an object. */
 const written = (data: unknown): Value => valueOf(inferred(data), data);
@@ -77,13 +78,9 @@ describe('reading a path into a value', () => {
 
   // The reader can check its type before apply knows the value.
   it('reads a value not known yet as nothing yet, with the type it will have', () => {
-    const read = () => readPath(valueOf(types.object({ id: types.string }), { id: UNKNOWN }), 'a.b', steps('id'), at);
-
-    expect(read).toThrow(UnresolvedReferenceError);
-    expect(read).toThrow(expect.objectContaining({ message: 'a.b.id is known only after apply', type: types.string }));
+    expect(readPath(valueOf(types.object({ id: types.string }), { id: UNKNOWN }), 'a.b', steps('id'), at)).toEqual(later(types.string));
   });
 
-  const later = (type: Type) => valueOf(type, UNKNOWN);
   const laterIn = (type: Type) => valueOf(types.object({ id: type }), { id: UNKNOWN });
 
   // The type says what a step can find, whatever the value turns out to be.
@@ -109,21 +106,20 @@ describe('reading a path into a value', () => {
   });
 
   it.each([
-    ['a key an object has', later(types.object({ id: types.string })), ['id']],
-    ['an index of a list', later(types.list(types.string)), [3]],
-    ['an index inside a tuple', later(types.tuple([types.string])), [0]],
-    ['a key of a map', later(types.map(types.string)), ['any']],
-    ['a step into a value of no type', later(types.dynamic), ['x', 0]],
-    ['a step below a value of no type', later(types.map(types.dynamic)), ['a', 'x']],
-  ])('waits for %s in a value not known yet', (_, value, path) => {
-    expect(() => readPath(value, 'var.tags', steps(...path), at)).toThrow(UnresolvedReferenceError);
+    ['a key an object has', later(types.object({ id: types.string })), ['id'], types.string],
+    ['an index of a list', later(types.list(types.string)), [3], types.string],
+    ['an index inside a tuple', later(types.tuple([types.string])), [0], types.string],
+    ['a key of a map', later(types.map(types.string)), ['any'], types.string],
+    ['a step into a value of no type', later(types.dynamic), ['x', 0], types.dynamic],
+    ['a step below a value of no type', later(types.map(types.dynamic)), ['a', 'x'], types.dynamic],
+  ])('waits for %s in a value not known yet', (_, value, path, type) => {
+    expect(readPath(value, 'var.tags', steps(...path), at)).toEqual(later(type));
   });
 
   // The map is unknown, and the steps into it reach a string.
   it('reads into a value not known yet as the type the steps into it will find', () => {
     const tags = types.object({ tags: types.map(types.list(types.string)) });
-    const read = () => readPath(valueOf(tags, { tags: UNKNOWN }), 'a.b', steps('tags', 'x', 0), at);
 
-    expect(read).toThrow(expect.objectContaining({ message: 'a.b.tags is known only after apply', type: types.string }));
+    expect(readPath(valueOf(tags, { tags: UNKNOWN }), 'a.b', steps('tags', 'x', 0), at)).toEqual(later(types.string));
   });
 });

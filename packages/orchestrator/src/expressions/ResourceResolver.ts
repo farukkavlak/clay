@@ -1,6 +1,6 @@
 import { AttributePath, Schema, UNKNOWN } from '@clay/provider';
 import { Address, InstanceKey, sensitiveUnder, State } from '@clay/core';
-import { Position, ResourceReference, SelfReference, spellReference, Step } from '@clay/parser';
+import { Position, ResourceReference, SelfReference, Step } from '@clay/parser';
 
 import { Instances, Repetition } from '../instances/Instances';
 import { BlockInKey, blockKey, Context, moduleOf, resourceBlockIn } from '../keys';
@@ -9,9 +9,8 @@ import { Planned, PlannedInstance } from '../values/Planned';
 import { Versions } from '../values/Versions';
 import { TypeMismatch, typedValues } from '../values/typed';
 import { markedAsKept } from '../values/sensitive';
-import { objectOf, sensitiveOf, Value, valueOf, withSensitive } from '../values/Value';
+import { unknownValue, objectOf, sensitiveOf, Value, valueOf, withSensitive } from '../values/Value';
 import { everyType, noAttribute, readInstance, readSelf, SELF_OUTSIDE } from './references/instance';
-import { UnresolvedReferenceError } from './UnresolvedReferenceError';
 import { SchemaTable } from '../providers/Schemas';
 
 /** A name only the apply sets is unknown; any other unplanned name is null. Names outside the schema were refused earlier. */
@@ -43,14 +42,6 @@ interface InstanceRead {
   attributes: Map<string, Value>;
 }
 
-function spelledBlock(reference: ResourceReference): string {
-  return spellReference([{ name: reference.type }, { name: reference.name }]);
-}
-
-function notFound(spelled: string, address: Address): string {
-  return `Invalid resource reference "${spelled}": Resource "${address.toString()}" not found in state`;
-}
-
 export class ResourceResolver {
   /** A read types the whole attribute, so a value read for each of its keys would be typed again for each. */
   private readonly reads = new WeakMap<object, InstanceRead>();
@@ -73,8 +64,7 @@ export class ResourceResolver {
 
     const address = new Address(resource.module, reference.type, reference.name, key);
     const held = this.heldAt(address, reference.type, schema, state, position);
-    const spelled = spellReference([{ name: reference.type }, { name: reference.name }, ...reference.path.slice(0, reference.path.length - path.length)]);
-    if (!held) throw new UnresolvedReferenceError(notFound(spelled, address));
+    if (!held) return { value: unknownValue(), path };
 
     const values = this.typedRead(reference, attribute === undefined ? Object.keys(schema) : [attribute], held, schema, position);
     return { value: attribute === undefined ? objectOf(Object.entries(values)) : values[attribute], path };
@@ -88,7 +78,7 @@ export class ResourceResolver {
     const schema = this.schemas.get(context.resourceType);
     const { attribute, path } = readSelf(reference.path, position);
     const held = this.heldAt(context, context.resourceType, schema, state, position);
-    if (!held) throw new UnresolvedReferenceError(`self is known only once ${context.toString()} is made`);
+    if (!held) return { value: unknownValue(), path };
 
     const read: ResourceReference = { kind: 'resource', type: context.resourceType, name: context.name, path: reference.path };
     const values = this.typedRead(read, attribute === undefined ? Object.keys(schema) : [attribute], held, schema, position);
@@ -99,7 +89,7 @@ export class ResourceResolver {
   private every(reference: ResourceReference, block: Address, repetition: Repetition, schema: Schema, state: State, position?: Position): Value {
     const at = resourceBlockIn(block);
     const keys = this.instances.keysOf(at);
-    if (keys === undefined) throw new UnresolvedReferenceError(`${spelledBlock(reference)} is known only once its ${repetition} is read`, everyType(repetition, schema));
+    if (keys === undefined) return unknownValue(everyType(repetition, schema));
 
     const version = this.versions.of(at);
     const read = this.everyReads.get(at);
@@ -112,14 +102,13 @@ export class ResourceResolver {
 
   private built(reference: ResourceReference, block: Address, repetition: Repetition, keys: InstanceKey[], schema: Schema, state: State, position?: Position): Value {
     const type = everyType(repetition, schema);
-    const spelled = spelledBlock(reference);
-    const instances = keys.map((key): [InstanceKey, Value] => {
-      const address = new Address(block.module, reference.type, reference.name, key);
-      const held = this.heldAt(address, reference.type, schema, state, position);
-      if (!held) throw new UnresolvedReferenceError(notFound(spelled, address), type);
+    const instances: [InstanceKey, Value][] = [];
+    for (const key of keys) {
+      const held = this.heldAt(new Address(block.module, reference.type, reference.name, key), reference.type, schema, state, position);
+      if (!held) return unknownValue(type);
 
-      return [key, objectOf(Object.entries(this.typedRead(reference, Object.keys(schema), held, schema, position)))];
-    });
+      instances.push([key, objectOf(Object.entries(this.typedRead(reference, Object.keys(schema), held, schema, position)))]);
+    }
     const data = instances.map(([, instance]) => instance.data);
     const sensitive = instances.flatMap(([key, instance]) => sensitiveOf(instance).map((path) => [key, ...path]));
 

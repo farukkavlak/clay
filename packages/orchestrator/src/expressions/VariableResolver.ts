@@ -1,4 +1,3 @@
-import { types, UNKNOWN } from '@clay/provider';
 import { State } from '@clay/core';
 import { AttributeValue, VariableReference } from '@clay/parser';
 import { givenTo } from '../values/declared';
@@ -6,8 +5,7 @@ import { Context, contextIn, moduleOf } from '../keys';
 import { tryAt } from '../place';
 import { ScopeManager, VariableValue } from '../config/ScopeManager';
 import { RuleReader, validate } from './validations';
-import { Value, valueOf } from '../values/Value';
-import { unknownOf, UnresolvedReferenceError } from './UnresolvedReferenceError';
+import { unknownValue, Value } from '../values/Value';
 
 /** Reads the value of a variable for a check, a plan and an apply alike. */
 export class VariableResolver {
@@ -31,13 +29,6 @@ export class VariableResolver {
 
   /** One not known yet is still held to the variable's type and rules, as far as they can tell. */
   private written({ value }: VariableValue, where: Context, state: State): Value {
-    if (value === undefined) return valueOf(types.dynamic, UNKNOWN);
-
-    try {
-      return this.referenceResolver.resolveValue(value, state, where);
-    } catch (error) {
-      if (!(error instanceof UnresolvedReferenceError)) throw error;
-      return unknownOf(error);
-    }
+    return value === undefined ? unknownValue() : this.referenceResolver.resolveValue(value, state, where);
   }
 }

@@ -23,10 +23,8 @@ export const READING: Reading = { given: new Map(), asWritten: false };
 
 /** What each kind of expression reads its own parts with, so each kind can be read by a class of its own. */
 export interface Evaluator {
-  /** Throws where a value waits for the apply. */
+  /** A part only the apply knows is UNKNOWN by itself, so the rest stays known. */
   resolveIn(node: AttributeValue, state: State, context: Context | undefined, reading: Reading): Value;
-  /** A part only the apply knows becomes UNKNOWN by itself, so the rest stays known. */
-  resolveItem(node: AttributeValue, state: State, context: Context | undefined, reading: Reading): Value;
   /** A boolean, or a string that spells one read as one; anything else is refused, naming `who` in the error. */
   boolean(node: AttributeValue, who: string, state: State, context: Context | undefined, reading: Reading): Value;
   /** Reads only the type a part will have. */

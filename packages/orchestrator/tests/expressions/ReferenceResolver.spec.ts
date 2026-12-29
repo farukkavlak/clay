@@ -10,7 +10,6 @@ import { Versions } from '../../src/values/Versions';
 import { InstanceKeys } from '../../src/expressions/references/InstanceKeys';
 import { blockKey, WrittenCall } from '../../src/keys';
 import { ReferenceResolver } from '../../src/expressions/ReferenceResolver';
-import { UnresolvedReferenceError } from '../../src/expressions/UnresolvedReferenceError';
 import { ScopeManager } from '../../src/config/ScopeManager';
 import { InMemoryFiles } from '../../src/config/ConfigFiles';
 import { Value, valueOf } from '../../src/values/Value';
@@ -60,9 +59,6 @@ const resolverOver = (
 const resolverWith = (scopes = new ScopeManager(versions), planned = new Planned(versions), dataSources = new Map<string, Record<string, Value>>()) =>
   resolverOver(scopes, dataSources, [['resource', {}]], new Instances(), planned);
 
-/** A template reading a resource not in state, so only the apply knows it. */
-const readLater = () => resolverWith().resolveValue(template('id: ', reference('resource', 'later', 'id')), state, context);
-
 /** Parsed as an output's value, starting at column 22. */
 const written = (value: string) => (parseModule([{ file: 'main.clay', content: `output "o" { value = ${value} }` }])[0] as OutputBlock).value;
 const atColumn = (column: number) => ({ file: 'main.clay', line: 1, column });
@@ -71,6 +67,8 @@ const readWith = (value: string, sources = new Map<string, Record<string, Value>
 const read = (value: string) => readWith(value);
 const source = (value: Value) => new Map([['data.src.s', { v: value }]]);
 const n = (text: string) => ExactNumber.parse(text);
+/** Neither the value nor its type is known. */
+const later = valueOf(types.dynamic, UNKNOWN);
 
 describe('ReferenceResolver', () => {
   it.each([
@@ -174,20 +172,7 @@ describe('ReferenceResolver', () => {
 
   // Surrounding text makes it a string, whatever the reference resolves to.
   it('leaves a template that reads a value not known yet to the apply, as a string', () => {
-    expect(readLater).toThrow(UnresolvedReferenceError);
-    expect(readLater).toThrow(expect.objectContaining({ type: types.string }));
-  });
-
-  it('says why a for cannot be read by its collection', () => {
-    expect(() => read('[for v in resource.later.ids : v]')).toThrow(
-      new UnresolvedReferenceError('Invalid resource reference "resource.later.ids": Resource "resource.later" not found in state')
-    );
-  });
-
-  it('says why a template is not known yet by the first part that is not', () => {
-    expect(() => read('"${resource.later.id}-${resource.other.id}"')).toThrow(
-      new UnresolvedReferenceError('Invalid resource reference "resource.later.id": Resource "resource.later" not found in state', types.string)
-    );
+    expect(resolverWith().resolveValue(template('id: ', reference('resource', 'later', 'id')), state, context)).toEqual(valueOf(types.string, UNKNOWN));
   });
 
   it('reads every part of a template while one is not known yet, so a mistake after it is found', () => {
@@ -286,7 +271,7 @@ describe('ReferenceResolver', () => {
     });
 
     it('leaves the whole for to the apply while neither its collection nor its type is known', () => {
-      expect(() => read('[for s in resource.later.ids : s]')).toThrow(UnresolvedReferenceError);
+      expect(read('[for s in resource.later.ids : s]')).toEqual(later);
     });
 
     it('refuses a collection not known yet whose type it cannot go over', () => {
@@ -301,30 +286,22 @@ describe('ReferenceResolver', () => {
 
     // A for makes a tuple whatever the collection's type.
     it('leaves the whole for to the apply while its list is not known, with no type for what it gives', () => {
-      expect(() => readWith('[for s in data.src.s.v : s]', source(valueOf(types.list(types.string), UNKNOWN)))).toThrow(
-        expect.objectContaining({ name: 'UnresolvedReferenceError', type: types.dynamic })
-      );
+      expect(readWith('[for s in data.src.s.v : s]', source(valueOf(types.list(types.string), UNKNOWN)))).toEqual(later);
     });
 
     // The unknown member may sort before the others and shift every item.
     it('leaves the whole for to the apply while a member of its set is not known', () => {
-      expect(() => readWith('[for s in data.src.s.v : s]', source(valueOf(types.set(types.string), ['a', UNKNOWN])))).toThrow(
-        expect.objectContaining({ message: 'The set a for goes over has a member known only after apply, so it has no order yet', type: types.dynamic })
-      );
+      expect(readWith('[for s in data.src.s.v : s]', source(valueOf(types.set(types.string), ['a', UNKNOWN])))).toEqual(later);
     });
   });
 
   describe('a [*]', () => {
-    it('names [*] where its set has a member not known yet', () => {
-      expect(() => readWith('data.src.s.v[*]', source(valueOf(types.set(types.string), ['a', UNKNOWN])))).toThrow(
-        expect.objectContaining({ message: 'The set [*] goes over has a member known only after apply, so it has no order yet', type: types.dynamic })
-      );
+    it('is left to the apply while a member of its set is not known', () => {
+      expect(readWith('data.src.s.v[*]', source(valueOf(types.set(types.string), ['a', UNKNOWN])))).toEqual(later);
     });
 
-    it('names [*] where a condition gives what it goes over only at apply', () => {
-      expect(() => readWith('(data.src.s.v ? ["a"] : ["b"])[*]', source(valueOf(types.bool, UNKNOWN)))).toThrow(
-        expect.objectContaining({ message: 'What [*] goes over is known only after apply', type: types.dynamic })
-      );
+    it('is left to the apply while a condition gives what it goes over', () => {
+      expect(readWith('(data.src.s.v ? ["a"] : ["b"])[*]', source(valueOf(types.bool, UNKNOWN)))).toEqual(later);
     });
 
     it.each([
@@ -338,8 +315,6 @@ describe('ReferenceResolver', () => {
   });
 
   describe('a for expression that makes an object', () => {
-    const keyNotKnown = expect.objectContaining({ message: 'A key in a for is known only after apply, so what the for gives is not known yet', type: types.dynamic });
-
     it('gives each item its key, with the value its body comes to', () => {
       expect(read('{for k, v in { a = "x", b = "y" } : k => "${v}${k}"}')).toEqual(valueOf(types.object({ a: types.string, b: types.string }), { a: 'xa', b: 'yb' }));
     });
@@ -387,15 +362,15 @@ describe('ReferenceResolver', () => {
     });
 
     it('leaves the whole for to the apply while a key the apply makes is not known', () => {
-      expect(() => read('{for v in ["a"] : resource.later.id => v}')).toThrow(keyNotKnown);
+      expect(read('{for v in ["a"] : resource.later.id => v}')).toEqual(later);
     });
 
     it('leaves the whole for to the apply while a key is not known, grouped too', () => {
-      expect(() => read('{for v in ["a", resource.later.id] : v => 1...}')).toThrow(keyNotKnown);
+      expect(read('{for v in ["a", resource.later.id] : v => 1...}')).toEqual(later);
     });
 
     it('leaves the whole for to the apply while an item read as a key is not known', () => {
-      expect(() => read('{for v in ["a", resource.later.id] : v => 1}')).toThrow(keyNotKnown);
+      expect(read('{for v in ["a", resource.later.id] : v => 1}')).toEqual(later);
     });
 
     it.each([

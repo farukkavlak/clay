@@ -3,8 +3,7 @@ import { EVERY_ITEM, EXACT, holdsFirst, isMarker, SENSITIVE, sensitiveUnder } fr
 import { ConfigError, ForNode, Position } from '@clay/parser';
 
 import { append } from '../append';
-import { UnresolvedReferenceError } from './UnresolvedReferenceError';
-import { child, described, hasText, mayBeSensitive, nullSource, objectOf, sensitiveOf, tupleOf, Value, valueOf, withSensitive } from '../values/Value';
+import { child, described, hasText, unknownValue, mayBeSensitive, nullSource, objectOf, sensitiveOf, tupleOf, Value, valueOf, withSensitive } from '../values/Value';
 import { everyItemMarks, fewest, isSensitive, marksOfWhole, maybeMarks, sharedMarks, wholeWhere, Whole } from '../values/sensitive';
 
 export type ForItem = [key: Value, value: Value];
@@ -12,11 +11,6 @@ export type ForItem = [key: Value, value: Value];
 const TAKEN = new Set(['list', 'tuple', 'set', 'map', 'object']);
 
 const SPLATTED = new Set(['list', 'tuple', 'set']);
-
-/** How a message names what goes over the collection: `a for`, or `[*]` where that is how it was written. */
-export function goer(node: ForNode): string {
-  return node.splat ? '[*]' : 'a for';
-}
 
 const indexOf = (index: number) => valueOf(types.number, ExactNumber.parse(String(index)));
 
@@ -278,7 +272,7 @@ export function forObject(entries: ForItem[], grouped: boolean, whole: Whole, po
           entries.map(() => true),
           grouped
         );
-    throw new UnresolvedReferenceError('A key in a for is known only after apply, so what the for gives is not known yet', types.dynamic, marksOfWhole(keyed, marks));
+    return unknownValue(types.dynamic, marksOfWhole(keyed, marks));
   }
 
   const keys = new Map<string, Value[]>();

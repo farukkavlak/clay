@@ -1547,8 +1547,11 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       `DataPlanner` for one, `ApplyVisitor` for the other. Each reads count and for_each,
       makes data source instances, resolves their inputs, expands module calls and works out
       locals and outputs, so a fix to one has to be made in both
-- [ ] A value not known yet travels two ways: as `UNKNOWN` inside the data, and as a thrown
+- [x] A value not known yet travels two ways: as `UNKNOWN` inside the data, and as a thrown
       `UnresolvedReferenceError` that seven files catch and turn back into a value
+- [ ] `validate` misses mistakes in `module.m[0]` while the module's count is not known: the
+      outputs the module gives are known, but the whole reads as a value of any type, so
+      `[10, 20][length(module.m[0]) + 4]` is taken and plan refuses it
 - [x] Whether a part not known yet is an error hangs on `Planned.begin()`, a mode that is never
       reset, and an apply that is left with one gives it on
 - [ ] `ReferenceResolver` builds its own resolvers instead of taking them in its

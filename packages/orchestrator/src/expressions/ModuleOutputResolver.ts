@@ -8,10 +8,9 @@ import { ModuleInstances } from '../instances/ModuleInstances';
 import { placed } from '../place';
 import { ScopeManager } from '../config/ScopeManager';
 import { convertedLater, joinedLater, laterOf, unjoined, Unjoinable } from '../values/unify';
-import { mayBeSensitive, objectOf, tupleOf, Value } from '../values/Value';
+import { unknownValue, mayBeSensitive, objectOf, tupleOf, Value } from '../values/Value';
 import { Versions } from '../values/Versions';
 import { everyOf, outputsType, readCall } from './references/instance';
-import { UnresolvedReferenceError } from './UnresolvedReferenceError';
 
 /** Every instance of a module call, as built from its keys, until one of its outputs is written. */
 interface EveryRead {
@@ -37,18 +36,19 @@ export class ModuleOutputResolver {
     if (every) return { value: this.every(reference, caller, every, position), path };
 
     const instance = caller.child(reference.module, key);
-    return { value: output === undefined ? this.whole(instance) : this.output(instance, output), path };
-  }
-
-  private output(instance: ModuleAddress, name: string): Value {
-    const value = this.scopeManager.getOutput(instance, name);
-    if (value === undefined) throw new UnresolvedReferenceError(`Output "${name}" not found in module "${instance}"`);
-
-    return value;
+    return { value: output === undefined ? this.whole(instance) : (this.scopeManager.getOutput(instance, output) ?? unknownValue()), path };
   }
 
   private whole(instance: ModuleAddress): Value {
-    return objectOf([...this.scopeManager.outputsOf(instance.module()).keys()].map((name) => [name, this.output(instance, name)]));
+    const outputs: [string, Value][] = [];
+    for (const name of this.scopeManager.outputsOf(instance.module()).keys()) {
+      const value = this.scopeManager.getOutput(instance, name);
+      if (value === undefined) return unknownValue();
+
+      outputs.push([name, value]);
+    }
+
+    return objectOf(outputs);
   }
 
   private every(reference: ModuleOutputReference, caller: ModuleAddress, repetition: Repetition, position?: Position): Value {
@@ -56,7 +56,7 @@ export class ModuleOutputResolver {
     const written = outputsType(this.scopeManager.outputsOf(call.module()));
     const spelled = spellReference([{ name: 'module' }, { name: reference.module }]);
     const keys = this.modules.keysOf(call);
-    if (keys === undefined) throw new UnresolvedReferenceError(`${spelled} is known only once its ${repetition} is read`, everyOf(repetition, written));
+    if (keys === undefined) return unknownValue(everyOf(repetition, written));
 
     const at = callIn(call);
     const version = this.versions.of(at);

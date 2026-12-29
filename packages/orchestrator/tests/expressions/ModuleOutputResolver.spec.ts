@@ -1,4 +1,4 @@
-import { ExactNumber, types } from '@clay/provider';
+import { ExactNumber, types, UNKNOWN } from '@clay/provider';
 import { Address, ModuleAddress } from '@clay/core';
 import { ModuleOutputReference, parseReference, Step } from '@clay/parser';
 import { describe, expect, it } from 'vitest';
@@ -92,11 +92,34 @@ describe('ModuleOutputResolver', () => {
     expect(() => fresh().resolver.resolve(reference, context)).toThrow(message);
   });
 
-  it('refuses an output the module does not give, beside one it does', () => {
+  it('reads an output not worked out yet as not known, beside one that is', () => {
     const { scopes, resolver } = fresh();
     scopes.setOutput(root.child('app'), 'url', valueOf(types.string, 'app-url'));
 
-    expect(() => resolver.resolve(ref('module', 'app', 'val'), context)).toThrow(/Output "val" not found/);
+    expect(resolver.resolve(ref('module', 'app', 'val'), context).value).toEqual(valueOf(types.dynamic, UNKNOWN));
+  });
+
+  it('reads a whole module as not known while one of its outputs is not worked out yet', () => {
+    const { scopes, resolver } = fresh();
+    scopes.declareOutputs(
+      root.child('app').module(),
+      new Map([
+        ['url', types.string],
+        ['val', types.string],
+      ]),
+      new Map()
+    );
+    scopes.setOutput(root.child('app'), 'url', valueOf(types.string, 'app-url'));
+
+    expect(resolver.resolve(ref('module', 'app'), context).value).toEqual(valueOf(types.dynamic, UNKNOWN));
+  });
+
+  // Its type is known, so what reads it is still checked.
+  it('reads every instance as not known while its count is not, and keeps its type', () => {
+    const { scopes, resolver } = fresh();
+    scopes.declareOutputs(root.child('web').module(), new Map([['url', types.string]]), new Map());
+
+    expect(resolver.resolve(ref('module', 'web'), context).value).toEqual(valueOf(types.list(types.object({ url: types.string })), UNKNOWN));
   });
 
   describe('a whole module', () => {

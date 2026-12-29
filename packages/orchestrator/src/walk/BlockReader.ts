@@ -4,7 +4,6 @@ import { AttributeValue, DataBlock, ResourceBlock, spell, Statement } from '@cla
 
 import { ScopeManager } from '../config/ScopeManager';
 import { ReferenceResolver } from '../expressions/ReferenceResolver';
-import { unknownOf, UnresolvedReferenceError } from '../expressions/UnresolvedReferenceError';
 import { countFrom } from '../instances/count';
 import { eachFrom } from '../instances/forEach';
 import { LocalNode, ModuleNode, OutputNode, ValueNode } from '../graph/nodes';
@@ -54,13 +53,8 @@ export class BlockReader {
 
   /** A value only the apply knows reads as unknown before it, and none is left at an apply. */
   resolve(walk: Walk, value: AttributeValue, state: State, context: Context): Value {
-    try {
-      const read = this.resolver.resolveValue(value, state, context);
-      return walk === 'apply' ? wholeKnown(read) : read;
-    } catch (error) {
-      if (walk === 'apply' || !(error instanceof UnresolvedReferenceError)) throw error;
-      return unknownOf(error);
-    }
+    const read = this.resolver.resolveValue(value, state, context);
+    return walk === 'apply' ? wholeKnown(read) : read;
   }
 
   /** For count and for_each, read before any instance exists. Undefined where only an apply knows it and a check reads it. */

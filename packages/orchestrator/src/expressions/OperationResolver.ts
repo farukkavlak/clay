@@ -63,8 +63,8 @@ export class OperationResolver {
     if (node.operator === '==' || node.operator === '!=')
       return equality(
         node.operator,
-        this.evaluate.resolveItem(node.left, state, context, reading),
-        this.evaluate.resolveItem(node.right, state, context, reading),
+        this.evaluate.resolveIn(node.left, state, context, reading),
+        this.evaluate.resolveIn(node.right, state, context, reading),
         node.operatorPosition
       );
 
@@ -79,7 +79,7 @@ export class OperationResolver {
   }
 
   private number(node: AttributeValue, who: string, state: State, context: Context | undefined, reading: Reading): NumberValue {
-    return asNumber(who, this.evaluate.resolveItem(node, state, context, reading), node.position);
+    return asNumber(who, this.evaluate.resolveIn(node, state, context, reading), node.position);
   }
 
   /** A known left side that decides the answer leaves the right read by type only, so `var.x != null && var.x.on` reads `.on` only when there is an x. */
@@ -109,7 +109,7 @@ export class OperationResolver {
   private resolveConditional(node: ConditionalNode, state: State, context: Context | undefined, reading: Reading): Value {
     const condition = this.evaluate.boolean(node.condition, 'A condition', state, context, reading);
     if (isUnknown(condition.data)) {
-      const results = [node.whenTrue, node.whenFalse].map((result) => this.evaluate.resolveItem(result, state, context, reading));
+      const results = [node.whenTrue, node.whenFalse].map((result) => this.evaluate.resolveIn(result, state, context, reading));
       // Only one result is the value, so it has the condition's mark and the marks both results have.
       return withSensitive(
         valueOf(resultType(node, results, true), UNKNOWN),
@@ -119,7 +119,7 @@ export class OperationResolver {
 
     const written = resultType(node, [this.evaluate.byType(node.whenTrue, context, reading), this.evaluate.byType(node.whenFalse, context, reading)]);
     const taken = condition.data === true ? node.whenTrue : node.whenFalse;
-    const picked = fitted(taken, this.evaluate.resolveItem(taken, state, context, reading), written);
+    const picked = fitted(taken, this.evaluate.resolveIn(taken, state, context, reading), written);
 
     return allSensitiveIf(isSensitive(condition), picked);
   }

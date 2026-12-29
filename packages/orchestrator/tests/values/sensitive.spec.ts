@@ -83,8 +83,8 @@ describe('the sensitive parts of a value', () => {
   it('travel with a value not known yet, to the part a reference reads', () => {
     const later = withSensitive(valueOf(types.object({ name: types.string, password: types.string }), UNKNOWN), [['password']]);
 
-    expect(() => readPath(later, 'local.conn', steps('password'), at)).toThrow(expect.objectContaining({ type: types.string, sensitive: [[]] }));
-    expect(() => readPath(later, 'local.conn', steps('name'), at)).toThrow(expect.objectContaining({ type: types.string, sensitive: [] }));
+    expect(readPath(later, 'local.conn', steps('password'), at)).toEqual(allSensitive(valueOf(types.string, UNKNOWN)));
+    expect(readPath(later, 'local.conn', steps('name'), at)).toEqual(valueOf(types.string, UNKNOWN));
   });
 });
 

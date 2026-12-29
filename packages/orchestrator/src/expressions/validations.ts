@@ -4,23 +4,12 @@ import { AttributeValue, ConfigError, Validation } from '@clay/parser';
 
 import { asBoolean } from './operators';
 import { tryAt } from '../place';
-import { unknownOf, UnresolvedReferenceError } from './UnresolvedReferenceError';
 import { VariableValue } from '../config/ScopeManager';
 import { described, Value } from '../values/Value';
 import { isSensitive } from '../values/sensitive';
 
 export interface RuleReader {
   resolveWithVariable: (value: AttributeValue, state: State, context: ModuleAddress, name: string, given: Value) => Value;
-}
-
-/** A part of the value not known until the apply reads as unknown, so the rule waits for it. */
-function readOrUnknown(read: () => Value): Value {
-  try {
-    return read();
-  } catch (error) {
-    if (!(error instanceof UnresolvedReferenceError)) throw error;
-    return unknownOf(error);
-  }
 }
 
 const notAString = (message: Value, node: AttributeValue) => new ConfigError(`A validation's error_message is a string, not ${described(message)}`, node.position);
@@ -42,7 +31,7 @@ export function validate(name: string, { validations }: VariableValue, value: Va
 
   const { rules, declaration } = validations;
   const inRule = <T>(node: AttributeValue, work: (read: Value) => T): T =>
-    tryAt(node.position, declaration, module, () => work(readOrUnknown(() => reader.resolveWithVariable(node, state, module, name, value))));
+    tryAt(node.position, declaration, module, () => work(reader.resolveWithVariable(node, state, module, name, value)));
 
   for (const { condition, errorMessage } of rules) {
     const met = inRule(condition, (read) => asBoolean("A validation's condition", read, condition.position).data);
