@@ -16,6 +16,10 @@ const LIST = 'tolist(toset([length(random_string.r.result)]))';
 
 const output = (part: string) => `${RANDOM}\noutput "o" {\n  value = "x-\${${part}}"\n}`;
 
+/** The apply reads `last`. */
+const picked = (last: string) =>
+  `${RANDOM}\nvariable "on" {\n  default = true\n}\nlocals {\n  items = [0, 1, 2, 3, ${last}]\n}\noutput "o" {\n  value = "x-\${var.on ? local.items[length(random_string.r.result)] : null}"\n}`;
+
 describe('a value not known yet joined into a string or used as an index', () => {
   let dir: string;
 
@@ -37,6 +41,27 @@ describe('a value not known yet joined into a string or used as an index', () =>
 
     expect(error.message).toBe(`tolist(...) is a list and cannot be joined into a string`);
     expect(error.block).toBe('output "o"');
+  });
+
+  describe('where a condition picks it and its type is not known either', () => {
+    it('is joined at the apply', async () => {
+      await newOrchestrator().validate(picked('"e"'));
+      for await (const event of start(newOrchestrator(), picked('"e"'))) if (event.type === 'failed') throw event.error;
+
+      const state = await new LocalBackend(dir).read();
+      expect(state.outputs?.o.value).toBe('x-e');
+    });
+
+    it.each([
+      ['a list', '["e"]', 'is a tuple and cannot be joined into a string'],
+      ['null', 'null', 'is null and cannot be joined into a string'],
+    ])('is refused at the apply where it comes to %s', async (_, last, message) => {
+      const run = async () => {
+        for await (const event of start(newOrchestrator(), picked(last))) if (event.type === 'failed') throw event.error;
+      };
+
+      await expect(run()).rejects.toThrow(message);
+    });
   });
 
   it('is refused when it sits beside a part that is known', async () => {

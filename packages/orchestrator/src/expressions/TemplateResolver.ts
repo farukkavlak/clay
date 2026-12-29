@@ -55,10 +55,10 @@ export class TemplateResolver {
     }
   }
 
-  /** Only a string, a number or a boolean can be joined. */
+  /** Only a string, a number or a boolean can be joined; the apply checks one with no type yet. */
   private joined(part: AttributeValue, state: State, context: Context | undefined, reading: Reading): Value {
     const resolved = this.resolvedPart(part, state, context, reading);
-    if (resolved.data === null || !hasText(resolved.type)) throw this.unjoinable(part, described(resolved));
+    if (resolved.data === null || !(hasText(resolved.type) || resolved.type.kind === 'dynamic')) throw this.unjoinable(part, described(resolved));
 
     return resolved;
   }

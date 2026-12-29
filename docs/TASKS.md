@@ -562,6 +562,9 @@ change each.
 - [x] A value worked out from an ignored one reads as not known, though all of it is, once a
       sensitive part of the ignored one is gone outside Clay: the state keeps a mark on a part
       that is not there. An output of it is refused, or written as a state Clay cannot read
+- [x] `"x-${var.on ? local.a[random_string.r.result] : null}"` is refused by plan and validate as
+      `any value and cannot be joined into a string`, though the same condition outside a
+      string is taken: neither its value nor its type is known until the apply
 
 ## 1. Language
 
