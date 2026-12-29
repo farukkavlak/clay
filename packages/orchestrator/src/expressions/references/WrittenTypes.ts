@@ -1,4 +1,4 @@
-import { AttributePath, Schema, Type, types, UNKNOWN } from '@clay/provider';
+import { AttributePath, isUnknown, Schema, SchemaDefinition, Type, types, UNKNOWN } from '@clay/provider';
 import { Address, DataAddress, EVERY_ITEM, Module } from '@clay/core';
 import {
   AttributeValue,
@@ -26,7 +26,7 @@ import { ModuleInstances } from '../../instances/ModuleInstances';
 import { placed } from '../../place';
 import { DeclaredBlock, ScopeManager } from '../../config/ScopeManager';
 import { Value, valueOf, withSensitive } from '../../values/Value';
-import { itemsOf, sharedMarks } from '../../values/sensitive';
+import { itemsOf, maybeMarks, sharedMarks } from '../../values/sensitive';
 import { everyOf, everyType, instanceType, noAttribute, outputsType, readCall, readInstance, readSelf, SELF_OUTSIDE } from './instance';
 import { Schemas } from '../../providers/Schemas';
 
@@ -65,6 +65,18 @@ function sourcesOf(values: Values, every: Repetition | undefined, name: string |
   }
 
   return [...values].map(([each, value]) => ({ ...value, at: every ? [EVERY_ITEM, each] : [each] }));
+}
+
+/** Whether an instance may keep the value it had where the configuration gives the attribute another. */
+function isIgnored(block: ResourceBlock | DataBlock, name: string): boolean {
+  const ignored = block.type === 'Resource' ? block.lifecycle?.ignoreChanges : undefined;
+
+  return ignored === 'all' || ignored?.some(({ path }) => path[0] === name) === true;
+}
+
+/** An instance may hold another value than the one given: a null sets nothing. */
+function mayBeUnset({ data }: Value, { required }: SchemaDefinition): boolean {
+  return data === null || (isUnknown(data) && required !== true);
 }
 
 const WHOLE: AttributePath[] = [[]];
@@ -186,14 +198,17 @@ export class WrittenTypes {
     return { ...fromSchema(schema, undefined, attribute), from: sourcesOf(this.valuesOf(block, schema), undefined, attribute), path };
   }
 
-  /** Every block is declared at load, and each value is held in the type its schema gives it. */
+  /** Every block is declared at load, and each value is held in the type its schema gives it, with its marks as ones it may have where an instance may hold another. */
   private valuesOf(key: NodeKey, schema: Schema): Values {
     const { block, context } = this.scopeManager.declaredBlock(key);
     const type = block.type === 'Resource' ? block.resourceType : block.dataSourceType;
     const declaration = spell(block);
 
-    return new Map(
-      Object.entries(block.attributes).map(([name, value]) => [name, { value, context, declaration, held: (read: Value) => converted(type, read, schema[name].type, [name]) }])
-    );
+    const held = (name: string, read: Value): Value => {
+      const value = converted(type, read, schema[name].type, [name]);
+      return isIgnored(block, name) || mayBeUnset(value, schema[name]) ? withSensitive(value, maybeMarks([value])) : value;
+    };
+
+    return new Map(Object.entries(block.attributes).map(([name, value]) => [name, { value, context, declaration, held: (read: Value) => held(name, read) }]));
   }
 }

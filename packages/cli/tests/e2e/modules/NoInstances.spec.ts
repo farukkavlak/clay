@@ -51,8 +51,8 @@ class Tagger implements Provider {
 
 const CALL = 'module "m" {\n  source = "./m"\n  count  = 0\n}';
 
-/** A file for each item of `forEach`, holding the item. */
-const each = (forEach: string) => `resource "local_file" "f" {\n  for_each = ${forEach}\n  path     = each.key\n  content  = each.value\n}`;
+/** A file for each item of `forEach`, at the item, since a path cannot be null. */
+const each = (forEach: string) => `resource "local_file" "f" {\n  for_each = ${forEach}\n  path     = each.value\n  content  = each.key\n}`;
 
 /** A call of the module `n` with these attributes. */
 const input = (attributes: string) => `module "n" {\n  source = "./n"\n${attributes}\n}`;
@@ -242,12 +242,12 @@ describe('a module called with count = 0', () => {
   });
 
   it.each([
-    ['a sensitive item the for_each of a resource gives each.value', each('{ a = sensitive("abc") }'), 'length(local_file.f["a"].content)'],
-    ['items the for_each of a resource gives each.value that are all sensitive', each('{ a = sensitive("abc"), b = sensitive("d") }'), 'length(local_file.f["a"].content)'],
+    ['a sensitive item the for_each of a resource gives each.value', each('{ a = sensitive("abc") }'), 'length(local_file.f["a"].path)'],
+    ['items the for_each of a resource gives each.value that are all sensitive', each('{ a = sensitive("abc"), b = sensitive("d") }'), 'length(local_file.f["a"].path)'],
     [
       'items not known yet the for_each of a resource gives each.value, each sensitive',
       `variable "ks" {\n  type    = set(string)\n  default = ["a"]\n}\n${each('{ for k in var.ks : k => sensitive(k) }')}`,
-      'length(local_file.f["a"].content)',
+      'length(local_file.f["a"].path)',
     ],
     [
       'a sensitive item the for_each of a data source gives each.value',
@@ -265,7 +265,7 @@ describe('a module called with count = 0', () => {
   });
 
   it('takes a count from an item the for_each of a resource gives each.value beside a sensitive one', async () => {
-    await module(counted('length(local_file.f["b"].content)', each('{ a = sensitive("abc"), b = "d" }')));
+    await module(counted('length(local_file.f["b"].path)', each('{ a = sensitive("abc"), b = "d" }')));
 
     const plan = await newOrchestrator().plan(CALL);
 

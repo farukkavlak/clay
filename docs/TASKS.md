@@ -1552,6 +1552,12 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [x] `validate` misses mistakes in `module.m[0]`, or a whole resource or data source, while
       its count or for_each is not known: its names are known, but the whole reads as a
       value of any type, so `[10, 20][length(module.m[0]) + 4]` is taken and plan refuses it
+- [x] `count` and `for_each` are refused as sensitive where they read an attribute given a
+      sensitive value its resource may not hold: one that is or may be null, which sets
+      nothing, or one whose change `ignore_changes` leaves out
+- [ ] `validate` refuses `count = length(local_file.f.content)`, or an output of the content,
+      as sensitive where the content is a secret `ignore_changes` leaves out, though plan
+      takes it: `validate` reads no state, so it cannot tell what the resource holds
 - [ ] `validate` takes what plan refuses while a block's count or for_each is not known: an
       output shows a sensitive value of it (`module.m[0].secret`, `local_file.r[0].content`),
       and an output with no `type` is compared with another type (`module.m[0].a == 1`)
