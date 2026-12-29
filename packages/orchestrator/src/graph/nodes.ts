@@ -41,6 +41,7 @@ export type GraphNode =
 
 export type ResourceNode = Extract<GraphNode, { kind: 'resource' }>;
 export type DataNode = Extract<GraphNode, { kind: 'data' }>;
+export type ModuleNode = Extract<GraphNode, { kind: 'module' }>;
 
 export function blockAddress({ module, block }: ResourceNode): BlockAddress {
   return new BlockAddress(module, block.resourceType, block.name);

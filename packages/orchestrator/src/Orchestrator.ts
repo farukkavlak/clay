@@ -8,7 +8,7 @@ import { DEFAULT_WORKSPACE, StateManager } from '@clay/state';
 import { checkApplyOrder } from './plan/applyGraph';
 import { GraphNode } from './graph/nodes';
 import { DesiredState } from './plan/DesiredStateBuilder';
-import { Walk } from './plan/PlanReader';
+import { PlanWalk } from './walk/BlockReader';
 import { applyMoves, checkMovedAway, copyForMoves, Moves, movesIn } from './plan/moves';
 import { checkImports, Imports, importsIn } from './plan/imports';
 import { Refresh } from './plan/refresh';
@@ -231,7 +231,7 @@ export class Orchestrator {
   private async resolveAndCheck(
     { loader, graphBuilder, writtenCheck, desiredStateBuilder, modules }: Run,
     state: State,
-    walk: Walk,
+    walk: PlanWalk,
     { moves, imports, refresh }: Steps,
     { values, part }: Source
   ): Promise<DesiredState & { graph: Graph<GraphNode, NodeKey>; root: Statement[] }> {

@@ -335,6 +335,7 @@ files beside the folders are shared by all:
 | `providers`   | Calls a provider and checks what it returns                  |
 | `expressions` | Evaluates expressions, functions and operators               |
 | `graph`       | Builds the dependency graph from the blocks                  |
+| `walk`        | Reads what a check, a plan and an apply all read of a block  |
 | `plan`        | Plans each resource and orders the apply                     |
 | `checks`      | Refuses a configuration or a plan before anything runs       |
 | `run`         | Wires one run together, loads it and applies the plan        |

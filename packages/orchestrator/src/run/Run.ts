@@ -7,7 +7,7 @@ import { DataSourceReader } from '../plan/DataSourceReader';
 import { DependencyGraphBuilder } from '../graph/DependencyGraphBuilder';
 import { DataPlanner } from '../plan/DataPlanner';
 import { DesiredStateBuilder } from '../plan/DesiredStateBuilder';
-import { PlanReader } from '../plan/PlanReader';
+import { BlockReader } from '../walk/BlockReader';
 import { ModuleLoader } from '../config/ModuleLoader';
 import { ApplyVisitor } from './ApplyVisitor';
 import { PlanRunner } from './PlanRunner';
@@ -67,7 +67,7 @@ export function newRun(stateManager: StateManager, { providers, provisioners }: 
   const resourcePlanner = new ResourcePlanner(configured, limit);
   const provisioning = new Provisioning(provisioners, limit);
   const reader = new DataSourceReader(configured, schemas.dataSources, dataSources, versions, limit);
-  const planReader = new PlanReader(resolver, instances);
+  const blockReader = new BlockReader(resolver, instances, modules);
 
   return {
     loader: new ConfigLoader(new ModuleLoader(files, scopes), new SchemaLoader(schemas, providers, provisioners, limit), resolver, providers, instances, modules),
@@ -81,8 +81,8 @@ export function newRun(stateManager: StateManager, { providers, provisioners }: 
       planned,
       resourcePlanner,
       provisioning,
-      new DataPlanner(instances, modules, planned, reader, planReader),
-      planReader,
+      new DataPlanner(instances, modules, planned, reader, blockReader),
+      blockReader,
       versions,
       configured,
       schemas.resources
@@ -90,7 +90,7 @@ export function newRun(stateManager: StateManager, { providers, provisioners }: 
     runner: new PlanRunner(
       stateManager,
       new ActionExecutor(configured, new ProvisionerRunner(provisioning, resolver), resolver, resourcePlanner, new SameObjects(configured, limit), versions, limit),
-      new ApplyVisitor(scopes, resolver, instances, modules, reader, configured),
+      new ApplyVisitor(scopes, resolver, instances, modules, reader, configured, blockReader),
       instances
     ),
     modules,

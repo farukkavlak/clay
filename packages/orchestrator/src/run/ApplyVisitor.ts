@@ -6,11 +6,9 @@ import { append } from '../append';
 import { ScopeManager } from '../config/ScopeManager';
 import { ReferenceResolver } from '../expressions/ReferenceResolver';
 import { blockAddress, DataNode, GraphNode, LocalNode, OutputNode, ValueNode } from '../graph/nodes';
-import { countFrom } from '../instances/count';
-import { eachFrom } from '../instances/forEach';
 import { Instances } from '../instances/Instances';
 import { ModuleInstances } from '../instances/ModuleInstances';
-import { blockKey, Context, contextIn, dataBlockIn, dataInstancesOf, moduleOf, NodeKey, resourceBlockIn } from '../keys';
+import { blockKey, Context, contextIn, moduleOf, NodeKey, resourceBlockIn } from '../keys';
 import { placeOf, tryAt } from '../place';
 import { DataSourceReader } from '../plan/DataSourceReader';
 import { shown } from '../shown';
@@ -19,6 +17,7 @@ import { typeFits } from '../values/typeFits';
 import { outputOf, Value } from '../values/Value';
 import { RunEvent } from './RunEvent';
 import { ProviderInstances } from '../providers/ProviderInstances';
+import { BlockReader } from '../walk/BlockReader';
 import { Approved, Checked, PlannedOutput, PlanMismatch, undeclared } from './savedPlanChecks';
 
 /** What a run applies each block with. */
@@ -47,13 +46,14 @@ export class ApplyVisitor {
     private readonly instances: Instances,
     private readonly modules: ModuleInstances,
     private readonly reader: DataSourceReader,
-    private readonly providers: ProviderInstances
+    private readonly providers: ProviderInstances,
+    private readonly reads: BlockReader
   ) {}
 
   /** Gives the actions of a resource block, checked; the other kinds are resolved or read. */
   async *visit(key: string, node: GraphNode, { named, outputs, resolved, read, byBlock }: Applying, state: State): AsyncGenerator<RunEvent, PlanAction[]> {
     if (node.kind === 'provider') await this.configure(node, state);
-    if (node.kind === 'module') this.expandCall(node, state);
+    if (node.kind === 'module') this.reads.expandCall('apply', node, state);
     if (node.kind === 'data') yield* this.readData(node, named.get(key), read, state);
     if (node.kind === 'local') this.resolveLocal(node, state);
     if (node.kind === 'variable') this.checkVariable(node, state);
@@ -72,14 +72,8 @@ export class ApplyVisitor {
    * A plan made from another configuration may name an index or a key they do not give.
    */
   private readKeys(address: Address, block: ResourceBlock, actions: PlanAction[], state: State): void {
-    const { count, forEach } = block;
-    const read = <T>(value: AttributeValue, from: (value: Value) => T) =>
-      tryAt(value.position, spell(block), address, () => from(this.resolver.resolveValue(value, state, address)));
-
     const at = resourceBlockIn(address);
-    if (count) this.instances.setCount(at, read(count, countFrom));
-    if (forEach) this.instances.setEach(at, read(forEach, eachFrom));
-
+    this.reads.setKeys('apply', at, block, address, state);
     if (this.instances.keysOf(at) === undefined) return;
 
     for (const action of actions) if (action.key === undefined || !this.instances.hasKey(at, action.key)) throw undeclared(Address.of(action));
@@ -106,7 +100,7 @@ export class ApplyVisitor {
     state: State
   ): AsyncGenerator<RunEvent> {
     const { module, block } = node;
-    const made = this.modules.of(module).flatMap((instance) => this.dataInstances(block, instance, state));
+    const made = this.modules.of(module).flatMap((instance) => this.reads.dataInstances('apply', block, instance, state));
     const making = new Set(made.map((at) => at.toString()));
 
     // An instance the module or the count does not make would otherwise be silently skipped.
@@ -127,30 +121,12 @@ export class ApplyVisitor {
     }
   }
 
-  /** count and for_each are read again at apply, after what they read has run, as a resource's are. */
-  private dataInstances(block: DataBlock, module: ModuleAddress, state: State): DataAddress[] {
-    const at = new DataAddress(module, block.dataSourceType, block.name);
-    const read = <T>(value: AttributeValue, from: (value: Value) => T) => tryAt(value.position, spell(block), at, () => from(this.resolver.resolveValue(value, state, at)));
-
-    if (!block.count && !block.forEach) return [at];
-
-    const blockIn = dataBlockIn(at);
-    if (block.count) this.instances.setCount(blockIn, read(block.count, countFrom));
-    if (block.forEach) this.instances.setEach(blockIn, read(block.forEach, eachFrom));
-    return dataInstancesOf(at, this.instances.keysOf(blockIn) ?? []);
-  }
-
   private resolveInputs(block: DataBlock, state: State, at: DataAddress): Record<string, Value> {
     const declaration = spell(block);
 
     return Object.fromEntries(
       Object.entries(block.attributes).map(([name, value]) => [name, tryAt(value.position, declaration, at, () => this.resolver.resolveValue(value, state, at))])
     );
-  }
-
-  /** Read again at apply, as a resource's count and for_each are. */
-  private expandCall({ module, block }: Extract<GraphNode, { kind: 'module' }>, state: State): void {
-    this.modules.expandCall(module, block, (value, parse, caller) => tryAt(value.position, spell(block), caller, () => parse(this.resolver.resolveValue(value, state, caller))));
   }
 
   /** A saved plan may name a module instance the configuration no longer makes, which would otherwise be silently skipped. */

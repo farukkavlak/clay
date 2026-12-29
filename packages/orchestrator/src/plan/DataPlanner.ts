@@ -5,13 +5,13 @@ import { DataBlock, spell } from '@clay/parser';
 import { DataNode, GraphNode, resourceDependencies } from '../graph/nodes';
 import { Instances } from '../instances/Instances';
 import { ModuleInstances } from '../instances/ModuleInstances';
-import { dataBlockIn, dataInstancesOf, NodeKey, resourceBlockIn } from '../keys';
+import { NodeKey, resourceBlockIn } from '../keys';
 import { tryAt } from '../place';
 import { inOrder } from '../providers/Limit';
 import { Planned } from '../values/Planned';
 import { Value } from '../values/Value';
 import { DataSourceReader } from './DataSourceReader';
-import { PlanReader, Walk } from './PlanReader';
+import { BlockReader, PlanWalk } from '../walk/BlockReader';
 
 /** What a data source instance read, or nothing where it waits for the apply. */
 export interface DataRead {
@@ -35,11 +35,11 @@ export class DataPlanner {
     private readonly modules: ModuleInstances,
     private readonly planned: Planned,
     private readonly reader: DataSourceReader,
-    private readonly reads: PlanReader
+    private readonly reads: BlockReader
   ) {}
 
   /** Each module instance reads its own, and waits for the apply on its own. A check reads none. */
-  async plan(key: NodeKey, node: DataNode, graph: Graph<GraphNode, NodeKey>, state: State, walk: Walk): Promise<DataRead[]> {
+  async plan(key: NodeKey, node: DataNode, graph: Graph<GraphNode, NodeKey>, state: State, walk: PlanWalk): Promise<DataRead[]> {
     const blocks = resourceDependencies(graph, key);
     const changing = walk === 'check' ? undefined : this.changing(blocks, state);
     const waits = (instance: ModuleAddress) => changing === undefined || blocks.some((block) => changing.has(dependencyOn(block, instance).toString()));
@@ -48,8 +48,8 @@ export class DataPlanner {
     return reads.flat();
   }
 
-  private async readIn(node: DataNode, instance: ModuleAddress, state: State, walk: Walk, waits: boolean): Promise<DataRead[]> {
-    return inOrder(this.dataInstances(node.block, instance, state, walk).map((at) => this.readData(node, at, state, waits)));
+  private async readIn(node: DataNode, instance: ModuleAddress, state: State, walk: PlanWalk, waits: boolean): Promise<DataRead[]> {
+    return inOrder(this.reads.dataInstances(walk, node.block, instance, state).map((at) => this.readData(node, at, state, waits)));
   }
 
   private async readData(node: DataNode, at: DataAddress, state: State, waits: boolean): Promise<DataRead> {
@@ -58,16 +58,6 @@ export class DataPlanner {
 
     await this.reader.defer(node.block, inputs, at);
     return { at };
-  }
-
-  /** Its count or for_each is read in its module instance before any instance exists. */
-  private dataInstances(block: DataBlock, module: ModuleAddress, state: State, walk: Walk): DataAddress[] {
-    const at = new DataAddress(module, block.dataSourceType, block.name);
-    if (!block.count && !block.forEach) return [at];
-
-    const blockIn = dataBlockIn(at);
-    this.reads.setKeys(walk, blockIn, block, at, state);
-    return dataInstancesOf(at, this.instances.keysOf(blockIn) ?? []);
   }
 
   /**

@@ -17,6 +17,7 @@ import { DEFAULT_PARALLELISM } from '../../src/run/parallelism';
 import { Planned } from '../../src/values/Planned';
 import { Value } from '../../src/values/Value';
 import { Versions } from '../../src/values/Versions';
+import { BlockReader } from '../../src/walk/BlockReader';
 import { str } from '../ast';
 import { schemasOf, tableOf } from '../schemas';
 
@@ -44,7 +45,8 @@ function visitor(): ApplyVisitor {
     'default'
   );
 
-  return new ApplyVisitor(scopes, resolver, instances, modules, new DataSourceReader(providers, tableOf([], 'data source'), dataSources, versions, limit), providers);
+  const reader = new DataSourceReader(providers, tableOf([], 'data source'), dataSources, versions, limit);
+  return new ApplyVisitor(scopes, resolver, instances, modules, reader, providers, new BlockReader(resolver, instances, modules));
 }
 
 const output: GraphNode = {

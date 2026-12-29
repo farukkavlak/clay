@@ -16,7 +16,7 @@ import { ReferenceResolver } from '../expressions/ReferenceResolver';
 import { ScopeManager } from '../config/ScopeManager';
 import { carried, outputOf, sensitiveAmong, Value } from '../values/Value';
 import { DataPlanner, DataRead } from './DataPlanner';
-import { PlanReader, Walk } from './PlanReader';
+import { BlockReader, PlanWalk } from '../walk/BlockReader';
 import { GraphNode, LocalNode, OutputNode, resourceDependencies, ResourceNode, ValueNode } from '../graph/nodes';
 import { LoadedResource } from '../config/ModuleLoader';
 import { inOrder } from '../providers/Limit';
@@ -72,7 +72,7 @@ function dependenciesOf(blocks: BlockAddress[], reader: ModuleAddress): string[]
  */
 export class DesiredStateBuilder {
   private createsFirst = new Set<ResourceBlock>();
-  private walk: Walk = 'plan';
+  private walk: PlanWalk = 'plan';
   private moves = new Moves();
   private imports?: Imports;
   private refresh?: Refresh;
@@ -86,7 +86,7 @@ export class DesiredStateBuilder {
     private readonly resourcePlanner: ResourcePlanner,
     private readonly provisioning: Provisioning,
     private readonly data: DataPlanner,
-    private readonly reads: PlanReader,
+    private readonly reads: BlockReader,
     private readonly versions: Versions,
     private readonly providers: ProviderInstances,
     private readonly schemas: SchemaTable
@@ -115,7 +115,7 @@ export class DesiredStateBuilder {
     loadedResources: LoadedResource[],
     graph: Graph<GraphNode, NodeKey>,
     state: State,
-    walk: Walk,
+    walk: PlanWalk,
     moves: Moves,
     imports?: Imports,
     refresh?: Refresh
@@ -139,7 +139,7 @@ export class DesiredStateBuilder {
   private async planNode(key: NodeKey, node: GraphNode, graph: Graph<GraphNode, NodeKey>, state: State): Promise<Found> {
     switch (node.kind) {
       case 'module': {
-        this.planCall(node, state);
+        this.reads.expandCall(this.walk, node, state);
         return {};
       }
       case 'resource': {
@@ -196,10 +196,6 @@ export class DesiredStateBuilder {
 
     const sensitive = sensitiveAmong(read);
     if (sensitive.length > 0) desired.dataSensitive[address] = sensitive;
-  }
-
-  private planCall({ module, block }: Extract<GraphNode, { kind: 'module' }>, state: State): void {
-    this.modules.expandCall(module, block, (value, parse, caller) => this.reads.readAt(this.walk, value, block, caller, state, parse));
   }
 
   private async planResource(key: NodeKey, { module, block, alias }: ResourceNode, graph: Graph<GraphNode, NodeKey>, state: State): Promise<ConfiguredResource[]> {

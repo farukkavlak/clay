@@ -11,7 +11,7 @@ import path from 'node:path';
 import tseslint from 'typescript-eslint';
 
 /** The orchestrator's folders, lowest first: each imports only from those before it, so a layer never reaches up. */
-const FOLDERS = ['values', 'config', 'instances', 'providers', 'expressions', 'graph', 'plan', 'checks', 'run'];
+const FOLDERS = ['values', 'config', 'instances', 'providers', 'expressions', 'graph', 'walk', 'plan', 'checks', 'run'];
 const ORCHESTRATOR = 'packages/orchestrator/src';
 
 function importsOnly(files: string[], forbidden: string[]): Linter.Config {
