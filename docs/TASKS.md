@@ -1537,7 +1537,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       as only the plan places it there
 - [x] `clay validate` accepts a rule no value can meet, on a root variable with no value, where
       nothing reads the variable, and refuses it where something does
-- [ ] Plan and apply work out blocks in classes that repeat each other: `DesiredStateBuilder` and
+- [x] Plan and apply work out blocks in classes that repeat each other: `DesiredStateBuilder` and
       `DataPlanner` for one, `ApplyVisitor` for the other. Each reads count and for_each,
       makes data source instances, resolves their inputs, expands module calls and works out
       locals and outputs, so a fix to one has to be made in both
@@ -1545,7 +1545,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       `UnresolvedReferenceError` that six places catch and turn back into a value. Whether an
       unknown is an error also hangs on `Planned.begin()`, a mode that is never reset
 - [ ] `ReferenceResolver` builds its own resolvers instead of taking them in its
-      constructor, and `DesiredStateBuilder` takes thirteen collaborators, most of them maps
+      constructor, and `DesiredStateBuilder` takes ten collaborators, most of them maps
       every component writes to
 - [x] An object is lost where a provider's `create` returns a value state cannot hold: a
       BigInt fails the write of the state, and an object that holds itself never ends

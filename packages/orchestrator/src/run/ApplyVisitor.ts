@@ -1,18 +1,15 @@
 import { Address, Module, ModuleAddress, Output, SENSITIVE, State } from '@clay/core';
-import { AttributeValue, ResourceBlock, spell } from '@clay/parser';
+import { ResourceBlock, spell } from '@clay/parser';
 import { offPlan, PlanAction } from '@clay/planner';
 
 import { append } from '../append';
-import { ScopeManager } from '../config/ScopeManager';
-import { ReferenceResolver } from '../expressions/ReferenceResolver';
-import { blockAddress, DataNode, GraphNode, LocalNode, OutputNode, ValueNode } from '../graph/nodes';
+import { blockAddress, DataNode, GraphNode, OutputNode } from '../graph/nodes';
 import { Instances } from '../instances/Instances';
 import { ModuleInstances } from '../instances/ModuleInstances';
-import { blockKey, Context, contextIn, moduleOf, NodeKey, resourceBlockIn } from '../keys';
-import { placeOf, tryAt } from '../place';
+import { blockKey, NodeKey, resourceBlockIn } from '../keys';
+import { placeOf } from '../place';
 import { DataSourceReader } from '../plan/DataSourceReader';
 import { shown } from '../shown';
-import { outputAs } from '../values/declared';
 import { typeFits } from '../values/typeFits';
 import { outputOf, Value } from '../values/Value';
 import { RunEvent } from './RunEvent';
@@ -41,8 +38,6 @@ export function groupBy<K extends string>(actions: PlanAction[], key: (address: 
 /** Works out each block again at apply, after what it reads has run, and holds it to the plan. */
 export class ApplyVisitor {
   constructor(
-    private readonly scopeManager: ScopeManager,
-    private readonly resolver: ReferenceResolver,
     private readonly instances: Instances,
     private readonly modules: ModuleInstances,
     private readonly reader: DataSourceReader,
@@ -55,16 +50,16 @@ export class ApplyVisitor {
     if (node.kind === 'provider') await this.configure(node, state);
     if (node.kind === 'module') this.reads.expandCall('apply', node, state);
     if (node.kind === 'data') yield* this.readData(node, named.get(key), read, state);
-    if (node.kind === 'local') this.resolveLocal(node, state);
-    if (node.kind === 'variable') this.checkVariable(node, state);
+    if (node.kind === 'local') this.reads.setLocals('apply', node, state);
+    if (node.kind === 'variable') this.reads.checkVariables(node, state);
     // Only this output: a sibling may read a resource made later.
-    if (node.kind === 'output') this.resolveInEvery(node, { outputs, resolved }, state);
+    if (node.kind === 'output') this.resolveOutput(node, { outputs, resolved }, state);
 
     return node.kind === 'resource' ? this.actionsOf(node.block, node.module, byBlock.get(blockKey(blockAddress(node))) ?? [], state) : [];
   }
 
   private async configure({ name, block }: Extract<GraphNode, { kind: 'provider' }>, state: State): Promise<void> {
-    await this.providers.configure(name, block && { block, read: (value) => this.resolver.resolveValue(value, state, ModuleAddress.root) });
+    await this.providers.configure(name, block && { block, read: (value) => this.reads.resolve('apply', value, state, ModuleAddress.root) });
   }
 
   /**
@@ -138,31 +133,16 @@ export class ApplyVisitor {
     });
   }
 
-  /** Read again, after what it reads has run, so its type and rules check a value the plan did not know even where nothing reads it. */
-  private checkVariable(node: ValueNode, state: State): void {
-    for (const instance of this.modules.of(node.module)) this.resolver.resolveVariable(node.name, instance, state);
-  }
+  private resolveOutput(node: OutputNode, { outputs, resolved }: Pick<Applying, 'outputs' | 'resolved'>, state: State): void {
+    const value = this.reads.setOutputs('apply', node, state);
+    if (value === undefined) return;
 
-  /** Worked out again, after what it reads has run. */
-  private resolveLocal(node: LocalNode, state: State): void {
-    for (const instance of this.modules.of(node.module)) {
-      const value = tryAt(node.position, node.declaration, instance, () => this.resolver.resolveValue(node.value, state, instance));
-      this.scopeManager.setLocal(instance, node.name, value);
-    }
-  }
+    // The saved plan was checked to have every root output before the run.
+    const planned = outputs.get(node.name);
+    if (planned === undefined) throw new Error(`the plan has no output "${node.name}" to check it against, which is a bug`);
 
-  private resolveInEvery(node: OutputNode, { outputs, resolved }: Pick<Applying, 'outputs' | 'resolved'>, state: State): void {
-    for (const instance of this.modules.of(node.module)) {
-      const value = this.resolveOutput(node, instance, state);
-      if (!instance.isRoot()) continue;
-
-      // The saved plan was checked to have every root output before the run.
-      const planned = outputs.get(node.name);
-      if (planned === undefined) throw new Error(`the plan has no output "${node.name}" to check it against, which is a bug`);
-
-      this.checkOutput(node, value, planned);
-      resolved.set(node.name, outputOf(value, node.declared.sensitive));
-    }
+    this.checkOutput(node, value, planned);
+    resolved.set(node.name, outputOf(value, node.declared.sensitive));
   }
 
   /** Held to the plan as a resource's values are before it runs. What the plan could not know may be anything. */
@@ -177,18 +157,5 @@ export class ApplyVisitor {
     // A value the plan hid is not printed here either.
     const now = hidden ? (off ? 'another value' : 'another type') : shownNow;
     throw new PlanMismatch(`${was}, but it now comes to ${now}. Plan again.`, node.position, placeOf(node.declaration, ModuleAddress.root));
-  }
-
-  private resolveOutput(node: OutputNode, instance: ModuleAddress, state: State): Value {
-    const context = contextIn(node.context, instance);
-    const value = tryAt(node.position, node.declaration, context, () => this.outputValue(node.name, node.value, node.declared, state, context));
-
-    this.scopeManager.setOutput(instance, node.name, value);
-    return value;
-  }
-
-  private outputValue(name: string, value: AttributeValue, declared: OutputNode['declared'], state: State, context: Context): Value {
-    const resolved = this.resolver.resolveValue(value, state, context);
-    return outputAs(name, resolved, declared, (node) => this.resolver.resolveValue(node, state, context), { root: moduleOf(context).isRoot(), maybe: true });
   }
 }

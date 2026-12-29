@@ -1,11 +1,13 @@
 import { Address, emptyState } from '@clay/core';
 import { describe, expect, it } from 'vitest';
 
+import { ScopeManager } from '../../src/config/ScopeManager';
 import { ReferenceResolver } from '../../src/expressions/ReferenceResolver';
 import { UnresolvedReferenceError } from '../../src/expressions/UnresolvedReferenceError';
 import { Instances } from '../../src/instances/Instances';
 import { ModuleInstances } from '../../src/instances/ModuleInstances';
 import { resourceBlockIn } from '../../src/keys';
+import { Versions } from '../../src/values/Versions';
 import { BlockReader, Walk } from '../../src/walk/BlockReader';
 import { ref, resourceBlock } from '../ast';
 
@@ -20,7 +22,7 @@ function keysIn(walk: Walk) {
     },
   };
   const instances = new Instances();
-  new BlockReader(resolver as ReferenceResolver, instances, new ModuleInstances()).setKeys(walk, resourceBlockIn(at), block, at, emptyState());
+  new BlockReader(new ScopeManager(new Versions()), resolver as ReferenceResolver, instances, new ModuleInstances()).setKeys(walk, resourceBlockIn(at), block, at, emptyState());
 
   return instances.keysOf(resourceBlockIn(at));
 }

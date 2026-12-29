@@ -67,15 +67,13 @@ export function newRun(stateManager: StateManager, { providers, provisioners }: 
   const resourcePlanner = new ResourcePlanner(configured, limit);
   const provisioning = new Provisioning(provisioners, limit);
   const reader = new DataSourceReader(configured, schemas.dataSources, dataSources, versions, limit);
-  const blockReader = new BlockReader(resolver, instances, modules);
+  const blockReader = new BlockReader(scopes, resolver, instances, modules);
 
   return {
     loader: new ConfigLoader(new ModuleLoader(files, scopes), new SchemaLoader(schemas, providers, provisioners, limit), resolver, providers, instances, modules),
     graphBuilder,
     writtenCheck: new WrittenCheck(resolver, scopes, schemas, providers, provisioners, limit),
     desiredStateBuilder: new DesiredStateBuilder(
-      scopes,
-      resolver,
       instances,
       modules,
       planned,
@@ -90,7 +88,7 @@ export function newRun(stateManager: StateManager, { providers, provisioners }: 
     runner: new PlanRunner(
       stateManager,
       new ActionExecutor(configured, new ProvisionerRunner(provisioning, blockReader), blockReader, resourcePlanner, new SameObjects(configured, limit), versions, limit),
-      new ApplyVisitor(scopes, resolver, instances, modules, reader, configured, blockReader),
+      new ApplyVisitor(instances, modules, reader, configured, blockReader),
       instances
     ),
     modules,

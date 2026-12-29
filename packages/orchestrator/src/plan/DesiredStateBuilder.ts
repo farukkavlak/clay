@@ -5,19 +5,16 @@ import { AttributeValue, ImportBlock, ResourceBlock, spell } from '@clay/parser'
 import { DesiredResource, hasChanges } from '@clay/planner';
 
 import { writtenAt } from '../values/conformValues';
-import { outputAs } from '../values/declared';
 import { ignoredPaths } from './ignoredChanges';
 import { Instances } from '../instances/Instances';
-import { aliasIn, blockKey, Context, contextIn, NodeKey, resourceBlockIn } from '../keys';
+import { aliasIn, blockKey, Context, NodeKey, resourceBlockIn } from '../keys';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { Planned } from '../values/Planned';
 import { tryAt, withPlace } from '../place';
-import { ReferenceResolver } from '../expressions/ReferenceResolver';
-import { ScopeManager } from '../config/ScopeManager';
 import { carried, outputOf, sensitiveAmong, Value } from '../values/Value';
 import { DataPlanner, DataRead } from './DataPlanner';
 import { BlockReader, PlanWalk } from '../walk/BlockReader';
-import { GraphNode, LocalNode, OutputNode, resourceDependencies, ResourceNode, ValueNode } from '../graph/nodes';
+import { GraphNode, resourceDependencies, ResourceNode } from '../graph/nodes';
 import { LoadedResource } from '../config/ModuleLoader';
 import { inOrder } from '../providers/Limit';
 import { Moves } from './moves';
@@ -78,8 +75,6 @@ export class DesiredStateBuilder {
   private refresh?: Refresh;
 
   constructor(
-    private readonly scopeManager: ScopeManager,
-    private readonly resolver: ReferenceResolver,
     private readonly instances: Instances,
     private readonly modules: ModuleInstances,
     private readonly planned: Planned,
@@ -153,12 +148,15 @@ export class DesiredStateBuilder {
         return {};
       }
       case 'output': {
-        // A module's own output never reaches the plan, so only the root's one instance gives one.
-        const outputs = this.modules.of(node.module).map((instance) => this.planOutput(node, instance, state));
-        return { output: outputs.find((output) => output !== undefined) };
+        const value = this.reads.setOutputs(this.walk, node, state);
+        return value ? { output: [node.name, outputOf(value, node.declared.sensitive)] } : {};
+      }
+      case 'local': {
+        this.reads.setLocals(this.walk, node, state);
+        return {};
       }
       default: {
-        for (const instance of this.modules.of(node.module)) this.planValue(node, instance, state);
+        this.reads.checkVariables(node, state);
         return {};
       }
     }
@@ -166,7 +164,7 @@ export class DesiredStateBuilder {
 
   /** A check configures none, since a value of the block may not be known yet. */
   private async planProvider({ name, block }: Extract<GraphNode, { kind: 'provider' }>, state: State): Promise<void> {
-    const written = block && { block, read: (value: AttributeValue) => this.reads.resolveOrUnknown(value, state, ModuleAddress.root) };
+    const written = block && { block, read: (value: AttributeValue) => this.reads.resolve(this.walk, value, state, ModuleAddress.root) };
 
     await (this.walk === 'plan' ? this.providers.configure(name, written) : this.providers.check(name, written));
   }
@@ -348,32 +346,6 @@ export class DesiredStateBuilder {
     this.versions.changed(resourceBlockIn(address));
   }
 
-  private planValue(node: Extract<GraphNode, { kind: 'variable' | 'local' }>, instance: ModuleAddress, state: State): void {
-    if (node.kind === 'variable') this.planVariable(node, instance, state);
-    else this.planLocal(node, instance, state);
-  }
-
-  /** Kept as it comes, UNKNOWN where only the apply makes it, so every reader in the instance sees one value. */
-  private planLocal(node: LocalNode, instance: ModuleAddress, state: State): void {
-    this.scopeManager.setLocal(instance, node.name, this.resolveNode(node, node.value, instance, state));
-  }
-
-  /** Resolved so an error is found at plan even if nothing reads it; each reader resolves it again. */
-  private planVariable(node: ValueNode, instance: ModuleAddress, state: State): void {
-    this.resolver.resolveVariable(node.name, instance, state);
-  }
-
-  private planOutput(node: OutputNode, instance: ModuleAddress, state: State): [string, Output] | undefined {
-    const read = (constant: AttributeValue) => this.resolveNode(node, constant, instance, state);
-    const resolved = this.resolveNode(node, node.value, instance, state);
-    const value = tryAt(node.position, node.declaration, contextIn(node.context, instance), () =>
-      outputAs(node.name, resolved, node.declared, read, { root: instance.isRoot(), maybe: this.walk === 'plan' })
-    );
-    this.scopeManager.setOutput(instance, node.name, value);
-
-    return instance.isRoot() ? [node.name, outputOf(value, node.declared.sensitive)] : undefined;
-  }
-
   /**
    * Read as the resource's own values are: what is known now is checked now, and every value again at apply. Only a create runs the others,
    * so an instance the plan makes no object for is not checked for them, and `self` reads the one it makes, already in the plan.
@@ -390,10 +362,5 @@ export class DesiredStateBuilder {
     }
 
     return kept.length > 0 ? { destroyProvisioners: kept } : {};
-  }
-
-  private resolveNode(node: ValueNode, value: AttributeValue, instance: ModuleAddress, state: State): Value {
-    const context = contextIn(node.context, instance);
-    return tryAt(node.position, node.declaration, context, () => this.reads.resolveOrUnknown(value, state, context));
   }
 }

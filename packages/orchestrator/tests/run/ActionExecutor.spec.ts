@@ -130,8 +130,9 @@ describe('ActionExecutor', () => {
     const instances = new Instances();
     const modules = new ModuleInstances();
     versions = new Versions();
+    const scopes = new ScopeManager(versions);
     const resolver = new ReferenceResolver(
-      new ScopeManager(versions),
+      scopes,
       new Map(),
       schemasOf(),
       instances,
@@ -142,7 +143,7 @@ describe('ActionExecutor', () => {
       new InMemoryFiles({}),
       'default'
     );
-    const reads = new BlockReader(resolver, instances, modules);
+    const reads = new BlockReader(scopes, resolver, instances, modules);
     limit = new Watched(DEFAULT_PARALLELISM);
     const configured = new ProviderInstances(providers, tableOf([], 'provider'), limit);
     await configured.configure(mockProvider.name);

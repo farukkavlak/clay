@@ -1,16 +1,18 @@
 import { DataAddress, ModuleAddress, State } from '@clay/core';
 import { AttributeValue, DataBlock, ResourceBlock, spell, Statement } from '@clay/parser';
 
+import { ScopeManager } from '../config/ScopeManager';
 import { ReferenceResolver } from '../expressions/ReferenceResolver';
 import { unknownOf, UnresolvedReferenceError } from '../expressions/UnresolvedReferenceError';
 import { countFrom } from '../instances/count';
 import { eachFrom } from '../instances/forEach';
-import { ModuleNode } from '../graph/nodes';
+import { LocalNode, ModuleNode, OutputNode, ValueNode } from '../graph/nodes';
 import { Instances } from '../instances/Instances';
 import { ModuleInstances } from '../instances/ModuleInstances';
 import { NotKnownYet } from '../instances/NotKnownYet';
-import { BlockInKey, Context, dataBlockIn, dataInstancesOf } from '../keys';
+import { BlockInKey, Context, contextIn, dataBlockIn, dataInstancesOf } from '../keys';
 import { tryAt } from '../place';
+import { outputAs } from '../values/declared';
 import { Value } from '../values/Value';
 
 /** A plan reads the data sources it can and refuses a count or for_each only an apply knows; a check reads none and accepts one. */
@@ -31,20 +33,21 @@ function orLater<T>(parse: (value: Value) => T): (value: Value) => T | undefined
   };
 }
 
-/** What a check, a plan and an apply read of a block in the same way, but for a value not known yet. */
+/** What a check, a plan and an apply read and work out in the same way, but for a value not known yet. */
 export class BlockReader {
   constructor(
+    private readonly scopes: ScopeManager,
     private readonly resolver: ReferenceResolver,
     private readonly instances: Instances,
     private readonly modules: ModuleInstances
   ) {}
 
-  /** For a check or a plan, where a value only the apply knows reads as unknown. */
-  resolveOrUnknown(value: AttributeValue, state: State, context: Context): Value {
+  /** A value only the apply knows reads as unknown before it. */
+  resolve(walk: Walk, value: AttributeValue, state: State, context: Context): Value {
     try {
       return this.resolver.resolveValue(value, state, context);
     } catch (error) {
-      if (!(error instanceof UnresolvedReferenceError)) throw error;
+      if (walk === 'apply' || !(error instanceof UnresolvedReferenceError)) throw error;
       return unknownOf(error);
     }
   }
@@ -53,7 +56,7 @@ export class BlockReader {
   readAt<T>(walk: Walk, value: AttributeValue, block: Statement, context: Context, state: State, read: (value: Value) => T): T | undefined {
     const parse = walk === 'check' ? orLater(read) : read;
 
-    return tryAt(value.position, spell(block), context, () => parse(this.valueIn(walk, value, state, context)));
+    return tryAt(value.position, spell(block), context, () => parse(this.resolve(walk, value, state, context)));
   }
 
   /** Left unset where a check reads what only an apply knows: the block makes no instance, and what reads it is not known yet. */
@@ -81,12 +84,41 @@ export class BlockReader {
 
   /** What a block or a provisioner is given, read one value at a time, so an error points at the value and not at the block. */
   inputsOf(walk: Walk, attributes: Record<string, AttributeValue>, declaration: string, context: Context, state: State): Record<string, Value> {
-    const read = (value: AttributeValue) => tryAt(value.position, declaration, context, () => this.valueIn(walk, value, state, context));
+    const read = (value: AttributeValue) => tryAt(value.position, declaration, context, () => this.resolve(walk, value, state, context));
 
     return Object.fromEntries(Object.entries(attributes).map(([name, value]) => [name, read(value)]));
   }
 
-  private valueIn(walk: Walk, value: AttributeValue, state: State, context: Context): Value {
-    return walk === 'apply' ? this.resolver.resolveValue(value, state, context) : this.resolveOrUnknown(value, state, context);
+  /** Set in every instance, so every reader in one sees one value. */
+  setLocals(walk: Walk, node: LocalNode, state: State): void {
+    for (const instance of this.modules.of(node.module)) {
+      const context = contextIn(node.context, instance);
+      const value = tryAt(node.position, node.declaration, context, () => this.resolve(walk, node.value, state, context));
+      this.scopes.setLocal(instance, node.name, value);
+    }
+  }
+
+  /** Each reader resolves it again; read here so its type and rules check it even where nothing reads it. */
+  checkVariables(node: ValueNode, state: State): void {
+    for (const instance of this.modules.of(node.module)) this.resolver.resolveVariable(node.name, instance, state);
+  }
+
+  /** Gives the root module's value, the only one that leaves the configuration. */
+  setOutputs(walk: Walk, node: OutputNode, state: State): Value | undefined {
+    let leaving: Value | undefined;
+    for (const instance of this.modules.of(node.module)) {
+      const value = this.outputIn(walk, node, instance, state);
+      this.scopes.setOutput(instance, node.name, value);
+      if (instance.isRoot()) leaving = value;
+    }
+
+    return leaving;
+  }
+
+  private outputIn(walk: Walk, node: OutputNode, instance: ModuleAddress, state: State): Value {
+    const context = contextIn(node.context, instance);
+    const read = (value: AttributeValue) => this.resolve(walk, value, state, context);
+
+    return tryAt(node.position, node.declaration, context, () => outputAs(node.name, read(node.value), node.declared, read, { root: instance.isRoot(), maybe: walk !== 'check' }));
   }
 }
