@@ -30,12 +30,38 @@ const WIDE = new RegExp(
   'u'
 );
 
+/** Where `column` starts in `line`. A column counts code points, and a line may be too long to list them. */
+function offsetOf(line: string, column: number): number {
+  let at = 0;
+  for (let left = column - 1; left > 0 && at < line.length; left--) at += line.codePointAt(at)! > 0xff_ff ? 2 : 1;
+
+  return at;
+}
+
+const LONG_LINE = 200;
+
+/** The part of a long line around `column`, cut between whole characters, and the column within that part. */
+function partAround(line: string, column: number): { part: string; column: number } {
+  if (line.length <= LONG_LINE) return { part: line, column };
+
+  const characters = graphemes.segment(line);
+  const at = offsetOf(line, column);
+  const start = characters.containing(Math.max(0, at - LONG_LINE / 2))?.index ?? line.length;
+  const last = characters.containing(at + LONG_LINE / 2 - 1);
+  const end = last ? last.index + last.segment.length : line.length;
+
+  const before = (start > 0 ? '...' : '') + line.slice(start, at);
+  const after = line.slice(at, end) + (end < line.length ? '...' : '');
+
+  return { part: before + after, column: [...before].length + 1 };
+}
+
 /**
  * As wide as `line` shows before `column`, keeping its tabs, since how wide a tab shows is up to the terminal.
- * A column counts code points, so one inside a character points at the whole character.
+ * A column inside a character points at the whole character.
  */
 function blankUnder(line: string, column: number): string {
-  const end = [...line].slice(0, column - 1).join('').length;
+  const end = offsetOf(line, column);
   const before = [...graphemes.segment(line)].filter(({ index, segment }) => index + segment.length <= end);
 
   return before.map(({ segment }) => (segment === '\t' ? '\t' : WIDE.test(segment) ? '  ' : ' ')).join('');
@@ -44,12 +70,14 @@ function blankUnder(line: string, column: number): string {
 function sourceLine(position: Position, files: ConfigFiles): string | undefined {
   const line = currentContent(position.file, files)?.split(/\r?\n/)[position.line - 1];
   if (line === undefined) return undefined;
+
+  const { part, column } = partAround(line, position.column);
   // One code point for one, so the column still holds, and graphemes are counted as they show.
-  const shown = printable(line);
+  const shown = printable(part);
 
   const gutter = `  ${position.line}: `;
 
-  return `${gutter}${shown}\n${' '.repeat(gutter.length)}${blankUnder(shown, position.column)}^`;
+  return `${gutter}${shown}\n${' '.repeat(gutter.length)}${blankUnder(shown, column)}^`;
 }
 
 export const LOCK_LEFT = 'The lock could not be released:';

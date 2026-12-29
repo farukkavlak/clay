@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { installPackage, refusalIn } from '../helpers';
+import { installPackage, refusalIn, runIn } from '../helpers';
 
 const CONFIG = 'clay {\n  providers = { cloud = "clay-cloud" }\n}\noutput "x" { value = var.missing }\n';
 const CHANGED = `resource "null_resource" "m" {}\n${CONFIG}`;
@@ -55,5 +55,14 @@ describe('the source line of an error', () => {
     await fs.writeFile(path.join(dir, 'main.clay'), 'output "x" {\n\tvalue = var.missing\n}\n', 'utf8');
 
     expect(await refusalIn(dir, 'validate')).toContain('\n  2: \tvalue = var.missing\n     \t        ^');
+  });
+
+  it('is cut around the caret where the line is very long, in little memory', async () => {
+    await fs.writeFile(path.join(dir, 'main.clay'), `output "x" { /* ${'a'.repeat(40_000_000)} */ value = local.nope }\n`, 'utf8');
+
+    const { code, stderr } = await runIn(dir, ['validate'], { ...process.env, NODE_OPTIONS: '--max-old-space-size=500' });
+
+    expect(stderr).toContain(`\n  1: ...${'a'.repeat(88)} */ value = local.nope }\n     ${' '.repeat(103)}^`);
+    expect(code).toBe(1);
   });
 });

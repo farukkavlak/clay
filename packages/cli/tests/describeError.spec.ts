@@ -55,6 +55,28 @@ describe('describeError', () => {
     expect(describeError(atY, files)).toContain(`\n  1: ${line}\n     ${blank}^`);
   });
 
+  // The line may be megabytes long, and only the part around the mark helps.
+  it.each([
+    ['on both sides', 'a'.repeat(300) + 'y' + 'b'.repeat(300), '...' + 'a'.repeat(100) + 'y' + 'b'.repeat(99) + '...', 103],
+    ['after it only, near the start', '  y' + 'b'.repeat(300), '  y' + 'b'.repeat(99) + '...', 2],
+    ['before it only, near the end', 'a'.repeat(300) + 'y;', '...' + 'a'.repeat(100) + 'y;', 103],
+    ['nowhere in a line of 200', 'y' + 'b'.repeat(199), 'y' + 'b'.repeat(199), 0],
+    ['before a whole character', 'a'.repeat(300) + 'e\u0301' + 'c'.repeat(99) + 'y', '...' + 'e\u0301' + 'c'.repeat(99) + 'y', 103],
+    ['after a whole character', 'y' + 'b'.repeat(98) + '\u{1F680}' + 'c'.repeat(300), 'y' + 'b'.repeat(98) + '\u{1F680}...', 0],
+    [
+      'after the character in error, however long',
+      'a'.repeat(300) + 'y' + '\u0301'.repeat(150) + 'b'.repeat(300),
+      '...' + 'a'.repeat(100) + 'y' + '\u0301'.repeat(150) + '...',
+      103,
+    ],
+    ['past characters of two units', '\u{1F680}'.repeat(300) + 'y', '...' + '\u{1F680}'.repeat(50) + 'y', 103],
+  ])('cuts a long line %s', (_, line, shown, before) => {
+    const files = new InMemoryFiles({ 'main.clay': line });
+    const atY = new ConfigError('Unknown name "y"', { file: 'main.clay', line: 1, column: [...line].indexOf('y') + 1 });
+
+    expect(describeError(atY, files)).toBe(`Unknown name "y"\n\n  on main.clay line 1:\n\n  1: ${shown}\n     ${' '.repeat(before)}^`);
+  });
+
   // The lexer can refuse a combining mark of its own, a column into the character it joins.
   it('puts the caret under the whole character when the column points inside it', () => {
     const files = new InMemoryFiles({ 'main.clay': 'xe\u0301' });

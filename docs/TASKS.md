@@ -1566,7 +1566,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       as DEL or a zero-width space, and Node ends with the state not written
 - [x] `length` of a text, and `format` with a width or a precision, make a string of each character:
       a file of 20 MB takes 7 seconds, and Node runs out of memory on one of 40 MB
-- [ ] An error on a line of tens of MB runs Node out of memory, as the line is split into its
+- [x] An error on a line of tens of MB runs Node out of memory, as the line is split into its
       characters to place the mark under it
 - [ ] A string of 8 MB written in a configuration is reported as a bug in Clay: the lexer reads it
       with one regular expression, which runs out of stack
