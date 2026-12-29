@@ -76,13 +76,13 @@ describe('a value nested as deep as the parser takes', () => {
   });
 
   it('is refused at the opening one level deeper, however deep the value goes', async () => {
-    await fs.writeFile(path.join(dir, 'main.clay'), `locals {\n  x = ${deep('[', '1', ']', 20_000)}\n}\n`, 'utf8');
+    // Each opening is on a line of its own, so the line number tells the level.
+    await fs.writeFile(path.join(dir, 'main.clay'), `locals {\n  x = ${deep('[\n', '1', ']', 20_000)}\n}\n`, 'utf8');
 
     const refused = await failureIn(dir, 'plan');
 
     expect(refused.code).toBe(1);
-    expect(refused.stderr).toContain('Nested more than 100 levels deep\n\n  on main.clay line 2, in locals:');
-    expect(refused.stderr).toContain(`\n${' '.repeat('  2:   x = '.length + 100)}^`);
+    expect(refused.stderr).toContain(`Nested more than 100 levels deep\n\n  on main.clay line 102, in locals:\n\n  102: [\n${' '.repeat('  102: '.length)}^`);
   });
 });
 

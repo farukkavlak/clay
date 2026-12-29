@@ -13,6 +13,9 @@ const LONG = 600_000;
 /** Long enough after its first output for a command that does not wait for its reader to be gone. */
 const SLOW_MS = 300;
 
+/** How long the long text in `read` is: the text itself in a failure would flood the log. */
+const longIn = (read: string) => /x{100,}/.exec(read)?.[0].length;
+
 describe('a command whose output is read slowly', () => {
   let dir: string;
   let child: ChildProcess | undefined;
@@ -58,8 +61,8 @@ describe('a command whose output is read slowly', () => {
 
     const { read, code } = await readSlowly('stdout', 'plan', ...flags);
 
-    expect(read).toContain('x'.repeat(LONG));
-    expect(read).toContain('Plan: 1 to add');
+    expect(longIn(read)).toBe(LONG);
+    expect(read.includes('Plan: 1 to add')).toBe(true);
     expect(code).toBe(expected);
   });
 
@@ -78,12 +81,12 @@ describe('a command whose output is read slowly', () => {
     ['workspace', 'list'],
     ['force-unlock', 'id'],
   ])('writes the whole error before %s %s exits 1', async (...args: string[]) => {
-    // The error shows the line it is on.
-    await configure(`clay { = "${'x'.repeat(LONG)}" }\n`);
+    // The message has the word whole, while a long line is cut.
+    await configure(`${'x'.repeat(LONG)} {}\n`);
 
     const { read, code } = await readSlowly('stderr', ...args);
 
-    expect(read).toContain('x'.repeat(LONG));
+    expect(longIn(read)).toBe(LONG);
     expect(code).toBe(1);
   });
 
@@ -93,11 +96,11 @@ describe('a command whose output is read slowly', () => {
     ['an option of a command in a command', ['state', 'rm', '--lock-timeout']],
   ])('writes the whole refusal of %s before it exits 1', async (_title, args) => {
     // Linux takes no longer argument.
-    const refused = 'x'.repeat(130_000);
+    const length = 130_000;
 
-    const { read, code } = await readSlowly('stderr', ...args, refused);
+    const { read, code } = await readSlowly('stderr', ...args, 'x'.repeat(length));
 
-    expect(read).toContain(refused);
+    expect(longIn(read)).toBe(length);
     expect(code).toBe(1);
   });
 
