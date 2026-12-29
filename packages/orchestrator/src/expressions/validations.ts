@@ -13,11 +13,6 @@ export interface RuleReader {
   resolveWithVariable: (value: AttributeValue, state: State, context: ModuleAddress, name: string, given: Value) => Value;
 }
 
-/** Refused where the value is given, as a type that does not fit is. */
-export class ValidationFailed extends ExpectedError {
-  override name = 'ValidationFailed';
-}
-
 /** A part of the value not known until the apply reads as unknown, so the rule waits for it. */
 function readOrUnknown(read: () => Value): Value {
   try {
@@ -40,7 +35,7 @@ function messageOf(message: Value, node: AttributeValue): string {
 
 /**
  * Each rule is read in the module instance that declares the variable, with the variable's value, and a mistake in one is placed there.
- * A condition not known until the apply waits for it.
+ * A condition not known until the apply waits for it. A value a rule refuses is placed by the caller, where the value is given.
  */
 export function validate(name: string, { validations }: VariableValue, value: Value, { module, state, reader }: { module: ModuleAddress; state: State; reader: RuleReader }): void {
   if (!validations) return;
@@ -53,7 +48,7 @@ export function validate(name: string, { validations }: VariableValue, value: Va
     const met = inRule(condition, (read) => asBoolean("A validation's condition", read, condition.position).data);
     if (met !== false) continue;
 
-    throw new ValidationFailed(`variable "${name}": ${inRule(errorMessage, (read) => messageOf(read, errorMessage))}`);
+    throw new ExpectedError(`variable "${name}": ${inRule(errorMessage, (read) => messageOf(read, errorMessage))}`);
   }
 }
 

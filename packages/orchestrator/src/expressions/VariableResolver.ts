@@ -1,49 +1,43 @@
 import { types, UNKNOWN } from '@clay/provider';
-import { ModuleAddress, State } from '@clay/core';
+import { State } from '@clay/core';
 import { AttributeValue, VariableReference } from '@clay/parser';
-import { SchemaMismatch } from '../values/conformValues';
 import { givenTo } from '../values/declared';
 import { Context, contextIn, moduleOf } from '../keys';
-import { withPlace } from '../place';
+import { tryAt } from '../place';
 import { ScopeManager, VariableValue } from '../config/ScopeManager';
-import { RuleReader, validate, ValidationFailed } from './validations';
+import { RuleReader, validate } from './validations';
 import { Value, valueOf } from '../values/Value';
 import { unknownOf, UnresolvedReferenceError } from './UnresolvedReferenceError';
 
+/** Reads the value of a variable for a check, a plan and an apply alike. */
 export class VariableResolver {
   constructor(
     private readonly scopeManager: ScopeManager,
     private readonly referenceResolver: RuleReader & { resolveValue: (value: AttributeValue, state: State, context?: Context) => Value }
   ) {}
 
-  resolve(reference: VariableReference, context: Context, state: State): Value {
+  /** A value that cannot be worked out, is of a wrong type or is refused by a rule is reported where it is written, not where it is read. */
+  resolve({ name }: VariableReference, context: Context, state: State): Value {
     const module = moduleOf(context);
-
-    const declared = this.scopeManager.declaredVariable(module.module(), reference.name);
-
+    const declared = this.scopeManager.declaredVariable(module.module(), name);
     const where = contextIn(declared.context, module);
-    try {
-      const written = declared.value ? this.referenceResolver.resolveValue(declared.value, state, where) : valueOf(types.dynamic, UNKNOWN);
-      return this.typed(reference.name, declared, written, { where, module }, state);
-    } catch (error) {
-      if (!(error instanceof UnresolvedReferenceError)) throw error;
-      // The unknown takes the variable's type, and the reader checks the reference's steps against it.
-      return this.typed(reference.name, declared, unknownOf(error), { where, module }, state);
-    }
-  }
 
-  /**
-   * A wrong type, or a value a rule refuses, is reported where the value is written, not where it is read.
-   * `where` is where the value is written, and `module` the instance that declares the variable.
-   */
-  private typed(name: string, declared: VariableValue, resolved: Value, { where, module }: { where: Context; module: ModuleAddress }, state: State): Value {
-    try {
-      const value = givenTo('variable', name, resolved, declared, (node) => this.referenceResolver.resolveValue(node, state, where));
+    return tryAt(declared.position, declared.block, where, () => {
+      const value = givenTo('variable', name, this.written(declared, where, state), declared, (node) => this.referenceResolver.resolveValue(node, state, where));
       validate(name, declared, value, { module, state, reader: this.referenceResolver });
       return value;
+    });
+  }
+
+  /** One not known yet is still held to the variable's type and rules, as far as they can tell. */
+  private written({ value }: VariableValue, where: Context, state: State): Value {
+    if (value === undefined) return valueOf(types.dynamic, UNKNOWN);
+
+    try {
+      return this.referenceResolver.resolveValue(value, state, where);
     } catch (error) {
-      if (error instanceof SchemaMismatch || error instanceof ValidationFailed) throw withPlace(error, declared.position, declared.block, where);
-      throw error;
+      if (!(error instanceof UnresolvedReferenceError)) throw error;
+      return unknownOf(error);
     }
   }
 }

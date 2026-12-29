@@ -1533,10 +1533,14 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       `// {` and `// }` trailers in `tokens.ts`, the `forceNew` explanations in the local
       provider
 
-- [ ] Plan and apply walk the graph in two classes that repeat each other: `DesiredStateBuilder`
-      and `PlanRunner` each read count and for_each, make data source instances, resolve
-      their inputs, expand module calls and work out locals and outputs, so a fix to one
-      has to be made in both
+- [x] A module input the apply cannot work out is shown without the module it is given to,
+      as only the plan places it there
+- [x] `clay validate` accepts a rule no value can meet, on a root variable with no value, where
+      nothing reads the variable, and refuses it where something does
+- [ ] Plan and apply work out blocks in classes that repeat each other: `DesiredStateBuilder` and
+      `DataPlanner` for one, `ApplyVisitor` for the other. Each reads count and for_each,
+      makes data source instances, resolves their inputs, expands module calls and works out
+      locals and outputs, so a fix to one has to be made in both
 - [ ] A value not known yet travels two ways: as `UNKNOWN` inside the data, and as a thrown
       `UnresolvedReferenceError` that six places catch and turn back into a value. Whether an
       unknown is an error also hangs on `Planned.begin()`, a mode that is never reset

@@ -177,6 +177,15 @@ describe('validate against real files', () => {
     expect(await validate('variable "x" {\n  type = string\n  validation {\n    condition     = length(var.x) > 2\n    error_message = "too short"\n  }\n}')).toEqual(VALID);
   });
 
+  it.each([
+    ['nothing reads', ''],
+    ['an output reads', 'output "o" { value = var.n }'],
+  ])('refuses a rule no value can meet, on a root variable with no value that %s', async (_, reader) => {
+    const rule = 'variable "n" {\n  type = number\n  validation {\n    condition     = var.n > 1 && var.size == "small"\n    error_message = "only for small"\n  }\n}';
+
+    expect(await refusalOf(`variable "size" { default = "big" }\n${rule}\n${reader}`)).toContain('variable "n": only for small\n\n  on main.clay line 2, in variable "n":');
+  });
+
   it('reads the default of a root variable that has one', async () => {
     const output = await refusalOf('variable "n" {\n  default = "x"\n}\nresource "local_file" "a" {\n  count   = var.n\n  path    = "a.txt"\n  content = "x"\n}');
 

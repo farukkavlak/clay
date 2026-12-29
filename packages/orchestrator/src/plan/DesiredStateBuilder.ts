@@ -5,7 +5,7 @@ import { AttributeValue, ImportBlock, ResourceBlock, spell } from '@clay/parser'
 import { DesiredResource, hasChanges } from '@clay/planner';
 
 import { writtenAt } from '../values/conformValues';
-import { givenTo, outputAs } from '../values/declared';
+import { outputAs } from '../values/declared';
 import { ignoredPaths } from './ignoredChanges';
 import { Instances } from '../instances/Instances';
 import { aliasIn, blockKey, Context, contextIn, NodeKey, resourceBlockIn } from '../keys';
@@ -14,7 +14,6 @@ import { Planned } from '../values/Planned';
 import { tryAt, withPlace } from '../place';
 import { ReferenceResolver } from '../expressions/ReferenceResolver';
 import { ScopeManager } from '../config/ScopeManager';
-import { validate } from '../expressions/validations';
 import { carried, outputOf, sensitiveAmong, Value } from '../values/Value';
 import { DataPlanner, DataRead } from './DataPlanner';
 import { PlanReader, Walk } from './PlanReader';
@@ -365,15 +364,7 @@ export class DesiredStateBuilder {
 
   /** Resolved so an error is found at plan even if nothing reads it; each reader resolves it again. */
   private planVariable(node: ValueNode, instance: ModuleAddress, state: State): void {
-    if (node.value === undefined) return;
-
-    const declared = this.scopeManager.declaredVariable(node.module, node.name);
-    const value = this.resolveNode(node, node.value, instance, state);
-    const read = (constant: AttributeValue) => this.resolveNode(node, constant, instance, state);
-    tryAt(node.position, node.declaration, contextIn(node.context, instance), () => {
-      const typed = givenTo('variable', node.name, value, declared, read);
-      validate(node.name, declared, typed, { module: instance, state, reader: this.resolver });
-    });
+    this.resolver.resolveVariable(node.name, instance, state);
   }
 
   private planOutput(node: OutputNode, instance: ModuleAddress, state: State): [string, Output] | undefined {

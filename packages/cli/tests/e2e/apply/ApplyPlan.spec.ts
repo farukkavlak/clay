@@ -10,6 +10,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { orchestratorIn, TestEngine } from '../helpers';
 import { start } from '../start';
 
+/** A module `m` given `value` plus one, and a command that prints abc. */
+const givenPlusOne = (value: string) => `resource "command_exec" "e" {\n  command = "printf abc"\n}\nmodule "m" {\n  source = "./m"\n  n = ${value} + 1\n}`;
+
 // These read what the engine gives back: planned actions, error places and state, which the CLI only prints.
 describe('apply and plan against real files', () => {
   let dir: string;
@@ -219,6 +222,15 @@ describe('apply and plan against real files', () => {
       block: 'module "m"',
       position: { file: 'main.clay', line: 3, column: 7 },
     });
+  });
+
+  it('points at a module input the apply cannot work out, in its call, as a plan that knows the value does', async () => {
+    await fs.mkdir(path.join(dir, 'm'));
+    await fs.writeFile(path.join(dir, 'm', 'main.clay'), 'variable "n" {}', 'utf8');
+    const refused = { message: '+ takes a number, and "abc" is not a number', block: 'module "m"', position: { file: 'main.clay', line: 6, column: 7 } };
+
+    await expect(newOrchestrator().plan(givenPlusOne('"abc"'))).rejects.toMatchObject(refused);
+    await expect(apply(orchestrator, givenPlusOne('command_exec.e.stdout'))).rejects.toMatchObject(refused);
   });
 
   it.each([
