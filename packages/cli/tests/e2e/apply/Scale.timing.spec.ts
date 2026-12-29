@@ -155,8 +155,9 @@ const readAll = (size: number) =>
 const readAllData = (file: string, size: number) =>
   `data "local_file" "f" {\n  count = ${size}\n  path  = "${file}"\n}\nresource "null_resource" "r" {\n  count    = ${size}\n  triggers = { n = length(data.local_file.f) }\n}\n`;
 
-const readAllModule = (size: number) =>
-  `module "m" {\n  source = "./m"\n  count  = ${size}\n}\nresource "null_resource" "r" {\n  count    = ${size}\n  triggers = { n = length(module.m) }\n}\n`;
+const calledTimes = (count: number) => `module "m" {\n  source = "./m"\n  count  = ${count}\n}\n`;
+
+const readAllModule = (size: number) => `${calledTimes(size)}resource "null_resource" "r" {\n  count    = ${size}\n  triggers = { n = length(module.m) }\n}\n`;
 
 /** Plans, shows and applies through a plan file a pool of `size` members changed to `size` others, and returns how long that took. */
 const changeEveryMember = async (at: string, size: number) => {
@@ -407,6 +408,24 @@ describe('a run over many instances', () => {
 
     expect(await growthIn(1000, run)).toBeLessThan(LINEAR);
     expect(JSON.stringify(triggers)).toBe('{"n":4000}');
+  });
+
+  it('plans a data source in each instance of a module, reading a resource there, in time that grows with them', async () => {
+    let waiting: string[] = [];
+    const run = async (at: string, size: number) => {
+      const file = path.join(at, 'f.txt');
+      await fs.writeFile(file, 'x', 'utf8');
+      await fs.writeFile(path.join(at, 'm', 'main.clay'), `resource "null_resource" "x" {}\ndata "local_file" "f" {\n  path = "${file}"\n  depends_on = [null_resource.x]\n}\n`);
+      await apply(at, calledTimes(size - 1));
+
+      return timed(async () => {
+        const plan = await orchestratorIn(at).plan(calledTimes(size));
+        waiting = plan.readAtApply;
+      });
+    };
+
+    expect(await growthIn(1000, run)).toBeLessThan(LINEAR);
+    expect(waiting).toEqual(['module.m[3999].data.local_file.f']);
   });
 
   it('plans instances that each read every instance of a module in time that grows with them', async () => {

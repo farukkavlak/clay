@@ -1509,7 +1509,7 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [x] Ordering an apply takes time that grows with the square of a module's instances where
       each instance has an object going away that another of its own reads: every dependency
       is held against every instance. Ordering 8000 instances takes about 6 seconds
-- [ ] Planning a data source in a module with a count takes time that grows with the square of
+- [x] Planning a data source in a module with a count takes time that grows with the square of
       the module's instances: each reads every instance's address and every key in state to
       find its own. A plan of 4000 instances where nothing changes takes about 8 seconds
 - [ ] Ordering an apply takes time that grows with the square of a block's instances where a
