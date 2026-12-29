@@ -17,7 +17,7 @@ interface Heredoc {
   closing: RegExp;
 }
 
-/** Every regex is sticky, matching only at the cursor, so the input is never sliced. */
+/** Every regex is sticky, matching only at the cursor, so what is left of the input is never copied to match it. */
 export class Lexer {
   private cursor: number = 0;
   private line: number = 1;
@@ -28,11 +28,10 @@ export class Lexer {
   // A block comment ends at its first `*/`, as HCL's does, so one inside another closes both.
   private readonly skip = /\s+|#[^\n]*|\/\/[^\n]*|\/\*[\s\S]*?\*\//y;
 
-  // `\"` and `$${` stay raw text; the parser decodes them. A line break ends the match, so a quoted string must close on its line.
-  private readonly literal = /(?:[^"\\$\n]|\\[^\n]|\$\$\{|\$(?!\{))+/y;
+  // `\"` and `$${` stay raw text; the parser decodes them. A line break ends the text, so a quoted string must close on its line.
+  private readonly literalPiece = /[^"\\$\n]+|\\[^\n]|\$\$\{|\$(?!\{)/y;
 
-  // One line at a time, so each line can be checked for the closing name.
-  private readonly heredocText = /(?:[^\n$]|\$\$\{|\$(?!\{))*\n?/y;
+  private readonly heredocPiece = /[^\n$]+|\$\$\{|\$(?!\{)/y;
 
   private readonly heredoc = /<<(-?)([A-Z_a-z][\w-]*)\n/y;
 
@@ -152,8 +151,8 @@ export class Lexer {
     if (this.input.startsWith('${', this.cursor)) return this.openInterpolation(position);
 
     // No match at a line break, a backslash before one, or the end of the input.
-    const text = this.matchHere(this.literal);
-    if (text === undefined) throw this.neverClosed(mode);
+    const text = this.piecesHere(this.literalPiece);
+    if (text === '') throw this.neverClosed(mode);
 
     this.advance(text);
     return { type: TokenType.QuotedLit, value: text, position };
@@ -189,8 +188,10 @@ export class Lexer {
 
     if (this.input.startsWith('${', this.cursor)) return this.openInterpolation(position);
 
+    // One line at a time, so each line can be checked for the closing name.
     // Never empty: the cursor is not at the end, and a `${` was handled above.
-    const text = this.matchHere(this.heredocText) as string;
+    const pieces = this.piecesHere(this.heredocPiece);
+    const text = this.input[this.cursor + pieces.length] === '\n' ? `${pieces}\n` : pieces;
     this.advance(text);
     return { type: TokenType.StringLit, value: text, position };
   }
@@ -234,6 +235,15 @@ export class Lexer {
   private matchHere(regex: RegExp): string | undefined {
     regex.lastIndex = this.cursor;
     return regex.exec(this.input)?.[0];
+  }
+
+  /** All the pieces that follow one another here. One regex repeating them would run out of stack on a long text. */
+  private piecesHere(piece: RegExp): string {
+    let end = this.cursor;
+    piece.lastIndex = end;
+    while (piece.test(this.input)) end = piece.lastIndex;
+
+    return this.input.slice(this.cursor, end);
   }
 
   private here(): Position {

@@ -1570,8 +1570,12 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       characters to place the mark under it
 - [x] A string written in a configuration is put together one character at a time as its escapes
       are read, so Node runs out of memory on one of tens of MB
-- [ ] A string of 8 MB written in a configuration is reported as a bug in Clay: the lexer reads it
-      with one regular expression, which runs out of stack
+- [x] A string of 8 MB written in a configuration is reported as a bug in Clay: the lexer reads it
+      with one regular expression, which runs out of stack. So is a heredoc with a line that long
+- [ ] A heredoc whose name is 40,000 characters long is reported as a bug in Clay, as the name is
+      made into a regular expression
+- [ ] A number of 100,000 digits, most of them zeros, takes 7 seconds to be refused, as its zeros
+      are trimmed with a regular expression whose time grows with the square of their count
 - [ ] Reading each item of a list works out the paths of all its sensitive parts again, so a list
       of 30,000 sensitive items takes seconds, and one near the size limit minutes
 - [ ] An error met while a lock is released is only named in the message about the lock, so

@@ -172,6 +172,18 @@ describe('a value too large to walk or to keep', () => {
     expect(stdout).toContain('+ o = 8000000');
   });
 
+  // Node gives up on a repeated group past 8,388,608 steps.
+  it.each([
+    ['a string', `"${'x'.repeat(9_000_000)}"`, 9_000_000],
+    ['a string full of escapes', `"${String.raw`\n`.repeat(9_000_000)}"`, 9_000_000],
+    ['one line of a heredoc', `<<END\n${'x'.repeat(9_000_000)}\nEND`, 9_000_001],
+    ['one line of a heredoc full of dollars', `<<END\n${'$'.repeat(9_000_000)}\nEND`, 9_000_001],
+  ])('is read from the configuration as %s', async (_, text, length) => {
+    await written(`locals {\n  t = ${text}\n}\noutput "o" {\n  value = length(local.t)\n}\n`);
+
+    expect(await clayOutput(dir, 'plan')).toContain(`+ o = ${length}`);
+  });
+
   it('is kept in little memory where each of its characters is escaped', async () => {
     await fs.writeFile(path.join(dir, 'long.txt'), '\u200B'.repeat(20_000_000), 'utf8');
     await written('output "o" {\n  sensitive = true\n  value     = file("long.txt")\n}\n');
