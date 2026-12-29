@@ -9,7 +9,7 @@ import { forObject, laterObjectMarks, pickedTupleMarks } from '../../src/express
 import { readPath } from '../../src/expressions/readPath';
 import { schemaMarked } from '../../src/values/schemaMarks';
 import { allSensitive, child, inferred, mayBeSensitive, objectOf, tupleOf, Value, valueOf, withSensitive } from '../../src/values/Value';
-import { anyItemMarks, everyItemMarks, fewest, isSensitive, itemsOf, maybeMarks, sharedMarks, wholeOf } from '../../src/values/sensitive';
+import { anyItemMarks, everyItemMarks, fewest, isSensitive, itemsOf, lostSensitive, markedAsKept, maybeMarks, sharedMarks, wholeOf } from '../../src/values/sensitive';
 import { steps } from '../ast';
 
 const at = { file: 'main.clay', line: 1, column: 1 };
@@ -21,6 +21,9 @@ const secret = allSensitive(valueOf(types.string, 's3cret'));
 
 /** A map not known yet with these marks. */
 const laterMap = (...paths: (string | number)[][]) => withSensitive(valueOf(types.map(types.dynamic), UNKNOWN), paths);
+
+/** The marks among `paths` that `data` takes, where they were kept beside it. */
+const marksOn = (data: unknown, ...paths: (string | number)[][]) => markedAsKept(written(data), paths).marks?.paths();
 
 /** What the marks leave at `c` of the item at `place`. */
 const cAt = (marks: (string | number)[][], place: number) => sensitiveUnder(sensitiveUnder(marks, place), 'c');
@@ -835,5 +838,28 @@ describe('an error about a value with a sensitive part', () => {
     const declared = { type: types.number, sensitive: true as const };
 
     expect(() => givenTo('output', 'password', written('s3cret'), declared, () => secret)).toThrow(new SchemaMismatch('password: (sensitive value) is not a number', 'password'));
+  });
+});
+
+describe('the marks kept beside a value', () => {
+  it('are left out where the part is gone', () => {
+    expect(marksOn({ a: 'x' }, ['gone'])).toBeUndefined();
+    expect(marksOn({ a: ['x'] }, ['a', 1])).toBeUndefined();
+    expect(marksOn({ a: null }, ['a', 'b'])).toBeUndefined();
+    expect(marksOn([], [EVERY_ITEM])).toBeUndefined();
+  });
+
+  it('stay where the part is there, or may be in what is not known yet', () => {
+    expect(marksOn({ a: ['x', 'y'] }, ['a', 1])).toEqual([['a', 1]]);
+    expect(marksOn({ a: UNKNOWN }, ['a', 'b'])).toEqual([['a', 'b']]);
+    expect(marksOn(['x'], [EVERY_ITEM])).toEqual([[EVERY_ITEM]]);
+    expect(marksOn(['x', UNKNOWN], [0, MAYBE])).toEqual([[0, MAYBE]]);
+    expect(marksOn({ a: ['x'] }, ['a', SOMEWHERE])).toEqual([['a', SOMEWHERE]]);
+  });
+
+  it('tell a sensitive part that is gone, but not one that only may have been sensitive', () => {
+    const paths = [['gone'], ['gone', MAYBE], ['a']];
+
+    expect(paths.map((path) => lostSensitive(withSensitive(written({ a: 'x' }), [path])))).toEqual([true, false, false]);
   });
 });

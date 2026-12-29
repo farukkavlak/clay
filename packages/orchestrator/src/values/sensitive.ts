@@ -24,6 +24,26 @@ function partsAt(data: unknown, step: string | number): unknown[] {
   return part === undefined ? [] : [part];
 }
 
+/** Whether there is a part at `path`, or may be one in what is not known yet. */
+function mayHold(data: unknown, [step, ...rest]: AttributePath): boolean {
+  if (step === undefined || isUnknown(data) || (isMarker(step) && step !== EVERY_ITEM)) return true;
+
+  return partsAt(data, step).some((part) => mayHold(part, rest));
+}
+
+/** Without the marks on parts gone since they were kept, which would leave what is worked out from the rest neither sensitive nor known. */
+export function markedAsKept(value: Value, kept: readonly AttributePath[]): Value {
+  return withSensitive(
+    value,
+    kept.filter((path) => mayHold(value.data, path))
+  );
+}
+
+/** Whether it held a sensitive part that is gone. */
+export function lostSensitive(value: Value): boolean {
+  return marksOnly(sensitiveOf(value)).some((path) => !isMaybe(path) && !mayHold(value.data, path));
+}
+
 /**
  * Whether every outcome of the value has the part at `path`; under EVERY_ITEM, every item has it. SOMEWHERE is a part there is.
  * Where `oneItem`, EVERY_ITEM also needs an item to be there, which a collection not known yet may lack.

@@ -2,7 +2,7 @@ import { AttributePath, Schema } from '@clay/provider';
 import { MAYBE } from '@clay/core';
 
 import { mayBeSensitive, sensitiveAmong, sensitiveOf, Value, withSensitive } from './Value';
-import { isSensitive } from './sensitive';
+import { lostSensitive, isSensitive } from './sensitive';
 
 /** The attributes the schema marks, for certain or only as ones that may be, by what the values given hold. */
 interface Marked {
@@ -12,10 +12,11 @@ interface Marked {
 
 /**
  * An attribute the schema marks is sensitive whether the configuration gives it or the provider computes it, and so is one made from an attribute `marks` reaches.
- * One made only from attributes that may be sensitive may be so too.
+ * One made only from attributes that may be sensitive may be so too, and one made from a part that is gone still tells it.
  */
 export function schemaMarked(schema: Schema, given: Record<string, Value>): Marked {
-  const reached = (name: string, maybe: boolean) => Object.hasOwn(given, name) && (maybe ? mayBeSensitive : isSensitive)(given[name]);
+  const isNowOrWas = (value: Value) => isSensitive(value) || lostSensitive(value);
+  const reached = (name: string, maybe: boolean) => Object.hasOwn(given, name) && (maybe ? mayBeSensitive : isNowOrWas)(given[name]);
   const by = (maybe: boolean) =>
     Object.entries(schema)
       .filter(([, { sensitive, sensitiveWith = [] }]) => (!maybe && sensitive === true) || sensitiveWith.some((other) => reached(other, maybe)))

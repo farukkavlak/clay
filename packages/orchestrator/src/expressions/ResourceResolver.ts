@@ -8,6 +8,7 @@ import { placed } from '../place';
 import { Planned, PlannedInstance } from '../values/Planned';
 import { Versions } from '../values/Versions';
 import { TypeMismatch, typedValues } from '../values/typed';
+import { markedAsKept } from '../values/sensitive';
 import { objectOf, sensitiveOf, Value, valueOf, withSensitive } from '../values/Value';
 import { everyType, noAttribute, readInstance, readSelf, SELF_OUTSIDE } from './references/instance';
 import { UnresolvedReferenceError } from './UnresolvedReferenceError';
@@ -160,7 +161,7 @@ export class ResourceResolver {
     try {
       const values = typedValues(schema, Object.fromEntries(names.map((name) => [name, attribute(name)])));
 
-      return Object.fromEntries(Object.entries(values).map(([name, value]) => [name, withSensitive(value, sensitiveUnder(sensitive, name))]));
+      return Object.fromEntries(Object.entries(values).map(([name, value]) => [name, markedAsKept(value, sensitiveUnder(sensitive, name))]));
     } catch (error) {
       if (!(error instanceof TypeMismatch)) throw error;
       throw placed(`${reference.type}.${reference.name} holds what its schema does not: ${error.message}`, position);

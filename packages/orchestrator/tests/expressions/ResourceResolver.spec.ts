@@ -53,6 +53,12 @@ describe('ResourceResolver', () => {
     expect(result).toEqual(valueOf(types.object({ type: types.string, value: types.string }), { type: 'a', value: 'b' }));
   });
 
+  it('leaves out a mark on a part that is gone, so what is worked out from the rest is known', () => {
+    const settings = { resourceType: 'resource', name: 'test', attributes: { settings: { type: 'a' } }, sensitive: [['settings', 'secret']] };
+    const { value: result } = resolver.resolve(ref('resource.test.settings'), context, { ...mockState, resources: { 'resource.test': settings } });
+    expect(result).toEqual(valueOf(types.object({ type: types.string }), { type: 'a' }));
+  });
+
   it('reads a value as the type its schema names', () => {
     const schemas = tableOf([['resource', { settings: { type: types.map(types.string) } }]]);
     const { value: result } = new ResourceResolver(new Instances(), new Planned(versions), schemas, versions).resolve(ref('resource.test.settings'), context, mockState);

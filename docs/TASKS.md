@@ -559,6 +559,9 @@ change each.
       line, `local_file.f: ... is null`, with no file, line or caret: the CLI printed each
       failed action by its message alone, and the check of the values read again at apply
       placed none of its errors. Both now show where the value or the name is written
+- [x] A value worked out from an ignored one reads as not known, though all of it is, once a
+      sensitive part of the ignored one is gone outside Clay: the state keeps a mark on a part
+      that is not there. An output of it is refused, or written as a state Clay cannot read
 
 ## 1. Language
 
