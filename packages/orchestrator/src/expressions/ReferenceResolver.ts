@@ -88,7 +88,6 @@ const isOwn = (reference: ParsedReference): reference is OwnReference => ['count
 export class ReferenceResolver {
   private readonly scopeManager: ScopeManager;
   private readonly instances: Instances;
-  private readonly planned: Planned;
   private readonly modules: ModuleInstances;
   private readonly variables: VariableResolver;
   private readonly dataSources: DataSourceResolver;
@@ -120,7 +119,6 @@ export class ReferenceResolver {
   ) {
     this.scopeManager = scopeManager;
     this.instances = instances;
-    this.planned = planned;
     this.modules = modules;
     this.variables = new VariableResolver(scopeManager, this);
     this.dataSources = new DataSourceResolver(dataSources, schemas.dataSources, instances, versions);
@@ -134,7 +132,7 @@ export class ReferenceResolver {
       boolean: this.boolean.bind(this),
       byType: this.byType.bind(this),
     };
-    this.fors = new ForResolver(evaluator, planned);
+    this.fors = new ForResolver(evaluator);
     this.operations = new OperationResolver(evaluator);
     this.templates = new TemplateResolver(evaluator);
     this.indexes = new IndexReader(evaluator);
@@ -350,12 +348,12 @@ export class ReferenceResolver {
     return objectOf(Object.keys(node.value).map((key, index) => [key, values[index]]));
   }
 
-  /** At plan time an item only the apply knows becomes UNKNOWN by itself, so the rest of its list or map stays known. */
+  /** An item only the apply knows becomes UNKNOWN by itself, so the rest of its list or map stays known. */
   private resolveItem(value: AttributeValue, state: State, context: Context | undefined, reading: Reading): Value {
     try {
       return this.resolveIn(value, state, context, reading);
     } catch (error) {
-      if (!(error instanceof UnresolvedReferenceError && (reading.asWritten || this.planned.isPlanning()))) throw error;
+      if (!(error instanceof UnresolvedReferenceError)) throw error;
       return unknownOf(error);
     }
   }

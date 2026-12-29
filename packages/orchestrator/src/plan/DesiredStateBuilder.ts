@@ -115,7 +115,6 @@ export class DesiredStateBuilder {
     imports?: Imports,
     refresh?: Refresh
   ): Promise<DesiredState> {
-    this.planned.begin();
     this.moves = moves;
     this.imports = imports;
     this.refresh = refresh;

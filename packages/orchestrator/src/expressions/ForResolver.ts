@@ -22,7 +22,6 @@ import {
   unknownItem,
 } from './forItems';
 import { Context } from '../keys';
-import { Planned } from '../values/Planned';
 import { isAllSensitive, mayBeSensitive, sensitiveOf, sensitiveSomewhere, tupleOf, unordered, Value, valueOf, wholeIf, withSensitive } from '../values/Value';
 import { anyItemMarks, fewest, isSensitive, marksOfWhole, maybeMarks, mayBeAllSensitive, Whole, wholeWhere } from '../values/sensitive';
 import { unknownOf, UnresolvedReferenceError } from './UnresolvedReferenceError';
@@ -54,7 +53,7 @@ interface ReadItem {
 }
 
 /** Read with an item that stands for every one, and again with each item the collection holds for certain. */
-interface ReadOnce extends Partial<ReadItem> {
+interface ReadOnce extends ReadItem {
   certain: (ReadItem & { step: string | number })[];
   /** How many of `certain` come first, in the order the for goes over them. */
   leading: number;
@@ -117,10 +116,7 @@ const heldSensitive = (held: ReadItem | undefined) => held !== undefined && kept
 
 /** Reads a for expression, before what it goes over is known too, with the marks each item gives what it makes. */
 export class ForResolver {
-  constructor(
-    private readonly evaluate: Evaluator,
-    private readonly planned: Planned
-  ) {}
+  constructor(private readonly evaluate: Evaluator) {}
 
   /** Over a collection sensitive as a whole, or with a sensitive if, what it gives is too: how many items it keeps tells the if. */
   resolveFor(node: ForNode, state: State, context: Context | undefined, reading: Reading): Value {
@@ -246,7 +242,7 @@ export class ForResolver {
    */
   private laterFor(node: ForNode, collection: Value, message: string, state: State, context: Context | undefined, reading: Reading): UnresolvedReferenceError {
     const read = this.readOnce(node, collection, state, context, reading);
-    const { key, body, condition, certain, held } = read;
+    const { key, condition, certain, held } = read;
     const kept = certain.filter((item) => keptForCertain(item));
     if (node.key && !node.grouped)
       refuseDuplicateKeys(
@@ -260,9 +256,6 @@ export class ForResolver {
     };
     if (whole.sensitive) return new UnresolvedReferenceError(message, types.dynamic, wholeIf(true));
 
-    // Read without a body outside the plan, where no mark is shown, so each item is marked where any of the collection is for certain.
-    if (body === undefined) return new UnresolvedReferenceError(message, types.dynamic, isSensitive(collection) ? [[EVERY_ITEM]] : []);
-
     const marks = laterForMarks(node, collection.type, read);
     return new UnresolvedReferenceError(message, types.dynamic, marksOfWhole(whole, heldSensitive(held) ? fewest([...marks, [SOMEWHERE]]) : marks));
   }
@@ -272,8 +265,6 @@ export class ForResolver {
    * with each item the collection holds for certain or may hold, with one at a key or place no mark names, and with the one it holds though not which.
    */
   private readOnce(node: ForNode, collection: Value, state: State, context: Context | undefined, reading: Reading): ReadOnce {
-    if (!(reading.asWritten || this.planned.isPlanning())) return { certain: [], leading: 0, maybe: [] };
-
     const [itemKey, itemValue] = unknownItem(collection.type);
     const every = anyItemMarks(sensitiveOf(collection));
     const once = this.readItem(node, [itemKey, withSensitive(itemValue, every)], state, context, reading);

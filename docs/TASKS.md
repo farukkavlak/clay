@@ -1545,8 +1545,9 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       makes data source instances, resolves their inputs, expands module calls and works out
       locals and outputs, so a fix to one has to be made in both
 - [ ] A value not known yet travels two ways: as `UNKNOWN` inside the data, and as a thrown
-      `UnresolvedReferenceError` that six places catch and turn back into a value. Whether an
-      unknown is an error also hangs on `Planned.begin()`, a mode that is never reset
+      `UnresolvedReferenceError` that seven files catch and turn back into a value
+- [x] Whether a part not known yet is an error hangs on `Planned.begin()`, a mode that is never
+      reset, and an apply that is left with one gives it on
 - [ ] `ReferenceResolver` builds its own resolvers instead of taking them in its
       constructor, and `DesiredStateBuilder` takes ten collaborators, most of them maps
       every component writes to

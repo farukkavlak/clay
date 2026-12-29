@@ -1,4 +1,5 @@
 import { DataAddress, ModuleAddress, State } from '@clay/core';
+import { unknownPaths } from '@clay/provider';
 import { AttributeValue, DataBlock, ResourceBlock, spell, Statement } from '@clay/parser';
 
 import { ScopeManager } from '../config/ScopeManager';
@@ -12,6 +13,7 @@ import { ModuleInstances } from '../instances/ModuleInstances';
 import { NotKnownYet } from '../instances/NotKnownYet';
 import { BlockInKey, Context, contextIn, dataBlockIn, dataInstancesOf } from '../keys';
 import { tryAt } from '../place';
+import { spelled } from '../spelled';
 import { outputAs } from '../values/declared';
 import { Value } from '../values/Value';
 
@@ -33,6 +35,14 @@ function orLater<T>(parse: (value: Value) => T): (value: Value) => T | undefined
   };
 }
 
+/** Everything an apply reads has run, so nothing the user wrote leaves a part not known. */
+function wholeKnown(value: Value): Value {
+  const [path] = unknownPaths(value.data);
+  if (path) throw new Error(`${spelled(['the value', ...path])} is still not known at the apply, which is a bug`);
+
+  return value;
+}
+
 /** What a check, a plan and an apply read and work out in the same way, but for a value not known yet. */
 export class BlockReader {
   constructor(
@@ -42,10 +52,11 @@ export class BlockReader {
     private readonly modules: ModuleInstances
   ) {}
 
-  /** A value only the apply knows reads as unknown before it. */
+  /** A value only the apply knows reads as unknown before it, and none is left at an apply. */
   resolve(walk: Walk, value: AttributeValue, state: State, context: Context): Value {
     try {
-      return this.resolver.resolveValue(value, state, context);
+      const read = this.resolver.resolveValue(value, state, context);
+      return walk === 'apply' ? wholeKnown(read) : read;
     } catch (error) {
       if (walk === 'apply' || !(error instanceof UnresolvedReferenceError)) throw error;
       return unknownOf(error);

@@ -66,13 +66,8 @@ const readLater = () => resolverWith().resolveValue(template('id: ', reference('
 /** Parsed as an output's value, starting at column 22. */
 const written = (value: string) => (parseModule([{ file: 'main.clay', content: `output "o" { value = ${value} }` }])[0] as OutputBlock).value;
 const atColumn = (column: number) => ({ file: 'main.clay', line: 1, column });
-const planning = () => {
-  const planned = new Planned(versions);
-  planned.begin();
-  return planned;
-};
-const readWith = (value: string, sources = new Map<string, Record<string, Value>>(), planned = new Planned(versions)) =>
-  resolverWith(new ScopeManager(versions), planned, sources).resolveValue(written(value), state, context);
+const readWith = (value: string, sources = new Map<string, Record<string, Value>>()) =>
+  resolverWith(new ScopeManager(versions), new Planned(versions), sources).resolveValue(written(value), state, context);
 const read = (value: string) => readWith(value);
 const source = (value: Value) => new Map([['data.src.s', { v: value }]]);
 const n = (text: string) => ExactNumber.parse(text);
@@ -183,7 +178,7 @@ describe('ReferenceResolver', () => {
     expect(readLater).toThrow(expect.objectContaining({ type: types.string }));
   });
 
-  it('says why a for cannot be read by its collection, outside a plan', () => {
+  it('says why a for cannot be read by its collection', () => {
     expect(() => read('[for v in resource.later.ids : v]')).toThrow(
       new UnresolvedReferenceError('Invalid resource reference "resource.later.ids": Resource "resource.later" not found in state')
     );
@@ -196,17 +191,11 @@ describe('ReferenceResolver', () => {
   });
 
   it('reads every part of a template while one is not known yet, so a mistake after it is found', () => {
-    expect(() => readWith('"${resource.later.id}-${tolist([1, true])}"', new Map(), planning())).toThrow(
-      new ConfigError('tolist cannot join a number and a boolean into one type', atColumn(53))
-    );
+    expect(() => read('"${resource.later.id}-${tolist([1, true])}"')).toThrow(new ConfigError('tolist cannot join a number and a boolean into one type', atColumn(53)));
   });
 
-  // While planning, an unknown item stands alone with its future type.
   it('reads an item not known yet in a list as unknown, of the type it will have', () => {
-    const planned = new Planned(versions);
-    planned.begin();
-
-    expect(resolverWith(new ScopeManager(versions), planned).resolveValue(list(str('a'), template('x', reference('resource', 'later', 'id'))), state, context)).toEqual(
+    expect(resolverWith().resolveValue(list(str('a'), template('x', reference('resource', 'later', 'id'))), state, context)).toEqual(
       valueOf(types.tuple([types.string, types.string]), ['a', UNKNOWN])
     );
   });
@@ -297,29 +286,29 @@ describe('ReferenceResolver', () => {
     });
 
     it('leaves the whole for to the apply while neither its collection nor its type is known', () => {
-      expect(() => readWith('[for s in resource.later.ids : s]', new Map(), planning())).toThrow(UnresolvedReferenceError);
+      expect(() => read('[for s in resource.later.ids : s]')).toThrow(UnresolvedReferenceError);
     });
 
-    it('refuses a collection not known yet whose type it cannot go over, while planning', () => {
-      expect(() => readWith('[for s in data.src.s.v : s]', source(valueOf(types.string, UNKNOWN)), planning())).toThrow(
+    it('refuses a collection not known yet whose type it cannot go over', () => {
+      expect(() => readWith('[for s in data.src.s.v : s]', source(valueOf(types.string, UNKNOWN)))).toThrow(
         new ConfigError('A for goes over a list, a tuple, a set, a map or an object, not a string', atColumn(32))
       );
     });
 
-    it('reads an item not known yet as unknown on its own while planning', () => {
-      expect(readWith('[for s in ["a", resource.later.id] : "x-${s}"]', new Map(), planning())).toEqual(valueOf(types.tuple([types.string, types.string]), ['x-a', UNKNOWN]));
+    it('reads an item not known yet as unknown on its own', () => {
+      expect(read('[for s in ["a", resource.later.id] : "x-${s}"]')).toEqual(valueOf(types.tuple([types.string, types.string]), ['x-a', UNKNOWN]));
     });
 
     // A for makes a tuple whatever the collection's type.
     it('leaves the whole for to the apply while its list is not known, with no type for what it gives', () => {
-      expect(() => readWith('[for s in data.src.s.v : s]', source(valueOf(types.list(types.string), UNKNOWN)), planning())).toThrow(
+      expect(() => readWith('[for s in data.src.s.v : s]', source(valueOf(types.list(types.string), UNKNOWN)))).toThrow(
         expect.objectContaining({ name: 'UnresolvedReferenceError', type: types.dynamic })
       );
     });
 
     // The unknown member may sort before the others and shift every item.
     it('leaves the whole for to the apply while a member of its set is not known', () => {
-      expect(() => readWith('[for s in data.src.s.v : s]', source(valueOf(types.set(types.string), ['a', UNKNOWN])), planning())).toThrow(
+      expect(() => readWith('[for s in data.src.s.v : s]', source(valueOf(types.set(types.string), ['a', UNKNOWN])))).toThrow(
         expect.objectContaining({ message: 'The set a for goes over has a member known only after apply, so it has no order yet', type: types.dynamic })
       );
     });
@@ -327,13 +316,13 @@ describe('ReferenceResolver', () => {
 
   describe('a [*]', () => {
     it('names [*] where its set has a member not known yet', () => {
-      expect(() => readWith('data.src.s.v[*]', source(valueOf(types.set(types.string), ['a', UNKNOWN])), planning())).toThrow(
+      expect(() => readWith('data.src.s.v[*]', source(valueOf(types.set(types.string), ['a', UNKNOWN])))).toThrow(
         expect.objectContaining({ message: 'The set [*] goes over has a member known only after apply, so it has no order yet', type: types.dynamic })
       );
     });
 
     it('names [*] where a condition gives what it goes over only at apply', () => {
-      expect(() => readWith('(data.src.s.v ? ["a"] : ["b"])[*]', source(valueOf(types.bool, UNKNOWN)), planning())).toThrow(
+      expect(() => readWith('(data.src.s.v ? ["a"] : ["b"])[*]', source(valueOf(types.bool, UNKNOWN)))).toThrow(
         expect.objectContaining({ message: 'What [*] goes over is known only after apply', type: types.dynamic })
       );
     });
@@ -344,7 +333,7 @@ describe('ReferenceResolver', () => {
       ['a string not known yet', valueOf(types.string, UNKNOWN), 'a string'],
       ['null', valueOf(types.list(types.string), null), 'null, and data.src.s.v, which it reads, is null'],
     ])('refuses %s where it is written, as no list', (_, value, described) => {
-      expect(() => readWith('data.src.s.v[*]', source(value), planning())).toThrow(new ConfigError(`[*] goes over a list, a tuple or a set, not ${described}`, atColumn(22)));
+      expect(() => readWith('data.src.s.v[*]', source(value))).toThrow(new ConfigError(`[*] goes over a list, a tuple or a set, not ${described}`, atColumn(22)));
     });
   });
 
@@ -393,24 +382,20 @@ describe('ReferenceResolver', () => {
       expect(() => read('{for v in ["__proto__"] : v => v}')).toThrow(new ConfigError('__proto__ cannot be a name', atColumn(48)));
     });
 
-    it('reads a value not known yet as unknown on its own while planning', () => {
-      expect(readWith('{for v in ["a"] : v => "x-${resource.later.id}"}', new Map(), planning())).toEqual(valueOf(types.object({ a: types.string }), { a: UNKNOWN }));
+    it('reads a value not known yet as unknown on its own', () => {
+      expect(read('{for v in ["a"] : v => "x-${resource.later.id}"}')).toEqual(valueOf(types.object({ a: types.string }), { a: UNKNOWN }));
     });
 
     it('leaves the whole for to the apply while a key the apply makes is not known', () => {
-      expect(() => readWith('{for v in ["a"] : resource.later.id => v}', new Map(), planning())).toThrow(keyNotKnown);
-    });
-
-    it('says why a key cannot be read, outside a plan', () => {
-      expect(() => read('{for v in ["a"] : resource.later.id => v}')).toThrow('Resource "resource.later" not found in state');
+      expect(() => read('{for v in ["a"] : resource.later.id => v}')).toThrow(keyNotKnown);
     });
 
     it('leaves the whole for to the apply while a key is not known, grouped too', () => {
-      expect(() => readWith('{for v in ["a", resource.later.id] : v => 1...}', new Map(), planning())).toThrow(keyNotKnown);
+      expect(() => read('{for v in ["a", resource.later.id] : v => 1...}')).toThrow(keyNotKnown);
     });
 
     it('leaves the whole for to the apply while an item read as a key is not known', () => {
-      expect(() => readWith('{for v in ["a", resource.later.id] : v => 1}', new Map(), planning())).toThrow(keyNotKnown);
+      expect(() => read('{for v in ["a", resource.later.id] : v => 1}')).toThrow(keyNotKnown);
     });
 
     it.each([
@@ -418,26 +403,26 @@ describe('ReferenceResolver', () => {
       ['a key two items give', '{for v in ["a", resource.later.id, "a"] : v => 1}', 'Two items give the key "a"; write "..." after the value to group them', 64],
       ['a mistake in a value', '{for v in [resource.later.id, "a"] : v => [for s in v : s]}', 'A for goes over a list, a tuple, a set, a map or an object, not a string', 74],
     ])('refuses %s in a later item while an earlier key is not known yet', (_, value, message, column) => {
-      expect(() => readWith(value, new Map(), planning())).toThrow(new ConfigError(message, atColumn(column)));
+      expect(() => read(value)).toThrow(new ConfigError(message, atColumn(column)));
     });
 
     it.each([
       ['a collection not known yet', 'data.src.s.v', valueOf(types.list(types.string), UNKNOWN)],
       ['a set with a member not known yet', 'data.src.s.v', valueOf(types.set(types.string), ['a', UNKNOWN])],
-    ])('refuses a key no key can be over %s, while planning', (_, collection, value) => {
-      expect(() => readWith(`{for v in ${collection} : [v] => v}`, source(value), planning())).toThrow(
+    ])('refuses a key no key can be over %s', (_, collection, value) => {
+      expect(() => readWith(`{for v in ${collection} : [v] => v}`, source(value))).toThrow(
         new ConfigError('A key in a for is a string, a number or a boolean, not a tuple', atColumn(47))
       );
     });
 
-    it('refuses __proto__ as a key over a collection not known yet, while planning', () => {
-      expect(() => readWith('{for v in data.src.s.v : "__proto__" => v}', source(valueOf(types.list(types.string), UNKNOWN)), planning())).toThrow(
+    it('refuses __proto__ as a key over a collection not known yet', () => {
+      expect(() => readWith('{for v in data.src.s.v : "__proto__" => v}', source(valueOf(types.list(types.string), UNKNOWN)))).toThrow(
         new ConfigError('__proto__ cannot be a name', atColumn(47))
       );
     });
 
-    it('refuses a key not known yet whose type no key can have, while planning', () => {
-      expect(() => readWith('{for v in ["a"] : data.src.s.v => v}', source(valueOf(types.list(types.string), UNKNOWN)), planning())).toThrow(
+    it('refuses a key not known yet whose type no key can have', () => {
+      expect(() => readWith('{for v in ["a"] : data.src.s.v => v}', source(valueOf(types.list(types.string), UNKNOWN)))).toThrow(
         new ConfigError('A key in a for is a string, a number or a boolean, not a list', atColumn(40))
       );
     });
