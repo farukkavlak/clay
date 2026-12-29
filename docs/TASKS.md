@@ -1512,9 +1512,12 @@ Nothing here changes what Clay does. Each is a place the next change has to work
 - [x] Planning a data source in a module with a count takes time that grows with the square of
       the module's instances: each reads every instance's address and every key in state to
       find its own. A plan of 4000 instances where nothing changes takes about 8 seconds
-- [ ] Ordering an apply takes time that grows with the square of a block's instances where a
+- [x] Ordering an apply takes time that grows with the square of a block's instances where a
       data source read at apply reads the block, the block is replaced and so is what reads
       it: what comes before each old object is found again. 4000 instances take 1.4 seconds
+- [ ] Ordering objects going away of two blocks that read each other in state, as after a
+      dependency was turned around, takes time that grows faster than the square of their
+      instances: each read searches for a loop. 800 instances of each take 2.3 seconds
 - [x] `LoadedResource.uniqueId` is `address.toString()` under a second name
 - [x] A block's key for all its module instances (the graph node) and its key in one module
       instance are both plain strings, built by hand in many places. The two are the same in

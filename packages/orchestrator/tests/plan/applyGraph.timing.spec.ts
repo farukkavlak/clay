@@ -1,12 +1,12 @@
-import { Address, Module, ModuleAddress, STATE_VERSION } from '@clay/core';
+import { Address, DataAddress, Module, ModuleAddress, STATE_VERSION } from '@clay/core';
 import { Graph } from '@clay/graph';
 import { describe, expect, it } from 'vitest';
 
 import { growth, LINEAR } from '../../../../tests/growth';
 import { GraphNode } from '../../src/graph/nodes';
-import { blockKey, NodeKey } from '../../src/keys';
+import { blockKey, dataBlockKey, NodeKey } from '../../src/keys';
 import { applyGraph } from '../../src/plan/applyGraph';
-import { resourceBlock } from '../ast';
+import { dataBlock, resourceBlock } from '../ast';
 
 const rec = (name: string) => blockKey(new Address(ModuleAddress.root, 'rec', name).block());
 
@@ -17,11 +17,16 @@ interface Read {
   reads?: string;
 }
 
-/** How long ordering a replace of every object takes. */
-function ordered(objects: Read[]): number {
+/** How long ordering a replace of every object takes, with a data source read at apply that reads the block `dataReads` names. */
+function ordered(objects: Read[], dataReads?: string): number {
   const config = new Graph<GraphNode, NodeKey>();
   for (const name of new Set(objects.map((object) => object.name))) config.addNode(rec(name), { kind: 'resource', module: Module.root, block: resourceBlock('rec', name) });
   for (const { name, reads } of objects) if (reads !== undefined) config.addEdge(rec(reads), rec(name));
+  const data = new DataAddress(ModuleAddress.root, 'rec', 'd');
+  if (dataReads !== undefined) {
+    config.addNode(dataBlockKey(data.block()), { kind: 'data', module: Module.root, block: dataBlock('rec', 'd') });
+    config.addEdge(rec(dataReads), dataBlockKey(data.block()));
+  }
 
   const actions = objects.map(({ name, key, reads }) => ({ type: 'REPLACE' as const, resourceType: 'rec', name, key, dependencies: reads === undefined ? [] : [`rec.${reads}`] }));
   const resources = Object.fromEntries(
@@ -29,11 +34,18 @@ function ordered(objects: Read[]): number {
   );
 
   const started = performance.now();
-  applyGraph(config, actions, { version: STATE_VERSION, serial: 0, resources }, []);
+  applyGraph(config, actions, { version: STATE_VERSION, serial: 0, resources }, dataReads === undefined ? [] : [data.toString()]);
   return performance.now() - started;
 }
 
 const numbered = (size: number, object: (index: number) => Read) => Array.from({ length: size }, (_, index) => object(index));
+
+/** `size` instances of each of three blocks, each block reading the one before. */
+const chained = (size: number): Read[] => [
+  ...numbered(size, (key) => ({ name: 'a', key })),
+  ...numbered(size, (key) => ({ name: 'b', key, reads: 'a' })),
+  ...numbered(size, (key) => ({ name: 'c', key, reads: 'b' })),
+];
 
 /** How long ordering a replace of each of `size` instances of one block takes. */
 function replaced(size: number): number {
@@ -81,16 +93,12 @@ describe('applyGraph', () => {
     expect(await growth(8000, replaced)).toBeLessThan(LINEAR);
   });
 
+  it('orders replaces a data source reads after, where others read them too, in time that grows with them', async () => {
+    expect(await growth(1000, (size) => ordered(chained(size), 'b'))).toBeLessThan(LINEAR);
+  });
+
   it.each([
-    [
-      'instances of three blocks, each reading the block before',
-      2000,
-      (size: number) => [
-        ...numbered(size, (key) => ({ name: 'a', key })),
-        ...numbered(size, (key) => ({ name: 'b', key, reads: 'a' })),
-        ...numbered(size, (key) => ({ name: 'c', key, reads: 'b' })),
-      ],
-    ],
+    ['instances of three blocks, each reading the block before', 2000, chained],
     ['blocks that all read one', 1000, (size: number) => [{ name: 'a' }, ...numbered(size, (index) => ({ name: `b${index}`, reads: 'a' }))]],
     ['blocks that each read the one before', 1000, (size: number) => numbered(size, (index) => ({ name: `b${index}`, reads: index === 0 ? undefined : `b${index - 1}` }))],
   ])('orders replaces of %s in time that grows with them', async (_, size, objects) => {

@@ -241,7 +241,7 @@ function waitsOf(going: Map<string, Going>, nodeOf: (key: string) => string, rea
   return [...going].flatMap(([key, { action, madeBy }]) => readersOf(readers, Address.of(action)).map((reader) => ({ reader, node: nodeOf(key), madeBy })));
 }
 
-/** By the node each edge leaves, the nodes that are to wait for it. */
+/** By a node, the ones at the other end of its edges. */
 type Edges = Map<string, string[]>;
 
 /**
@@ -255,27 +255,38 @@ function addOpen(graph: Graph<ApplyNode>, edges: Edges): void {
   }
 }
 
-/** Each data source read at apply waits for every object going away of a block it reads, so it sees what the apply leaves. */
+/** By the data source read at apply, the nodes that destroy objects of the blocks it reads: it waits for each, so it sees what the apply leaves. */
 function readsAfter(config: Graph<GraphNode, NodeKey>, going: Map<string, Going>, nodeOf: (key: string) => string, readAtApply: readonly string[]): Edges {
   const byBlock = goingByBlock(going);
   const dataBlocks = new Set(readAtApply.map((address) => dataBlockKey(DataAddress.parse(address).block())));
 
   const edges: Edges = new Map();
-  for (const data of dataBlocks) for (const block of resourceDependencies(config, data)) for (const key of byBlock.get(blockKey(block)) ?? []) append(edges, nodeOf(key), data);
+  for (const data of dataBlocks) for (const block of resourceDependencies(config, data)) for (const key of byBlock.get(blockKey(block)) ?? []) append(edges, data, nodeOf(key));
 
   return edges;
 }
 
 /**
+ * Each read but one that would close a loop, as its node waits for the data source already. The reads of a data source change nothing that
+ * waits for it, so what does is found once for all of them.
+ */
+function addReads(graph: Graph<ApplyNode>, reads: Edges): void {
+  for (const [data, nodes] of reads) {
+    const waiting = reachedFrom((at) => graph.dependentsOf(at), data);
+    for (const node of nodes) if (!waiting.has(node)) graph.addEdge(node, data);
+  }
+}
+
+/**
  * What stays and reads an object is updated before the node that destroys it, and a data source read at apply reads after it.
  * The old object of a create-first replace waits first, always, so what stays moves to the new object before the old one goes.
- * Then the reads, then the other waits, each dropped where it would close a loop. A read is dropped where what stays and reads
- * the data source already waits for the old object of a create-first replace; a wait is dropped where what stays reads the
+ * Then the reads, then the other waits, each dropped where it would close a loop. A read is dropped where the old object of a
+ * create-first replace already waits for what stays and reads the data source; a wait is dropped where what stays reads the
  * replace the object goes before.
  */
 function addWaits(graph: Graph<ApplyNode>, waits: Wait[], reads: Edges): void {
   for (const { reader, node } of waits.filter(({ madeBy }) => madeBy)) graph.addEdge(reader, node);
-  addOpen(graph, reads);
+  addReads(graph, reads);
 
   const byReader: Edges = new Map();
   for (const { reader, node } of waits.filter(({ madeBy }) => !madeBy)) append(byReader, reader, node);
