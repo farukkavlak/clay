@@ -4,7 +4,7 @@ import { spellSteps, Step } from '@clay/parser';
 
 import { converted } from './conformValues';
 import { itemTypes, mapItems } from './itemTypes';
-import { article, child, objectOf, sensitiveOf, tupleOf, Value, valueOf, withSensitive } from './Value';
+import { article, child, isNotNull, neverNull, objectOf, sensitiveOf, tupleOf, Value, valueOf, withSensitive } from './Value';
 
 export class Unjoinable extends ExpectedError {
   constructor(message: string) {
@@ -205,7 +205,7 @@ export function joinedLater(found: readonly Type[], at: Step[] = []): Type {
 
 /** `value` with each part at a place still to come of `to` not known yet: once known, it may join into another type. A null is null in any type. */
 function blankedParts(value: Value, to: Type): Value {
-  if (to === LATER && value.data !== null) return valueOf(types.dynamic, UNKNOWN);
+  if (to === LATER && value.data !== null) return isNotNull(value) ? neverNull(valueOf(types.dynamic, UNKNOWN)) : valueOf(types.dynamic, UNKNOWN);
   if (!hasLater(to)) return value;
 
   if (Array.isArray(value.data)) return tupleOf(value.data.map((_, index) => blankedParts(child(value, index), typeAt(to, index))));

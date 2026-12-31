@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { ConfigFiles, InMemoryFiles } from '../../src/config/ConfigFiles';
 import { functionCalled } from '../../src/expressions/functions';
-import { allSensitive, Value, valueOf } from '../../src/values/Value';
+import { allSensitive, neverNull, Value, valueOf } from '../../src/values/Value';
 import { isSensitive } from '../../src/values/sensitive';
 
 const CALL: CallNode = {
@@ -47,7 +47,7 @@ describe('file', () => {
   });
 
   it('reads a path not known yet as a text not known yet', () => {
-    expect(read(text(UNKNOWN))).toEqual(text(UNKNOWN));
+    expect(read(text(UNKNOWN))).toEqual(neverNull(text(UNKNOWN)));
   });
 
   it('is sensitive where a path not known yet is', () => {

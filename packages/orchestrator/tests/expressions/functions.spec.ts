@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { InMemoryFiles } from '../../src/config/ConfigFiles';
 import { functionCalled } from '../../src/expressions/functions';
-import { allSensitive, inferred, isAllSensitive, Value, valueOf, withSensitive } from '../../src/values/Value';
+import { allSensitive, inferred, isAllSensitive, neverNull, Value, valueOf, withSensitive } from '../../src/values/Value';
 
 const at = (column: number) => ({ file: 'main.clay', line: 1, column });
 
@@ -88,7 +88,7 @@ describe('length', () => {
     ['a set with a member not known yet', valueOf(types.set(types.string), ['z', UNKNOWN])],
     ['a set with a member known in part', valueOf(types.set(types.object({ a: types.string })), [{ a: UNKNOWN }])],
   ])('does not know the size of %s', (_, value) => {
-    expect(length(value)).toEqual(valueOf(types.number, UNKNOWN));
+    expect(length(value)).toEqual(neverNull(valueOf(types.number, UNKNOWN)));
   });
 
   it.each([
@@ -129,7 +129,7 @@ describe('tolist', () => {
     ['a list not known yet', valueOf(types.list(types.string), UNKNOWN), valueOf(types.list(types.string), UNKNOWN)],
     ['a tuple not known yet, as a list of what its items share', valueOf(types.tuple([types.string, types.number]), UNKNOWN), valueOf(types.list(types.string), UNKNOWN)],
     ['a value not known yet whose type nothing names', valueOf(types.dynamic, UNKNOWN), valueOf(types.list(types.dynamic), UNKNOWN)],
-    ['a set with a member not known yet, which has no order yet', valueOf(types.set(types.string), ['z', UNKNOWN]), valueOf(types.list(types.string), UNKNOWN)],
+    ['a set with a member not known yet, which has no order yet', valueOf(types.set(types.string), ['z', UNKNOWN]), neverNull(valueOf(types.list(types.string), UNKNOWN))],
     ['null', valueOf(types.dynamic, null), valueOf(types.list(types.dynamic), null)],
   ])('gives %s', (_, value, list) => {
     expect(called('tolist', value)).toEqual(list);
@@ -185,10 +185,10 @@ describe('upper and lower', () => {
   });
 
   it.each([
-    ['a string not known yet', valueOf(types.string, UNKNOWN), text(UNKNOWN)],
-    ['a value not known yet whose type nothing names', valueOf(types.dynamic, UNKNOWN), text(UNKNOWN)],
+    ['a string not known yet', valueOf(types.string, UNKNOWN), neverNull(text(UNKNOWN))],
+    ['a value not known yet whose type nothing names', valueOf(types.dynamic, UNKNOWN), neverNull(text(UNKNOWN))],
     ['a sensitive string', allSensitive(written('a')), allSensitive(text('A'))],
-    ['a sensitive string not known yet', allSensitive(valueOf(types.string, UNKNOWN)), allSensitive(text(UNKNOWN))],
+    ['a sensitive string not known yet', allSensitive(valueOf(types.string, UNKNOWN)), neverNull(allSensitive(text(UNKNOWN)))],
   ])('gives %s', (_, value, result) => {
     expect(called('upper', value)).toEqual(result);
   });
@@ -223,11 +223,11 @@ describe('join', () => {
     ['a value not known yet whose type nothing names', written(['a']), valueOf(types.dynamic, UNKNOWN)],
     ['a set with a member not known yet', written(['a']), valueOf(types.set(types.string), ['b', UNKNOWN])],
   ])('does not know the string with %s', (_, first, second) => {
-    expect(called('join', written('-'), first, second)).toEqual(text(UNKNOWN));
+    expect(called('join', written('-'), first, second)).toEqual(neverNull(text(UNKNOWN)));
   });
 
   it('does not know the string with a separator not known yet', () => {
-    expect(called('join', valueOf(types.string, UNKNOWN), written(['a']))).toEqual(text(UNKNOWN));
+    expect(called('join', valueOf(types.string, UNKNOWN), written(['a']))).toEqual(neverNull(text(UNKNOWN)));
   });
 
   it.each([
@@ -238,7 +238,7 @@ describe('join', () => {
   });
 
   it('is sensitive while not known with a sensitive item', () => {
-    expect(called('join', written('-'), withSensitive(written(['a', UNKNOWN]), [[0]]))).toEqual(allSensitive(text(UNKNOWN)));
+    expect(called('join', written('-'), withSensitive(written(['a', UNKNOWN]), [[0]]))).toEqual(neverNull(allSensitive(text(UNKNOWN))));
   });
 
   it.each([
@@ -299,8 +299,8 @@ describe('alltrue and anytrue', () => {
     ['a list not known yet', valueOf(types.list(types.bool), UNKNOWN), valueOf(types.list(types.bool), UNKNOWN)],
     ['a value not known yet whose type nothing names', valueOf(types.dynamic, UNKNOWN), valueOf(types.dynamic, UNKNOWN)],
   ])('do not know with %s', (_, forAll, forAny) => {
-    expect(called('alltrue', forAll)).toEqual(truth(UNKNOWN));
-    expect(called('anytrue', forAny)).toEqual(truth(UNKNOWN));
+    expect(called('alltrue', forAll)).toEqual(neverNull(truth(UNKNOWN)));
+    expect(called('anytrue', forAny)).toEqual(neverNull(truth(UNKNOWN)));
   });
 
   it('are sensitive as a whole with a sensitive item, though another item decides', () => {
@@ -454,6 +454,14 @@ describe('lookup', () => {
 
 const map = (data: Record<string, unknown>) => valueOf(types.map(types.string), data);
 
+describe('what lookup finds beside a default of no type yet', () => {
+  it('has no type yet either, and is not null', () => {
+    const lists = valueOf(types.map(types.list(types.string)), { a: ['x'] });
+
+    expect(called('lookup', lists, written('a'), valueOf(types.dynamic, UNKNOWN))).toEqual(neverNull(valueOf(types.dynamic, UNKNOWN)));
+  });
+});
+
 describe('merge', () => {
   it.each([
     ['maps of one type into that map, the later key winning', [map({ a: 'x', b: 'y' }), map({ b: 'z' })], map({ a: 'x', b: 'z' })],
@@ -469,9 +477,9 @@ describe('merge', () => {
   });
 
   it.each([
-    ['a map not known yet, among maps of its type', [map({ a: 'x' }), valueOf(types.map(types.string), UNKNOWN)], valueOf(types.map(types.string), UNKNOWN)],
-    ['a map not known yet, beside an object', [written({ a: 'x' }), valueOf(types.map(types.string), UNKNOWN)], valueOf(types.dynamic, UNKNOWN)],
-    ['a value not known yet whose type nothing names', [map({ a: 'x' }), valueOf(types.dynamic, UNKNOWN)], valueOf(types.dynamic, UNKNOWN)],
+    ['a map not known yet, among maps of its type', [map({ a: 'x' }), valueOf(types.map(types.string), UNKNOWN)], neverNull(valueOf(types.map(types.string), UNKNOWN))],
+    ['a map not known yet, beside an object', [written({ a: 'x' }), valueOf(types.map(types.string), UNKNOWN)], neverNull(valueOf(types.dynamic, UNKNOWN))],
+    ['a value not known yet whose type nothing names', [map({ a: 'x' }), valueOf(types.dynamic, UNKNOWN)], neverNull(valueOf(types.dynamic, UNKNOWN))],
   ])('does not know the result with %s', (_, values, result) => {
     expect(called('merge', ...values)).toEqual(result);
   });
@@ -596,11 +604,11 @@ describe('format', () => {
     ['a list with an item not known yet', written(['a', UNKNOWN])],
     ['a value whose type nothing names', valueOf(types.dynamic, UNKNOWN)],
   ])('does not know the string with %s', (_, value) => {
-    expect(formatOf('x-%v', value)).toEqual(text(UNKNOWN));
+    expect(formatOf('x-%v', value)).toEqual(neverNull(text(UNKNOWN)));
   });
 
   it('does not know the string, and reads nothing of it, while the string is not known', () => {
-    expect(called('format', valueOf(types.string, UNKNOWN), written(['a']))).toEqual(text(UNKNOWN));
+    expect(called('format', valueOf(types.string, UNKNOWN), written(['a']))).toEqual(neverNull(text(UNKNOWN)));
   });
 
   it.each([
@@ -612,7 +620,7 @@ describe('format', () => {
   });
 
   it('is sensitive while not known with a sensitive argument', () => {
-    expect(formatOf('%s', allSensitive(valueOf(types.string, UNKNOWN)))).toEqual(allSensitive(text(UNKNOWN)));
+    expect(formatOf('%s', allSensitive(valueOf(types.string, UNKNOWN)))).toEqual(neverNull(allSensitive(text(UNKNOWN))));
   });
 
   it.each([

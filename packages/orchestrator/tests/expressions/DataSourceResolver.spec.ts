@@ -10,7 +10,7 @@ import { Limit } from '../../src/providers/Limit';
 import { ProviderInstances } from '../../src/providers/ProviderInstances';
 import { ProviderRegistry } from '../../src/providers/ProviderRegistry';
 import { DEFAULT_PARALLELISM } from '../../src/run/parallelism';
-import { Value, valueOf } from '../../src/values/Value';
+import { neverNull, Value, valueOf } from '../../src/values/Value';
 import { Versions } from '../../src/values/Versions';
 import { DataSourceResolver } from '../../src/expressions/DataSourceResolver';
 import { steps } from '../ast';
@@ -85,7 +85,7 @@ describe('DataSourceResolver', () => {
       instances.declare(dataBlockKey(new DataAddress(ModuleAddress.root, 'src', 's').block()), 'count');
       const resolver = new DataSourceResolver(new Map(), schemas, instances, new Versions());
 
-      expect(resolver.resolve(ref('data.src.s'), context).value).toEqual(valueOf(types.list(types.object({ v: types.string })), UNKNOWN));
+      expect(resolver.resolve(ref('data.src.s'), context).value).toEqual(neverNull(valueOf(types.list(types.object({ v: types.string })), UNKNOWN)));
     });
   });
 });

@@ -1,4 +1,4 @@
-import { AttributePath, containsUnknown, ExactNumber, isRecord, own, Type, typeAt, types, UNKNOWN } from '@clay/provider';
+import { AttributePath, containsUnknown, ExactNumber, isRecord, isUnknown, own, Type, typeAt, types, UNKNOWN } from '@clay/provider';
 import { EVERY_ITEM, isMaybe, Marks, marksOnly, Output, stepsOf } from '@clay/core';
 
 /**
@@ -14,6 +14,8 @@ export interface Value {
   readonly marks?: Marks;
   /** The reference a null was read through, so a refusal of it can say where it came from. */
   readonly nullFrom?: string;
+  /** Only on a value not known yet that the apply cannot make null. */
+  readonly notNull?: true;
 }
 
 export function valueOf(type: Type, data: unknown): Value {
@@ -31,13 +33,25 @@ function unknownAt(data: unknown, path: AttributePath): unknown {
   return Object.fromEntries(Object.entries(data).map(([key, item]) => [key, at(key) ? unknownAt(item, rest) : item]));
 }
 
-function withMarks({ type, data, nullFrom }: Value, given: Marks): Value {
+/** Whether the value is there whatever the apply finds. A mark does not say so: a null sensitive as a whole shares one with an object that has the part. */
+export function isNotNull({ data, notNull }: Value): boolean {
+  return isUnknown(data) ? notNull === true : data !== null && data !== undefined;
+}
+
+/** The value as one the apply cannot make null. */
+export function neverNull(value: Value): Value {
+  return isUnknown(value.data) ? { ...value, notNull: true } : value;
+}
+
+function withMarks(value: Value, given: Marks): Value {
+  const { type, data, nullFrom } = value;
   const paths = given.paths();
-  if (marksOnly(paths).length === 0) return nullFrom === undefined ? { type, data } : { type, data, nullFrom };
+  if (marksOnly(paths).length === 0) return { type, data, ...(nullFrom === undefined ? {} : { nullFrom }), ...(value.notNull ? { notNull: true } : {}) };
 
   const marks = given.whole() ? Marks.of([[]]) : given;
   const known = paths.filter((path) => isMaybe(path)).reduce((found, path) => unknownAt(found, stepsOf(path)), data);
-  return { ...(nullFrom === undefined ? { type, data: known } : { type, data: known, nullFrom }), marks };
+  const marked = { type, data: known, ...(nullFrom === undefined ? {} : { nullFrom }), marks };
+  return isNotNull(value) ? neverNull(marked) : marked;
 }
 
 /**
@@ -92,9 +106,15 @@ export function inferred(data: unknown): Type {
   return types.dynamic;
 }
 
-/** Undefined data where the step finds nothing. */
+function dataAt(data: unknown, step: string | number): unknown {
+  if (isUnknown(data)) return UNKNOWN;
+
+  return Array.isArray(data) ? data[step as number] : own(data as Record<string, unknown>, String(step));
+}
+
+/** Undefined data where the step finds nothing, and one not known yet in a value not known yet. */
 export function child(value: Value, step: string | number): Value {
-  const data = Array.isArray(value.data) ? value.data[step as number] : own(value.data as Record<string, unknown>, String(step));
+  const data = dataAt(value.data, step);
   const type = typeAt(value.type, step);
 
   const found = valueOf(type.kind === 'dynamic' ? inferred(data) : type, data);

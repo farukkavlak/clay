@@ -9,7 +9,7 @@ import { Planned, PlannedInstance } from '../values/Planned';
 import { Versions } from '../values/Versions';
 import { TypeMismatch, typedValues } from '../values/typed';
 import { markedAsKept } from '../values/sensitive';
-import { unknownValue, objectOf, sensitiveOf, Value, valueOf, withSensitive } from '../values/Value';
+import { neverNull, objectOf, sensitiveOf, unknownValue, Value, valueOf, withSensitive } from '../values/Value';
 import { everyType, laterInstance, noAttribute, readInstance, readSelf, SELF_OUTSIDE } from './references/instance';
 import { SchemaTable } from '../providers/Schemas';
 
@@ -89,7 +89,7 @@ export class ResourceResolver {
   private every(reference: ResourceReference, block: Address, repetition: Repetition, schema: Schema, state: State, position?: Position): Value {
     const at = resourceBlockIn(block);
     const keys = this.instances.keysOf(at);
-    if (keys === undefined) return unknownValue(everyType(repetition, schema));
+    if (keys === undefined) return neverNull(unknownValue(everyType(repetition, schema)));
 
     const version = this.versions.of(at);
     const read = this.everyReads.get(at);
@@ -105,7 +105,7 @@ export class ResourceResolver {
     const instances: [InstanceKey, Value][] = [];
     for (const key of keys) {
       const held = this.heldAt(new Address(block.module, reference.type, reference.name, key), reference.type, schema, state, position);
-      if (!held) return unknownValue(type);
+      if (!held) return neverNull(unknownValue(type));
 
       instances.push([key, objectOf(Object.entries(this.typedRead(reference, Object.keys(schema), held, schema, position)))]);
     }

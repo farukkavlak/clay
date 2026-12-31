@@ -3,7 +3,7 @@ import { State } from '@clay/core';
 import { AttributeValue, ConfigError, nameOf } from '@clay/parser';
 
 import { Context } from '../keys';
-import { described, hasText, unknownValue, Value, valueOf, withSensitive } from '../values/Value';
+import { described, hasText, neverNull, unknownValue, Value, valueOf, withSensitive } from '../values/Value';
 import { wholeOf } from '../values/sensitive';
 import { Evaluator, Reading } from './Evaluator';
 import { joinedWithin } from './withinSize';
@@ -27,7 +27,7 @@ export class TemplateResolver {
     // Every part is resolved, so an error after an unknown part is still found.
     const texts = parts.map((part) => (typeof part === 'string' ? valueOf(types.string, part) : this.textOf(part, state, context, reading)));
     const sensitive = wholeOf(...texts);
-    if (texts.some(({ data }) => isUnknown(data))) return unknownValue(types.string, sensitive);
+    if (texts.some(({ data }) => isUnknown(data))) return neverNull(unknownValue(types.string, sensitive));
 
     const text = joinedWithin(
       texts.map(({ data }) => String(data)),

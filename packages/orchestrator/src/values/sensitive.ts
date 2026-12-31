@@ -3,7 +3,7 @@ import { EVERY_ITEM, EXACT, exactAt, isExact, isMarker, isMaybe, isSomewhere, MA
 
 import { PathTree } from './PathTree';
 import { everyItemPlaces, Pattern, Patterns } from './Patterns';
-import { Value, valueOf, withSensitive, allSensitive, isAllSensitive, mayBeSensitive, child, sensitiveOf } from './Value';
+import { Value, valueOf, withSensitive, allSensitive, isAllSensitive, isNotNull, mayBeSensitive, child, sensitiveOf } from './Value';
 
 const named = (step: string | number | undefined): step is string | number => step !== undefined && !isMarker(step);
 
@@ -294,7 +294,7 @@ export function mayBeAllSensitive(value: Value): boolean {
 
 /** A null gives way to other values where it is left out, so one not known yet and sensitive as a whole may leave nothing sensitive there. */
 export function givesWay(value: Value): Value {
-  return isUnknown(value.data) && isAllSensitive(value) ? withSensitive(value, maybeMarks([value])) : value;
+  return isUnknown(value.data) && !isNotNull(value) && isAllSensitive(value) ? withSensitive(value, maybeMarks([value])) : value;
 }
 
 /** Sensitive as a whole where `sensitive`; else, where `maybe`, it may be as a whole beside the marks it has. */

@@ -7,7 +7,7 @@ import { Instances } from '../../src/instances/Instances';
 import { Planned } from '../../src/values/Planned';
 import { Versions } from '../../src/values/Versions';
 import { ResourceResolver } from '../../src/expressions/ResourceResolver';
-import { valueOf } from '../../src/values/Value';
+import { neverNull, valueOf } from '../../src/values/Value';
 import { blockKey, resourceBlockIn } from '../../src/keys';
 import { steps } from '../ast';
 import { tableOf } from '../schemas';
@@ -298,7 +298,7 @@ describe('ResourceResolver', () => {
     ])('is not known yet where %s, and keeps its type', (_, instances) => {
       instances.declare(itemNode, 'count');
 
-      expect(read(instances).value).toEqual(valueOf(types.list(item), UNKNOWN));
+      expect(read(instances).value).toEqual(neverNull(valueOf(types.list(item), UNKNOWN)));
     });
   });
 });

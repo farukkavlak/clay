@@ -32,7 +32,7 @@ import { Planned } from '../values/Planned';
 import { Versions } from '../values/Versions';
 import { ScopeManager } from '../config/ScopeManager';
 import { ConfigFiles } from '../config/ConfigFiles';
-import { objectOf, sensitiveOf, tupleOf, Value, valueOf, withSensitive } from '../values/Value';
+import { neverNull, objectOf, sensitiveOf, tupleOf, unknownValue, Value, valueOf, withSensitive } from '../values/Value';
 import { wholeOf } from '../values/sensitive';
 import { DataSourceResolver } from './DataSourceResolver';
 import { COUNT_INDEX_OUTSIDE, eachOutside } from './references/instance';
@@ -210,7 +210,7 @@ export class ReferenceResolver {
     if (reference.kind === 'each') return this.each(reference, where, position);
     if (reference.kind === 'path') return valueOf(types.string, this.directory(reference, where));
 
-    return valueOf(types.string, this.workspace ?? UNKNOWN);
+    return neverNull(valueOf(types.string, this.workspace ?? UNKNOWN));
   }
 
   private variable(reference: VariableReference, where: Context, state: State, { variable }: Reading): Value {
@@ -241,10 +241,11 @@ export class ReferenceResolver {
     if (reference.kind === 'path') return this.resolveTarget(reference, emptyState(), where, position, READING);
     if (reference.kind === 'local') return { value: this.writtenLocal(reference, where), path: reference.path };
     // The same check holds for every workspace.
-    if (reference.kind === 'clay') return { value: valueOf(types.string, UNKNOWN), path: reference.path };
+    if (reference.kind === 'clay') return { value: neverNull(valueOf(types.string, UNKNOWN)), path: reference.path };
 
-    const { type, sensitive, from, path } = this.written.typeOf(reference, where, position);
-    return { value: withSensitive(valueOf(type, UNKNOWN), [...sensitive, ...from.flatMap((source) => this.marksFrom(source))]), path };
+    const { type, sensitive, from, path, notNull } = this.written.typeOf(reference, where, position);
+    const value = unknownValue(type, [...sensitive, ...from.flatMap((source) => this.marksFrom(source))]);
+    return { value: notNull ? neverNull(value) : value, path };
   }
 
   /** Placed at the value, as a local is. */
@@ -314,7 +315,7 @@ export class ReferenceResolver {
     if (node.type === 'Bound') return this.resolveBound(node, state, context, reading);
     if (node.type === 'Call') return this.resolveCall(node, state, context, reading);
     if (node.type === 'Index') return this.resolveIndex(node, state, context, reading);
-    if (node.type === 'For') return this.fors.resolveFor(node, state, context, reading);
+    if (node.type === 'For') return neverNull(this.fors.resolveFor(node, state, context, reading));
     if (node.type === 'Template') return this.templates.resolveTemplate(node, state, context, reading);
     if (node.type === 'List') return this.resolveList(node, state, context, reading);
     if (node.type === 'Map') return this.resolveMap(node, state, context, reading);

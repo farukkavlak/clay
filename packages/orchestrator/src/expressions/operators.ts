@@ -5,7 +5,7 @@ import { SENSITIVE } from '@clay/core';
 import { ConfigError, Position, spellSteps, Step } from '@clay/parser';
 
 import { itemTypes } from '../values/itemTypes';
-import { article, described, inferred, isAllSensitive, mayBeSensitive, nullSource, sensitiveOf, Value, valueOf, withSensitive } from '../values/Value';
+import { article, described, inferred, isAllSensitive, isNotNull, mayBeSensitive, nullSource, sensitiveOf, Value, valueOf, withSensitive } from '../values/Value';
 import { isSensitive, mayBeAllSensitive, wholeOf, wholeWhere } from '../values/sensitive';
 
 /** A list and a tuple hold items alike, and so do a map and an object. A set has no order, so it equals only a set. */
@@ -67,7 +67,7 @@ function checkComparable(operator: string, left: Value, right: Value, position: 
 }
 
 /** Null equals only null. A part not known yet leaves the answer to the apply. */
-function sameData(one: unknown, other: unknown): boolean | typeof UNKNOWN {
+function sameData({ data: one }: Value, { data: other }: Value): boolean | typeof UNKNOWN {
   if (isUnknown(one) || isUnknown(other)) return UNKNOWN;
   if (one === null || other === null) return one === other;
   if (containsUnknown(one) || containsUnknown(other)) return UNKNOWN;
@@ -84,7 +84,8 @@ export function equality(operator: '==' | '!=', left: Value, right: Value, posit
 
   const againstNull = left.data === null || right.data === null;
 
-  const same = sameData(left.data, right.data);
+  // One that is never null differs from null before it is known.
+  const same = againstNull && (isNotNull(left) || isNotNull(right)) ? false : sameData(left, right);
   const result = valueOf(types.bool, same === UNKNOWN ? UNKNOWN : same === (operator === '=='));
   if (!againstNull) return withSensitive(result, wholeOf(left, right));
 

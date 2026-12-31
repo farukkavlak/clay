@@ -33,14 +33,14 @@ const typeOf = (instances: Instances, ...path: (string | number)[]) =>
 
 describe('the type a resource reference will have, read before any instance exists', () => {
   it('is an object of every attribute and its type where the reference names no attribute', () => {
-    expect(typeOf(new Instances())).toEqual({ type: types.object({ id: types.string, length: types.number }), sensitive: [], from: [], path: [] });
+    expect(typeOf(new Instances())).toEqual({ type: types.object({ id: types.string, length: types.number }), sensitive: [], from: [], path: [], notNull: true });
   });
 
   it('is the same object for one instance named by its index, with the steps after it left to take', () => {
     const instances = new Instances();
     instances.declare(blockKey(new Address(ModuleAddress.root, 'random_string', 's').block()), 'count');
 
-    expect(typeOf(instances, 0)).toEqual({ type: types.object({ id: types.string, length: types.number }), sensitive: [], from: [], path: [] });
+    expect(typeOf(instances, 0)).toEqual({ type: types.object({ id: types.string, length: types.number }), sensitive: [], from: [], path: [], notNull: true });
     expect(typeOf(instances, 0, 'length', 'x')).toEqual({ type: types.number, sensitive: [], from: [], path: steps('x') });
   });
 
@@ -51,7 +51,7 @@ describe('the type a resource reference will have, read before any instance exis
     const instances = new Instances();
     instances.declare(blockKey(new Address(ModuleAddress.root, 'random_string', 's').block()), repetition);
 
-    expect(typeOf(instances)).toEqual({ type, sensitive: [], from: [], path: [] });
+    expect(typeOf(instances)).toEqual({ type, sensitive: [], from: [], path: [], notNull: true });
   });
 
   it('refuses an attribute the schema does not have', () => {

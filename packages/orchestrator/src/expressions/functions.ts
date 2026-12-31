@@ -20,6 +20,7 @@ import {
   hasText,
   isAllSensitive,
   mayBeSensitive,
+  neverNull,
   nullSource,
   objectOf,
   sensitiveAmong,
@@ -43,6 +44,8 @@ interface ClayFunction {
   readonly takes: number;
   readonly more?: true;
   readonly fewer?: string;
+  /** Gives an argument, or a part of one, which may be null. */
+  readonly passes?: true;
   readonly call: (args: Value[], refuse: Refuse, files: ConfigFiles) => Value;
 }
 
@@ -181,18 +184,13 @@ function truths(name: string, decides: boolean): ClayFunction {
 
 const KEYED = new Set<Type['kind']>(['map', 'object', 'dynamic']);
 
-/** What a map or an object holds at `key`, not known where the whole is not. */
-function entryOf(value: Value, key: string): Value {
-  return isUnknown(value.data) ? { ...child(value, key), data: UNKNOWN } : child(value, key);
-}
-
 function keysOf(value: Value): string[] {
   return Object.keys(value.type.kind === 'object' ? value.type.attributes : (value.data as Record<string, unknown>));
 }
 
 /** Each value a map or an object holds; one not known yet stands for all of them. */
 function entriesOf(value: Value): Value[] {
-  return value.type.kind === 'object' ? keysOf(value).map((key) => entryOf(value, key)) : itemsOf(value);
+  return value.type.kind === 'object' ? keysOf(value).map((key) => child(value, key)) : itemsOf(value);
 }
 
 /** Marks below `key` say every value it may be holds the key, since a value not known yet is marked only where every value it may be is. */
@@ -202,9 +200,9 @@ function marksKey(value: Value, key: string): boolean {
 
 /** Where the key or the map is not known yet, it gives an entry or the default, so only the marks all of them have. */
 function laterLookup([map, , fallback]: Value[], key: string | typeof UNKNOWN, type: Type): Value {
-  if (key !== UNKNOWN && marksKey(map, key)) return withSensitive(valueOf(type, UNKNOWN), sensitiveOf(entryOf(map, key)));
+  if (key !== UNKNOWN && marksKey(map, key)) return withSensitive(valueOf(type, UNKNOWN), sensitiveOf(child(map, key)));
 
-  const entries = key === UNKNOWN ? entriesOf(map) : [entryOf(map, key)];
+  const entries = key === UNKNOWN ? entriesOf(map) : [child(map, key)];
   return withSensitive(valueOf(type, UNKNOWN), sharedMarks([...entries, fallback]));
 }
 
@@ -232,7 +230,7 @@ function fromObject(args: Value[], key: string | typeof UNKNOWN): Value {
   const [object, , fallback] = args;
   if (key === UNKNOWN || object.type.kind !== 'object') return laterLookup(args, key, types.dynamic);
 
-  return Object.hasOwn(object.type.attributes, key) ? entryOf(object, key) : fallback;
+  return Object.hasOwn(object.type.attributes, key) ? child(object, key) : fallback;
 }
 
 /** Sensitive as a whole where the key or every key is, since whether it gives the default tells whether the key is there. */
@@ -278,10 +276,10 @@ function keysNamed(arg: Value): string[] {
 function keyMarks(given: Value[], key: string): AttributePath[] {
   const last = [...given].reverse().findIndex((arg) => keysGiven(arg).includes(key));
   const at = (marks: AttributePath[]) => marks.map((path) => [key, ...path]);
-  if (last === -1) return at(maybeMarks(given.filter((arg) => keysLater(arg)).map((arg) => entryOf(arg, key))));
+  if (last === -1) return at(maybeMarks(given.filter((arg) => keysLater(arg)).map((arg) => child(arg, key))));
 
   const from = given.slice(given.length - 1 - last).filter((arg, index) => index === 0 || keysLater(arg));
-  return at([...sharedMarks(from.map((arg) => entryOf(arg, key))), ...(from.length === 1 ? [[EXACT]] : [])]);
+  return at([...sharedMarks(from.map((arg) => child(arg, key))), ...(from.length === 1 ? [[EXACT]] : [])]);
 }
 
 /** What an argument not known yet holds at a key no mark of it names. */
@@ -306,7 +304,7 @@ function merged(given: Value[]): Value {
   const shared = sharedType(given);
   if (given.some((arg) => keysLater(arg))) return laterMerged(given, shared ?? types.dynamic);
 
-  const entries = new Map(given.flatMap((arg) => keysOf(arg).map((key): [string, Value] => [key, entryOf(arg, key)])));
+  const entries = new Map(given.flatMap((arg) => keysOf(arg).map((key): [string, Value] => [key, child(arg, key)])));
   if (!shared) return objectOf([...entries]);
 
   const values = Object.fromEntries(entries);
@@ -356,17 +354,17 @@ function issensitive(value: Value): Value {
 
 const FUNCTIONS = new Map<string, ClayFunction>([
   ['length', one(length)],
-  ['sensitive', one(allSensitive)],
-  ['nonsensitive', one((value) => withSensitive(value, []))],
+  ['sensitive', { ...one(allSensitive), passes: true }],
+  ['nonsensitive', { ...one((value) => withSensitive(value, [])), passes: true }],
   ['issensitive', one(issensitive)],
-  ['tolist', one(converter('list'))],
-  ['toset', one(converter('set'))],
+  ['tolist', { ...one(converter('list')), passes: true }],
+  ['toset', { ...one(converter('set')), passes: true }],
   ['upper', cased('upper', (text) => text.toUpperCase())],
   ['lower', cased('lower', (text) => text.toLowerCase())],
   ['join', { takes: 2, more: true, call: join }],
   ['alltrue', truths('alltrue', false)],
   ['anytrue', truths('anytrue', true)],
-  ['lookup', { takes: 3, fewer: 'without a default, read the key with map["key"]', call: lookup }],
+  ['lookup', { takes: 3, passes: true, fewer: 'without a default, read the key with map["key"]', call: lookup }],
   ['merge', { takes: 1, more: true, call: merge }],
   ['format', { takes: 1, more: true, call: format }],
   ['file', { takes: 1, call: ([value], refuse, files) => fileOf(textOf('file takes a string', value, refuse), wholeOf(value), refuse, files) }],
@@ -387,12 +385,11 @@ export function functionCalled(call: CallNode): (args: Value[], files: ConfigFil
     throw new ConfigError(`${call.name} takes ${counts(found)}, not ${given}${instead}`, call.position);
   }
 
-  return (args, files) =>
-    found.call(
-      args,
-      (message, at = 0) => {
-        throw new ConfigError(message, at === 'call' ? call.position : call.args[at].position);
-      },
-      files
-    );
+  const refuse: Refuse = (message, at = 0) => {
+    throw new ConfigError(message, at === 'call' ? call.position : call.args[at].position);
+  };
+  return (args, files) => {
+    const result = found.call(args, refuse, files);
+    return found.passes ? result : neverNull(result);
+  };
 }

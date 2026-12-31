@@ -241,6 +241,9 @@ null` takes a count of 0. The side not read is still checked for its type, so a 
 in it is refused. A condition not known until apply leaves the result unknown, and both
 sides are read.
 
+What an operator, a string with a value in it, a `for` or a function that makes a new value
+gives is never null, so `"web-${random_string.s.result}" == null` is false before the apply.
+
 The result is sensitive when what decided it is: the condition or the result it picks, or
 any sensitive part of what `==` compares. Against `null`, only a value sensitive as a
 whole makes it so, since the answer tells only whether the value is there. A sensitive

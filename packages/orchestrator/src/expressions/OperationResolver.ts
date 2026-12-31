@@ -6,7 +6,7 @@ import { converted } from '../values/conformValues';
 import { Context } from '../keys';
 import { Arithmetic, arithmetic, asBoolean, asNumber, equality, isOrdering, negated, negative, NumberValue, Ordering, ordering } from './operators';
 import { unified, unifiedLater, Unjoinable, unjoined } from '../values/unify';
-import { allSensitiveIf, mayBeSensitive, Value, valueOf, withSensitive } from '../values/Value';
+import { allSensitiveIf, isNotNull, mayBeSensitive, neverNull, unknownValue, Value, valueOf, withSensitive } from '../values/Value';
 import { isSensitive, marksOfWhole, sharedMarks, wholeOf } from '../values/sensitive';
 import { Evaluator, Reading } from './Evaluator';
 
@@ -56,9 +56,14 @@ export class OperationResolver {
   constructor(private readonly evaluate: Evaluator) {}
 
   resolveOperation(node: Operation, state: State, context: Context | undefined, reading: Reading): Value {
+    if (node.type === 'Conditional') return this.resolveConditional(node, state, context, reading);
+
+    return neverNull(this.answerOf(node, state, context, reading));
+  }
+
+  private answerOf(node: Exclude<Operation, ConditionalNode>, state: State, context: Context | undefined, reading: Reading): Value {
     if (node.type === 'Not') return negated(this.evaluate.boolean(node.value, '!', state, context, reading));
     if (node.type === 'Negate') return negative(this.number(node.value, '-', state, context, reading));
-    if (node.type === 'Conditional') return this.resolveConditional(node, state, context, reading);
     if (node.operator === '&&' || node.operator === '||') return this.resolveLogic(node, node.operator, state, context, reading);
     if (node.operator === '==' || node.operator === '!=')
       return equality(
@@ -111,10 +116,8 @@ export class OperationResolver {
     if (isUnknown(condition.data)) {
       const results = [node.whenTrue, node.whenFalse].map((result) => this.evaluate.resolveIn(result, state, context, reading));
       // Only one result is the value, so it has the condition's mark and the marks both results have.
-      return withSensitive(
-        valueOf(resultType(node, results, true), UNKNOWN),
-        marksOfWhole({ sensitive: isSensitive(condition), maybe: mayBeSensitive(condition) }, sharedMarks(results))
-      );
+      const either = unknownValue(resultType(node, results, true), marksOfWhole({ sensitive: isSensitive(condition), maybe: mayBeSensitive(condition) }, sharedMarks(results)));
+      return results.every((result) => isNotNull(result)) ? neverNull(either) : either;
     }
 
     const written = resultType(node, [this.evaluate.byType(node.whenTrue, context, reading), this.evaluate.byType(node.whenFalse, context, reading)]);

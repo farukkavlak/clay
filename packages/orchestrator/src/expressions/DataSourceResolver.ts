@@ -4,7 +4,7 @@ import { DataReference, Position, Step } from '@clay/parser';
 
 import { Instances, Repetition } from '../instances/Instances';
 import { BlockInKey, Context, dataBlockIn, dataBlockKey, moduleOf } from '../keys';
-import { unknownValue, objectOf, sensitiveOf, Value, valueOf, withSensitive } from '../values/Value';
+import { neverNull, objectOf, sensitiveOf, unknownValue, Value, valueOf, withSensitive } from '../values/Value';
 import { Versions } from '../values/Versions';
 import { everyType, laterInstance, readInstance } from './references/instance';
 import { SchemaTable } from '../providers/Schemas';
@@ -54,7 +54,7 @@ export class DataSourceResolver {
     const type = everyType(repetition, this.dataSchemas.get(reference.type));
     const at = dataBlockIn(new DataAddress(module, reference.type, reference.name));
     const keys = this.instances.keysOf(at);
-    if (keys === undefined) return unknownValue(type);
+    if (keys === undefined) return neverNull(unknownValue(type));
 
     const version = this.versions.of(at);
     const read = this.everyReads.get(at);

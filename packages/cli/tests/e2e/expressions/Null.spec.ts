@@ -1,4 +1,4 @@
-import { types } from '@clay/provider';
+import { types, UNKNOWN } from '@clay/provider';
 
 import { LocalBackend } from '@clay/state';
 import fs from 'node:fs/promises';
@@ -8,6 +8,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { errorOf, orchestratorIn } from '../helpers';
 import { start } from '../start';
+
+const LATER = 'random_string.r.result';
+const compared = (value: string) => `resource "random_string" "r" { length = 4 }
+  output "o" { value = ${value} == null }`;
 
 describe('null', () => {
   let dir: string;
@@ -152,5 +156,75 @@ describe('null', () => {
 
     expect(error.message).toBe(`${message}, and var.k, which it reads, is null`);
     expect(error.position).toMatchObject({ line: 10 });
+  });
+
+  it.each([
+    ['a string with a value in it', `"a-${'${'}${LATER}}"`],
+    ['a number worked out', `(length(${LATER}) + 1)`],
+    ['a comparison', `(${LATER} == "a")`],
+    ['a for', `[for x in tolist(toset([${LATER}])) : x]`],
+    ['what upper gives', `upper(${LATER})`],
+    ['what tolist makes of a set', `tolist(toset([${LATER}]))`],
+    ['a condition between two values', `(${LATER} == "a" ? { a = "1" } : { a = "2" })`],
+    ['a condition between a value and a string with one in it', `(${LATER} == "a" ? "b" : "a-${'${'}${LATER}}")`],
+  ])('is not what the apply makes of %s, so the answer is known at plan', async (_, value) => {
+    const { outputs } = await newOrchestrator().plan(compared(value));
+
+    expect(outputs.o.new).toEqual({ value: false, type: types.bool });
+  });
+
+  it.each([
+    ['an attribute a provider makes', LATER],
+    ['a condition with a null side', `(${LATER} == "a" ? null : "b")`],
+    ['one given as sensitive', `nonsensitive(sensitive(${LATER}))`],
+    ['what lookup gives', `lookup({ a = null }, ${LATER}, "b")`],
+  ])('may be what the apply makes of %s, so the answer waits for it', async (_, value) => {
+    const { outputs } = await newOrchestrator().plan(compared(value));
+
+    expect(outputs.o.new).toEqual({ value: UNKNOWN, type: types.bool });
+  });
+
+  const EITHER = `(${LATER} == "a" ? { a = sensitive("x"), b = "" } : { a = "", b = sensitive("y") })`;
+
+  it.each([
+    ['an object with a sensitive part, or a sensitive null', `(${LATER} == "a" ? { a = sensitive("x") } : sensitive(${LATER} == "b" ? { a = "q" } : null))`],
+    ['an object sensitive somewhere, or a sensitive null', `(${LATER} == "a" ? ${EITHER} : sensitive(null))`],
+    ['a part that is sensitive one way and null the other', `lookup(${LATER} == "a" ? { a = sensitive("x") } : { a = null }, "a", "d")`],
+  ])('may be what the apply makes of %s, so the plan does not say it is not', async (_, value) => {
+    // Through a second condition and back, as a value read twice.
+    const twice = `(${LATER} == "c" ? ${value} : ${value})`;
+    const { outputs } = await newOrchestrator().plan(compared(`nonsensitive(${twice})`));
+
+    expect(outputs.o.new).toEqual({ value: UNKNOWN, type: types.bool });
+  });
+
+  // The side a known condition leaves is read by type only, so its index is not refused.
+  it.each([
+    ['a resource', 'output "o" { value = random_string.r == null ? [1][length("ab")] : 1 }'],
+    [
+      'every instance of a resource',
+      'resource "null_resource" "n" { count = length(random_string.r.result) }\noutput "o" { value = null_resource.n == null ? [1][length("ab")] : 1 }',
+    ],
+    ['count.index', 'resource "null_resource" "n" {\n  count    = 1\n  triggers = { a = count.index == null ? [1][length("ab")] : 1 }\n}'],
+    ['each.key', 'resource "null_resource" "n" {\n  for_each = ["a"]\n  triggers = { a = each.key == null ? [1][length("ab")] : 1 }\n}'],
+    ['clay.workspace', 'output "o" { value = clay.workspace == null ? [1][length("ab")] : 1 }'],
+  ])('is not what validate takes %s for', async (_, block) => {
+    await expect(newOrchestrator().validate(`resource "random_string" "r" { length = 4 }\n${block}`)).resolves.toBeUndefined();
+  });
+
+  it('is not what the variable of a module is, where the call gives it a string with a value in it', async () => {
+    await fs.mkdir(path.join(dir, 'm'));
+    await fs.writeFile(path.join(dir, 'm', 'main.clay'), 'variable "v" { type = string }\nresource "null_resource" "n" { count = var.v == null ? 1 : 2 }');
+
+    const { actions } = await newOrchestrator().plan(`resource "random_string" "r" { length = 4 }\nmodule "m" {\n  source = "./m"\n  v      = "a-${'${'}${LATER}}"\n}`);
+
+    expect(actions.filter(({ resourceType }) => resourceType === 'null_resource')).toHaveLength(2);
+  });
+
+  it('is not what a sensitive map given to merge is, where it is one side or the other of a condition', async () => {
+    const either = `(${LATER} == "a" ? { a = "1" } : { a = "2" })`;
+    const config = `resource "random_string" "r" { length = 4 }\noutput "o" { value = merge(sensitive(${either}), { b = "3" }) }`;
+
+    await expect(newOrchestrator().plan(config)).rejects.toThrow('output "o" holds a sensitive value');
   });
 });

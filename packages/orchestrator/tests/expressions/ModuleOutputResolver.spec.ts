@@ -7,7 +7,7 @@ import { ModuleInstances } from '../../src/instances/ModuleInstances';
 import { ModuleOutputResolver } from '../../src/expressions/ModuleOutputResolver';
 import { ScopeManager } from '../../src/config/ScopeManager';
 import { Versions } from '../../src/values/Versions';
-import { Value, valueOf } from '../../src/values/Value';
+import { neverNull, Value, valueOf } from '../../src/values/Value';
 import { steps } from '../ast';
 import { runCall } from '../calls';
 
@@ -119,7 +119,7 @@ describe('ModuleOutputResolver', () => {
     const { scopes, resolver } = fresh();
     scopes.declareOutputs(root.child('web').module(), new Map([['url', types.string]]), new Map());
 
-    expect(resolver.resolve(ref('module', 'web'), context).value).toEqual(valueOf(types.list(types.object({ url: types.string })), UNKNOWN));
+    expect(resolver.resolve(ref('module', 'web'), context).value).toEqual(neverNull(valueOf(types.list(types.object({ url: types.string })), UNKNOWN)));
   });
 
   describe('a whole module', () => {

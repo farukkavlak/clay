@@ -6,7 +6,7 @@ import { itemTypes } from './itemTypes';
 import { setOf } from './setMembers';
 import { shown } from '../shown';
 import { items, spelled } from '../spelled';
-import { article, child, described, nullSource, plainOf, sensitiveOf, unordered, Value, valueOf, withSensitive } from './Value';
+import { article, child, described, isNotNull, neverNull, nullSource, plainOf, sensitiveOf, unordered, Value, valueOf, withSensitive } from './Value';
 import { isSensitive, mayBeAllSensitive } from './sensitive';
 import { LARGER, MAX_SIZE, sizeOf } from './size';
 import { withLeftOut } from './withLeftOut';
@@ -265,7 +265,9 @@ function plain(resource: string, value: Value, to: Type, path: AttributePath): V
 }
 
 export function converted(resource: string, value: Value, to: Type, path: AttributePath): Value {
-  return sensitiveAs(value, plain(resource, value, to, path));
+  const result = sensitiveAs(value, plain(resource, value, to, path));
+
+  return isNotNull(value) ? neverNull(result) : result;
 }
 
 /** A value not known yet may be null, so only known ones count as two; the apply checks again. Names the second set, or the first written. */

@@ -1,7 +1,8 @@
 import { ExactNumber, types, UNKNOWN } from '@clay/provider';
+import { EVERY_ITEM, MAYBE, SOMEWHERE } from '@clay/core';
 import { describe, expect, it } from 'vitest';
 
-import { child, described, inferred, valueOf, withSensitive } from '../../src/values/Value';
+import { child, described, inferred, isNotNull, neverNull, unknownValue, valueOf, withSensitive } from '../../src/values/Value';
 
 describe('a value with its type', () => {
   it('has the type its shape gives it, where nothing names one: a list a tuple, a map an object', () => {
@@ -46,5 +47,32 @@ describe('a value with its type', () => {
     ['a value not known yet of no type', valueOf(types.dynamic, UNKNOWN), 'any value'],
   ])('describes %s', (_, value, words) => {
     expect(described(value)).toBe(words);
+  });
+});
+
+describe('a value that is never null', () => {
+  it.each([
+    ['a known one', valueOf(types.string, 'x')],
+    ['one not known yet that says so', neverNull(unknownValue())],
+    ['one that says so, once its marks are taken off', withSensitive(neverNull(unknownValue()), [])],
+    ['one that says so, once it is marked', withSensitive(neverNull(unknownValue()), [[]])],
+    ['a known one that its mark leaves to the apply', withSensitive(valueOf(types.string, 'x'), [[MAYBE]])],
+  ])('is %s', (_, value) => {
+    expect(isNotNull(value)).toBe(true);
+  });
+
+  it.each([
+    ['null', valueOf(types.string, null)],
+    ['a null that its mark leaves to the apply', withSensitive(valueOf(types.string, null), [[MAYBE]])],
+    ['one not known yet', unknownValue(types.string)],
+    ['one not known yet that is sensitive as a whole', unknownValue(types.string, [[]])],
+    ['one not known yet whose items, if any, are sensitive', unknownValue(types.dynamic, [[EVERY_ITEM]])],
+    ['one not known yet with a part marked for certain', unknownValue(types.dynamic, [['a']])],
+    ['one not known yet sensitive somewhere', unknownValue(types.dynamic, [[SOMEWHERE]])],
+    ['a part of one not known yet that may be sensitive', child(unknownValue(types.object({ a: types.string }), [['a', MAYBE]]), 'a')],
+    ['a part that is not there', child(valueOf(types.map(types.string), {}), 'a')],
+    ['one not known yet with a part that may be sensitive', unknownValue(types.dynamic, [['a', MAYBE]])],
+  ])('is not %s', (_, value) => {
+    expect(isNotNull(value)).toBe(false);
   });
 });

@@ -8,7 +8,7 @@ import { ModuleInstances } from '../instances/ModuleInstances';
 import { placed } from '../place';
 import { ScopeManager } from '../config/ScopeManager';
 import { convertedLater, joinedLater, laterOf, unjoined, Unjoinable } from '../values/unify';
-import { unknownValue, mayBeSensitive, objectOf, tupleOf, Value } from '../values/Value';
+import { mayBeSensitive, neverNull, objectOf, tupleOf, unknownValue, Value } from '../values/Value';
 import { Versions } from '../values/Versions';
 import { everyOf, outputsType, readCall } from './references/instance';
 
@@ -50,7 +50,7 @@ export class ModuleOutputResolver {
     const written = outputsType(this.scopeManager.outputsOf(call.module()));
     const spelled = spellReference([{ name: 'module' }, { name: reference.module }]);
     const keys = this.modules.keysOf(call);
-    if (keys === undefined) return unknownValue(everyOf(repetition, written));
+    if (keys === undefined) return neverNull(unknownValue(everyOf(repetition, written)));
 
     const at = callIn(call);
     const version = this.versions.of(at);

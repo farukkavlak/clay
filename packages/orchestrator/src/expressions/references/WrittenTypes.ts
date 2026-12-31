@@ -48,6 +48,8 @@ export interface Written {
   sensitive: AttributePath[];
   from: Source[];
   path: Step[];
+  /** A whole instance, every instance, an index or a key, which are there or refused. */
+  notNull?: true;
 }
 
 type Values = ReadonlyMap<string, Omit<Source, 'at'>>;
@@ -89,9 +91,9 @@ function marked(names: string[], every?: Repetition): AttributePath[] {
 const sensitiveIn = (schema: Schema) => Object.keys(schema).filter((name) => schema[name].sensitive === true);
 
 /** Every instance, the whole instance where the reference names no attribute, or the attribute. */
-function fromSchema(schema: Schema, every: Repetition | undefined, attribute: string | undefined): Pick<Written, 'type' | 'sensitive'> {
-  if (every) return { type: everyType(every, schema), sensitive: marked(sensitiveIn(schema), every) };
-  if (attribute === undefined) return { type: instanceType(schema), sensitive: marked(sensitiveIn(schema)) };
+function fromSchema(schema: Schema, every: Repetition | undefined, attribute: string | undefined): Pick<Written, 'type' | 'sensitive' | 'notNull'> {
+  if (every) return { type: everyType(every, schema), sensitive: marked(sensitiveIn(schema), every), notNull: true };
+  if (attribute === undefined) return { type: instanceType(schema), sensitive: marked(sensitiveIn(schema)), notNull: true };
 
   return { type: schema[attribute].type, sensitive: schema[attribute].sensitive === true ? WHOLE : [] };
 }
@@ -109,7 +111,7 @@ export class WrittenTypes {
     const module = moduleOf(where);
 
     if (reference.kind === 'variable') return this.variableType(reference, module.module());
-    if (reference.kind === 'count') return { type: types.number, sensitive: [], from: [], path: reference.path };
+    if (reference.kind === 'count') return { type: types.number, sensitive: [], from: [], path: reference.path, notNull: true };
     if (reference.kind === 'each') return this.eachType(reference, where);
     if (reference.kind === 'module') return this.callType(reference, where, position);
     if (reference.kind === 'data') return this.dataType(reference, where, position);
@@ -130,7 +132,7 @@ export class WrittenTypes {
 
   /** `each.value` is one of the items of the for_each, not known which; the graph has already refused `each` outside a block with one. */
   private eachType(reference: EachReference, where: Context): Written {
-    if (reference.name === 'key') return { type: types.string, sensitive: [], from: [], path: reference.path };
+    if (reference.name === 'key') return { type: types.string, sensitive: [], from: [], path: reference.path, notNull: true };
 
     const { block, context } = this.repeated(where);
     const held: Source['held'] = (read) => withSensitive(valueOf(types.dynamic, UNKNOWN), sharedMarks(itemsOf(read)));
@@ -165,8 +167,8 @@ export class WrittenTypes {
     const blocks = [...this.scopeManager.outputBlocksOf(call).values()];
     const sensitive = blocks.filter((block) => block.sensitive).map((block) => block.name);
     const from = sourcesOf(new Map(blocks.map((block) => [block.name, outputSource(block, call)])), every, output);
-    if (every) return { type: everyOf(every, outputsType(outputs)), sensitive: marked(sensitive, every), from, path };
-    if (output === undefined) return { type: outputsType(outputs), sensitive: marked(sensitive), from, path };
+    if (every) return { type: everyOf(every, outputsType(outputs)), sensitive: marked(sensitive, every), from, path, notNull: true };
+    if (output === undefined) return { type: outputsType(outputs), sensitive: marked(sensitive), from, path, notNull: true };
 
     // The graph has already refused undeclared outputs.
     const type = outputs.get(output);
