@@ -234,7 +234,6 @@ describe('a sensitive value', () => {
     ['is a list a for goes over, known only after apply', '[for v in tolist(module.db.made_set) : "x"]'],
     ['is what the body of a for gives, over a set with a member known only after apply', `[for v in ${MADE} : module.db.password]`],
     ['is a key of the object a for makes, over a set with a member known only after apply', `{ for v in ${MADE} : module.db.password => v }`],
-    ['is a key of the object a for makes over a list known only after apply, whose size is read', `length({ for v in tolist(${MADE}) : module.db.password => v })`],
     ['is a list a for goes over, known only after apply, whose size is read', 'length([for v in tolist(module.db.made_set) : "x"])'],
     ['is null of no type and given to tolist', 'tolist(module.db.nothing)'],
     ['is an empty object a module takes with an attribute left out', 'module.app.filled'],
@@ -251,6 +250,10 @@ describe('a sensitive value', () => {
     [
       'what a for gives over a set with a member known only after apply, whose body is a list that may come out empty',
       `[for v in ${MADE} : [for w in tolist(${MADE}) : module.db.password]]`,
+    ],
+    [
+      'the size of the object a for makes over a list known only after apply, which may come out empty, with a sensitive key',
+      `length({ for v in tolist(${MADE}) : module.db.password => v })`,
     ],
   ])('is refused at plan in a root output that does not say so, and left to it at validate, where it may be %s', async (_, value) => {
     await expect(newOrchestrator().plan(probe(value))).rejects.toThrow(MAYBE_REFUSED);
@@ -320,11 +323,11 @@ describe('a sensitive value', () => {
     await expect(newOrchestrator().plan(config)).rejects.toThrow('for_each must be known when planning');
   });
 
-  it('makes a for_each sensitive as the keys of the object a for makes, over a list known only after apply', async () => {
+  it('is taken by validate as the keys of a for_each object over a list that may come out empty, and the plan says it must be known', async () => {
     const config = `resource "random_string" "r" { length = 8 }\nmodule "db" { source = "./db" }\n${BLOCKS[0][1](`for_each = { for v in tolist(${MADE}) : module.db.password => v }`)}`;
 
-    await expect(newOrchestrator().validate(config)).rejects.toThrow(EACH);
-    await expect(newOrchestrator().plan(config)).rejects.toThrow(EACH);
+    await expect(newOrchestrator().validate(config)).resolves.toBeUndefined();
+    await expect(newOrchestrator().plan(config)).rejects.toThrow('for_each must be known when planning');
   });
 
   it('is read by the body of a for over a list known only after apply, so a step it cannot take is refused by the plan', async () => {

@@ -1,4 +1,4 @@
-import { ExpectedError } from '@clay/core';
+import { EVERY_ITEM, ExpectedError, isExact, isMaybe, isSomewhere, MAYBE, stepsOf } from '@clay/core';
 import { AttributePath, CollectionType, isRecord, isUnknown, ObjectType, Type, typeAt, types } from '@clay/provider';
 import { AttributeValue, TypeDefaults } from '@clay/parser';
 
@@ -6,8 +6,8 @@ import { converted, SchemaMismatch, toldWhole } from './conformValues';
 import { setOf } from './setMembers';
 import { itemTypes, mapItems } from './itemTypes';
 import { convertedLater, joinedLater, laterOf, unified, unjoined, Unjoinable } from './unify';
-import { allSensitiveIf, child, mayBeSensitive, objectOf, tupleOf, unordered, Value, valueOf } from './Value';
-import { isSensitive, wholeAs } from './sensitive';
+import { allSensitiveIf, child, mayBeSensitive, objectOf, sensitiveOf, tupleOf, unknownValue, unordered, Value, valueOf } from './Value';
+import { fewest, givesWay, isSensitive, wholeAs } from './sensitive';
 
 /** `read` evaluates a default, which is always a constant. */
 export interface Defaults {
@@ -66,6 +66,33 @@ function filledType(type: Type, declared: Type): Type {
   return types.object({ ...given.attributes, ...Object.fromEntries(left) }, given.optional && [...given.optional]);
 }
 
+/** The defaults inside what is at the end of `steps`, or inside any item for EVERY_ITEM. */
+function defaultsAt(defaults: TypeDefaults, steps: AttributePath): TypeDefaults[] {
+  let trees = [defaults];
+  for (const step of steps)
+    trees = trees.flatMap(({ element, within }) => [element, ...(step === EVERY_ITEM ? Object.values(within ?? {}) : [ownIn(within, step)])]).filter((tree) => tree !== undefined);
+
+  return trees;
+}
+
+/** Whether what is marked at `path` may be a null that a default replaces. Of one sensitive somewhere, any part with a default may be. */
+function mayBeReplaced(path: AttributePath, defaults: TypeDefaults): boolean {
+  const steps = stepsOf(path);
+  if (isSomewhere(path)) return defaultsAt(defaults, steps).length > 0;
+
+  const last = steps.at(-1);
+  if (last === undefined) return false;
+
+  return defaultsAt(defaults, steps.slice(0, -1)).some(({ values }) => (last === EVERY_ITEM ? values !== undefined : ownIn(values, last) !== undefined));
+}
+
+/** The marks of a value not known yet once its defaults are filled in. */
+function marksFilled(marks: readonly AttributePath[], defaults: TypeDefaults | undefined): readonly AttributePath[] {
+  if (defaults === undefined) return marks;
+
+  return fewest(marks.map((path) => (!isMaybe(path) && !isExact(path) && mayBeReplaced(path, defaults) ? [...stepsOf(path), MAYBE] : path)));
+}
+
 /** `walk` is passed in because objects and their items recurse into each other. */
 interface Fill {
   holder: string;
@@ -80,7 +107,9 @@ function attributeOf(value: Value, name: string, defaults: TypeDefaults | undefi
   // `read` is always set when there are defaults.
   if (node && (!Object.hasOwn(data, name) || data[name] === null)) return fill.read!(node);
 
-  return Object.hasOwn(data, name) ? child(value, name) : valueOf(types.dynamic, null);
+  if (!Object.hasOwn(data, name)) return valueOf(types.dynamic, null);
+
+  return node ? givesWay(child(value, name)) : child(value, name);
 }
 
 /** Unknown names and missing required ones are kept as they are, so the conversion refuses them. */
@@ -113,7 +142,7 @@ function filledSequence(value: Value, declared: Type, defaults: TypeDefaults | u
 
 function filled(value: Value, declared: Type, defaults: TypeDefaults | undefined, fill: Fill, path: AttributePath): Value {
   if (!namesOptional(declared)) return value;
-  if (isUnknown(value.data)) return { ...value, type: filledType(value.type, declared) };
+  if (isUnknown(value.data)) return unknownValue(filledType(value.type, declared), marksFilled(sensitiveOf(value), defaults));
 
   const isMapping = declared.kind === 'object' || declared.kind === 'map';
   if (isMapping !== isRecord(value.data) || (!isMapping && !Array.isArray(value.data))) return value;

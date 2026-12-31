@@ -1563,6 +1563,10 @@ Nothing here changes what Clay does. Each is a place the next change has to work
       and an output with no `type` is compared with another type (`module.m[0].a == 1`)
 - [x] Whether a part not known yet is an error hangs on `Planned.begin()`, a mode that is never
       reset, and an apply that is left with one gives it on
+- [ ] A value not known yet does not say whether it may be null. `merge({ a = [1] }, var.n).a[0]`
+      is refused by the type of `a` in `var.n`, though a null `var.n` is left out. A sensitive
+      null given to a resource attribute is called sensitive for certain, though the default
+      of the schema replaces it, and a template, never null, must stay so
 - [ ] `ReferenceResolver` builds its own resolvers instead of taking them in its
       constructor, and `DesiredStateBuilder` takes ten collaborators, most of them maps
       every component writes to

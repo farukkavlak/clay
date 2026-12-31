@@ -1,5 +1,5 @@
 import { ExactNumber, types, UNKNOWN } from '@clay/provider';
-import { EVERY_ITEM, isMaybe, MAYBE, SOMEWHERE } from '@clay/core';
+import { EVERY_ITEM, EXACT, isMaybe, MAYBE, SOMEWHERE } from '@clay/core';
 import { CallNode, ConfigError } from '@clay/parser';
 import { describe, expect, it } from 'vitest';
 
@@ -517,6 +517,13 @@ describe('merge', () => {
     ],
     ['somewhere of an argument sensitive somewhere, where no later one gives a key', [later([[SOMEWHERE]]), map({})], [[SOMEWHERE]]],
     ['no somewhere of a map sensitive somewhere, where a later one gives a key the map may hold', [later([[SOMEWHERE]]), map({ c: 'x' })], []],
+    ['nothing of a map sensitive as a whole, which is left out if it is null', [later([[]]), map({ a: 'x' })], [['a', EXACT]]],
+    ['the whole of a known map sensitive as a whole', [allSensitive(map({ a: 'x' })), later([])], [[]]],
+    [
+      'nothing at a key an object sensitive as a whole gives, which is left out if it is null',
+      [written({ a: 'x' }), allSensitive(valueOf(types.object({ a: types.string }), UNKNOWN))],
+      [],
+    ],
   ])('keeps, with an argument not known yet, %s', (_, values, marks) => {
     expect((called('merge', ...values).marks?.paths() ?? []).filter((path) => !isMaybe(path))).toEqual(marks);
   });

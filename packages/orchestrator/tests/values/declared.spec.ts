@@ -1,10 +1,11 @@
 import { ExactNumber, Type, types, UNKNOWN } from '@clay/provider';
+import { EVERY_ITEM, MAYBE, SOMEWHERE } from '@clay/core';
 import { AttributeValue, TypeDefaults } from '@clay/parser';
 import { describe, expect, it } from 'vitest';
 
 import { SchemaMismatch } from '../../src/values/conformValues';
 import { checkDefaults, declaredAs } from '../../src/values/declared';
-import { inferred, Value, valueOf } from '../../src/values/Value';
+import { inferred, objectOf, sensitiveOf, Value, valueOf, withSensitive } from '../../src/values/Value';
 
 /** As the configuration writes it: a list is a tuple and a map an object. */
 const written = (data: unknown): Value => valueOf(inferred(data), data);
@@ -90,6 +91,8 @@ const constant = (data: unknown): AttributeValue => {
 
 const read = (node: AttributeValue): Value => constants.get(node)!;
 const filledAs = (value: Value, type: Type, tree: TypeDefaults = {}) => declaredAs('variable', 'v', value, type, { tree, read });
+
+const later = (type: Type, marks: (string | number)[][]) => withSensitive(valueOf(type, UNKNOWN), marks);
 
 describe('the optional attributes of an object type', () => {
   const site = types.object({ name: types.string, port: types.number, tag: types.string }, ['port', 'tag']);
@@ -257,6 +260,40 @@ describe('the optional attributes of an object type', () => {
 
     expect(filledAs(valueOf(types.dynamic, UNKNOWN), site, tree)).toEqual(valueOf(types.object({ name: types.string, port: types.number, tag: types.string }), UNKNOWN));
     expect(filledAs(valueOf(types.object({ name: types.string }), { name: UNKNOWN }), site, tree).data).toEqual({ name: UNKNOWN, port: null, tag: 't' });
+  });
+
+  const tagged = { values: { tag: constant('t') } };
+
+  it.each([
+    [
+      'one it takes a default for if it is null',
+      objectOf([
+        ['name', written('a')],
+        ['tag', later(types.string, [[]])],
+      ]),
+      site,
+      tagged,
+      [['tag', MAYBE]],
+    ],
+    [
+      'one with no default',
+      objectOf([
+        ['name', written('a')],
+        ['port', later(types.number, [[]])],
+      ]),
+      site,
+      tagged,
+      [['port']],
+    ],
+    ['one in an object not known yet', later(site, [['name'], ['tag']]), site, tagged, [['name'], ['tag', MAYBE]]],
+    ['one in each item of a list not known yet', later(types.list(site), [[EVERY_ITEM, 'tag']]), types.list(site), { element: tagged }, [[EVERY_ITEM, 'tag', MAYBE]]],
+    ['one in a tuple not known yet', later(types.tuple([site]), [[0, 'tag']]), types.tuple([site]), { within: { 0: tagged } }, [[0, 'tag', MAYBE]]],
+    ['every attribute of an object, one of them with a default', later(site, [[EVERY_ITEM]]), site, tagged, [[EVERY_ITEM, MAYBE]]],
+    ['one in every item of a tuple', later(types.tuple([site]), [[EVERY_ITEM, 'tag']]), types.tuple([site]), { within: { 0: tagged } }, [[EVERY_ITEM, 'tag', MAYBE]]],
+    ['a part nothing names, which may be one with a default', later(site, [[SOMEWHERE]]), site, tagged, [[MAYBE]]],
+    ['an object as a whole, which its defaults leave sensitive', later(site, [[]]), site, tagged, [[]]],
+  ])('marks a sensitive value not known yet: %s', (_, value, type, tree, marks) => {
+    expect(sensitiveOf(filledAs(value, type, tree))).toEqual(marks);
   });
 });
 

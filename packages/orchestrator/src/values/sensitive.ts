@@ -292,6 +292,11 @@ export function mayBeAllSensitive(value: Value): boolean {
   return isAllSensitive(value) || (value.marks?.maybeWhole() ?? false);
 }
 
+/** A null gives way to other values where it is left out, so one not known yet and sensitive as a whole may leave nothing sensitive there. */
+export function givesWay(value: Value): Value {
+  return isUnknown(value.data) && isAllSensitive(value) ? withSensitive(value, maybeMarks([value])) : value;
+}
+
 /** Sensitive as a whole where `sensitive`; else, where `maybe`, it may be as a whole beside the marks it has. */
 export function wholeWhere(result: Value, sensitive: boolean, maybe: boolean): Value {
   if (sensitive) return allSensitive(result);

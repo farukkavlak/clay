@@ -86,3 +86,67 @@ describe('an attribute given a sensitive value its resource may not hold', () =>
     await expect(engine().plan('module "m" {\n  source = "./m"\n  count  = 0\n}')).rejects.toThrow(COUNT);
   });
 });
+
+describe('an expression that may drop the sensitive value it reads', () => {
+  const DROPS = `
+  variable "key" {
+    default   = "k"
+    sensitive = true
+  }
+  variable "map" {
+    type      = map(string)
+    default   = null
+    sensitive = true
+  }
+  variable "list" {
+    type      = list(string)
+    default   = null
+    sensitive = true
+  }
+  variable "none" { default = [] }
+`;
+  const INNER = `
+  variable "o" { type = object({ a = optional(list(string), ["x", "y"]) }) }
+  resource "null_resource" "b" { count = length(var.o.a) }
+`;
+  let dir: string;
+
+  const engine = () => orchestratorIn(dir);
+  const keys = async (config: string) => {
+    const { actions } = await engine().plan(config);
+    return actions.map(({ key }) => key);
+  };
+  const counted = (value: string) => `${DROPS}resource "null_resource" "b" { count = length(${value}) }`;
+  const given = (value: string) => `${DROPS}module "m" {\n  source = "./m"\n  o      = ${value}\n}`;
+
+  beforeEach(async () => {
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'clay-dropped-secret-'));
+    await fs.mkdir(path.join(dir, 'm'));
+    await fs.writeFile(path.join(dir, 'm', 'main.clay'), INNER, 'utf8');
+  });
+
+  afterEach(async () => {
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  it.each([
+    ['a for with a sensitive key, over an empty list', counted('{ for x in var.none : var.key => x }'), []],
+    ['a for with a sensitive if, over an empty list', counted('[for x in var.none : x if var.key == "k"]'), []],
+    ['a merge that leaves out a sensitive null', counted('merge(var.map, { a = "1" })'), [0]],
+    ['a default taken for a sensitive null', given('{ a = var.list }'), [0, 1]],
+    ['a default taken for a sensitive null either side of a condition gives', given('var.none == [] ? { a = var.list } : { a = var.list }'), [0, 1]],
+  ])('takes a count from %s', async (_, config, made) => {
+    await engine().validate(config);
+
+    expect(await keys(config)).toEqual(made);
+  });
+
+  it.each([
+    ['a for with a sensitive key, over an item', counted('{ for x in ["a"] : var.key => x }')],
+    ['a for with a sensitive if, over an item', counted('[for x in ["a"] : x if var.key == "k"]')],
+    ['a merge with a sensitive map', counted('merge(sensitive({ b = "2" }), { a = "1" })')],
+    ['a sensitive value given in place of a default', given('{ a = sensitive(["z"]) }')],
+  ])('still refuses a count from %s', async (_, config) => {
+    await expect(engine().plan(config)).rejects.toThrow(COUNT);
+  });
+});

@@ -311,7 +311,9 @@ a variable, a string, a function and a `for`. It is followed part by part, so in
 `{ name = "app", password = module.db.password }` only `password` is sensitive. A set is
 sensitive as a whole when one member is, since its order and size give the member away.
 `length` of a list is not sensitive when only an item is. A `for` not known until apply is
-sensitive as a whole when its collection, a key or an `if` is, and its `length` with it.
+sensitive as a whole when its collection is, and its `length` with it. Over a collection
+that may come out empty, a sensitive key or `if` only may make it so; over an item there
+for certain, a sensitive `if` does.
 Otherwise each item has the marks every possible body has, and its `length` is not
 sensitive. An item kept for certain has its own marks at its key, or at its place where no
 item before it may be dropped, and its sensitive key makes the whole sensitive; grouped,
@@ -326,7 +328,9 @@ whole where the key or the whole map is; with a key a value not known yet marks,
 that key's marks. An index not known yet gives the marks every item has along the rest of
 the reference, or the whole where an index is sensitive. `merge` with an argument not
 known yet gives each key the marks every value has, and a key some argument gives for
-certain the marks shared by that argument and every later one not known yet.
+certain the marks shared by that argument and every later one not known yet. A sensitive
+value not known yet may be null, so where `merge` would leave it out, or the default of an
+`optional` attribute would replace it, the result only may be sensitive.
 
 A root output that holds a sensitive value and does not say `sensitive = true` is refused,
 at `validate`, `plan` and `apply`. So is one that may hold one by what the apply finds,

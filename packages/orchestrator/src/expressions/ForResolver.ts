@@ -213,8 +213,9 @@ export class ForResolver {
   }
 
   /**
-   * Its size and keys are the collection's, the key's and the if's, so it is sensitive as a whole where any is, or where an item it keeps for certain
-   * has a sensitive key. It has no type: a for makes a tuple or an object whatever it iterates.
+   * Its size and keys are the collection's, the key's and the if's, so it is sensitive as a whole where the collection is, or where an item it holds
+   * for certain has a sensitive if, or a sensitive key and is kept. With no such item it may come out empty, which tells nothing of either.
+   * It has no type: a for makes a tuple or an object whatever it iterates.
    */
   private laterFor(node: ForNode, collection: Value, state: State, context: Context | undefined, reading: Reading): Value {
     const read = this.readOnce(node, collection, state, context, reading);
@@ -227,7 +228,7 @@ export class ForResolver {
       );
     const decided = [...certain, held].some((item) => heldDecides(item));
     const whole = {
-      sensitive: [key, condition].some((part) => part !== undefined && isSensitive(part)) || isAllSensitive(collection) || decided,
+      sensitive: isAllSensitive(collection) || decided,
       maybe: [key, condition].some((part) => part !== undefined && mayBeSensitive(part)) || mayBeAllSensitive(collection),
     };
     if (whole.sensitive) return unknownValue(types.dynamic, wholeIf(true));

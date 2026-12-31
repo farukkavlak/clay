@@ -130,9 +130,14 @@ resource "local_file" "f" {
     it.each([
       ['an if that reads it', '[for x in ["a", "b"] : x if x == var.secret]'],
       ['an if that reads it, not known yet', '[for x in ["a"] : x if var.secret == random_string.r.result]'],
-      ['an if that reads it over a collection not known yet', '[for x in tolist(toset([random_string.r.result])) : x if var.secret == "a"]'],
     ])('makes what it gives sensitive as a whole with %s', async (_, value) => {
       await expect(newOrchestrator().plan(`${secret}${RANDOM}output "o" { value = length(${value}) }\n`)).rejects.toThrow(REFUSED);
+    });
+
+    it('refuses at plan how many it gives, which may tell the if, over a collection that may come out empty', async () => {
+      const value = '[for x in tolist(toset([random_string.r.result])) : x if var.secret == "a"]';
+
+      await expect(newOrchestrator().plan(`${secret}${RANDOM}output "o" { value = length(${value}) }\n`)).rejects.toThrow(MAYBE_REFUSED);
     });
 
     it('refuses at plan what it gives, which may hold a sensitive item, and keeps how many it gives plain, where only a body is sensitive under an if not known yet', async () => {

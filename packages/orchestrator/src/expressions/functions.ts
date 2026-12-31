@@ -30,7 +30,7 @@ import {
   valueOf,
   withSensitive,
 } from '../values/Value';
-import { everyItemMarks, fewest, isSensitive, itemsOf, mayBeAllSensitive, maybeMarks, sharedMarks, wholeAs, wholeOf, wholeWhere } from '../values/sensitive';
+import { everyItemMarks, fewest, givesWay, isSensitive, itemsOf, mayBeAllSensitive, maybeMarks, sharedMarks, wholeAs, wholeOf, wholeWhere } from '../values/sensitive';
 
 /** Refuses at `at`, the first argument where it is left out. */
 type Refuse = (message: string, at?: At) => never;
@@ -320,11 +320,11 @@ function somewhereKept(given: Value[]): boolean {
   return given.some((arg, index) => sensitiveSomewhere(arg) && given.slice(index + 1).every((later) => !keysLater(later) && keysOf(later).every((key) => !mayHold(arg, key))));
 }
 
-/** Later keys win, and a null is left out. Sensitive as a whole where one is, since the keys it holds are a part of it. */
+/** Later keys win, and a null is left out. Sensitive as a whole where one that is there is, since the keys it holds are a part of it. */
 function merge(args: Value[], refuse: Refuse): Value {
   for (const [index, arg] of args.entries()) if (!KEYED.has(arg.type.kind)) refuse(`merge takes maps or objects, not ${article(arg.type.kind)}`, index);
 
-  const given = args.filter((arg) => arg.data !== null);
+  const given = args.filter((arg) => arg.data !== null).map((arg) => givesWay(arg));
   const result = merged(given);
   return wholeWhere(
     somewhereKept(given) ? withSensitive(result, fewest([...sensitiveOf(result), [SOMEWHERE]])) : result,
